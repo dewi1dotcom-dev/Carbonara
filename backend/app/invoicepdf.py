@@ -124,6 +124,68 @@ class _NumberedCanvas(rl_canvas.Canvas):
         super().save()
 
 
+# Shared with the work order PDF (app/workorderpdf.py, 0.66.1): the letterhead, the footer and the label / value cells.
+
+def load_logo(logo: Optional[Path]):
+    if logo and logo.exists():
+        try:
+            return ImageReader(str(logo))
+        except Exception:
+            return None
+    return None
+
+
+def line(cv, y_from_top, x1=LEFT, x2=W - RIGHT, color=RULE, width=0.6):
+    cv.setStrokeColor(color)
+    cv.setLineWidth(width)
+    cv.line(x1, H - y_from_top, x2, H - y_from_top)
+
+
+def label_value(cv, x, y_top, label, value, *, bold=False, mono=False, size=9.5, max_chars=24):
+    cv.setFont("Helvetica-Bold", 6.8)
+    cv.setFillColor(GREY)
+    cv.drawString(x, H - y_top, label.upper())
+    cv.setFont("Courier-Bold" if mono and bold else "Courier" if mono else "Helvetica-Bold" if bold else "Helvetica", size)
+    cv.setFillColor(INK)
+    cv.drawString(x, H - y_top - 4.3 * mm, str(value if value not in (None, "") else "–")[:max_chars])
+
+
+def draw_footer(cv, s: dict) -> None:
+    line(cv, H - 22 * mm, color=RULE)
+    cv.setFont("Helvetica", 7.5)
+    cv.setFillColor(GREY)
+    first = " · ".join(x for x in (s.get("name"), (s.get("address") or "").replace("\n", ", "),
+                                   f"Tlf. {s['phone']}" if s.get("phone") else None, s.get("email")) if x)
+    second = " · ".join(x for x in (org_line(s), "Foretaksregisteret" if s.get("foretaksregisteret") else None,
+                                    f"Kontonr. {s['bank_account']}" if s.get("bank_account") else None) if x)
+    cv.drawCentredString(W / 2, 17 * mm, first[:150])
+    cv.drawCentredString(W / 2, 13.5 * mm, second[:150])
+
+
+def letterhead(cv, s: dict, logo_img) -> None:
+    """The logo (or the company name) top left and the company's details top right."""
+    if logo_img:
+        iw, ih = logo_img.getSize()
+        scale = min(78 * mm / iw, 26 * mm / ih)
+        w, h = iw * scale, ih * scale
+        cv.drawImage(logo_img, LEFT, H - 14 * mm - h, w, h, mask="auto", preserveAspectRatio=True)
+    else:
+        cv.setFont("Helvetica-Bold", 18)
+        cv.setFillColor(INK)
+        cv.drawString(LEFT, H - 24 * mm, (s.get("name") or "")[:40])
+    y = 16 * mm
+    cv.setFont("Helvetica-Bold", 11.5)
+    cv.setFillColor(INK)
+    cv.drawString(RIGHT_COL, H - y, (s.get("name") or "")[:45])
+    cv.setFont("Helvetica", 8.5)
+    rows = [x for x in (s.get("address") or "").split("\n") if x.strip()][:3]
+    rows += [f"Telefon: {s['phone']}" if s.get("phone") else None, f"E-post: {s['email']}" if s.get("email") else None,
+             org_line(s), "Foretaksregisteret" if s.get("foretaksregisteret") else None]
+    for r in [x for x in rows if x]:
+        y += 4.1 * mm
+        cv.drawString(RIGHT_COL, H - y, r[:60])
+
+
 def _draft_mark(cv) -> None:
     """A preview (0.65.2): "UTKAST – IKKE EN FAKTURA" across the page, so it can never pass for a real invoice."""
     cv.saveState()
@@ -141,63 +203,16 @@ def build(inv: dict, logo: Optional[Path] = None, preview: bool = False) -> byte
     s, b, c = inv.get("seller") or {}, inv.get("buyer") or {}, inv.get("car") or {}
     is_invoice = inv.get("kind") == "invoice"
     title = "FAKTURAUTKAST" if preview else "FAKTURA" if is_invoice else "KREDITNOTA"
-    logo_img = None
-    if logo and logo.exists():
-        try:
-            logo_img = ImageReader(str(logo))
-        except Exception:
-            logo_img = None
-
-    def line(cv, y_from_top, x1=LEFT, x2=W - RIGHT, color=RULE, width=0.6):
-        cv.setStrokeColor(color)
-        cv.setLineWidth(width)
-        cv.line(x1, H - y_from_top, x2, H - y_from_top)
-
-    def label_value(cv, x, y_top, label, value, *, bold=False, mono=False, size=9.5, max_chars=24):
-        cv.setFont("Helvetica-Bold", 6.8)
-        cv.setFillColor(GREY)
-        cv.drawString(x, H - y_top, label.upper())
-        cv.setFont("Courier-Bold" if mono and bold else "Courier" if mono else "Helvetica-Bold" if bold else "Helvetica", size)
-        cv.setFillColor(INK)
-        cv.drawString(x, H - y_top - 4.3 * mm, str(value if value not in (None, "") else "–")[:max_chars])
+    logo_img = load_logo(logo)
 
     def footer(cv):
-        line(cv, H - 22 * mm, color=RULE)
-        cv.setFont("Helvetica", 7.5)
-        cv.setFillColor(GREY)
-        first = " · ".join(x for x in (s.get("name"), (s.get("address") or "").replace("\n", ", "),
-                                       f"Tlf. {s['phone']}" if s.get("phone") else None, s.get("email")) if x)
-        second = " · ".join(x for x in (org_line(s), "Foretaksregisteret" if s.get("foretaksregisteret") else None,
-                                        f"Kontonr. {s['bank_account']}" if s.get("bank_account") else None) if x)
-        cv.drawCentredString(W / 2, 17 * mm, first[:150])
-        cv.drawCentredString(W / 2, 13.5 * mm, second[:150])
+        draw_footer(cv, s)
 
     def first_page(cv, _doc):
         if preview:
             _draft_mark(cv)
         cv.saveState()
-        # Logo (or the company name), top left.
-        if logo_img:
-            iw, ih = logo_img.getSize()
-            scale = min(78 * mm / iw, 26 * mm / ih)
-            w, h = iw * scale, ih * scale
-            cv.drawImage(logo_img, LEFT, H - 14 * mm - h, w, h, mask="auto", preserveAspectRatio=True)
-        else:
-            cv.setFont("Helvetica-Bold", 18)
-            cv.setFillColor(INK)
-            cv.drawString(LEFT, H - 24 * mm, (s.get("name") or "")[:40])
-        # The seller, top right.
-        y = 16 * mm
-        cv.setFont("Helvetica-Bold", 11.5)
-        cv.setFillColor(INK)
-        cv.drawString(RIGHT_COL, H - y, (s.get("name") or "")[:45])
-        cv.setFont("Helvetica", 8.5)
-        rows = [x for x in (s.get("address") or "").split("\n") if x.strip()][:3]
-        rows += [f"Telefon: {s['phone']}" if s.get("phone") else None, f"E-post: {s['email']}" if s.get("email") else None,
-                 org_line(s), "Foretaksregisteret" if s.get("foretaksregisteret") else None]
-        for r in [x for x in rows if x]:
-            y += 4.1 * mm
-            cv.drawString(RIGHT_COL, H - y, r[:60])
+        letterhead(cv, s, logo_img)
         # The buyer, where a window envelope shows it (C5/E65: about 20 mm from the left, 45–70 mm from the top).
         cv.setFont("Helvetica-Bold", 6.8)
         cv.setFillColor(GREY)

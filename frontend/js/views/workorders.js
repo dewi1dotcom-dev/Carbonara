@@ -447,16 +447,9 @@ export async function workOrderView(el, [id], host = el) {
       h('div', {}, h('h1', {}, `Work order #${o.number}`), woBadge(o.status),
         o.title ? h('div', { class: 'muted', translate: 'no' }, o.title) : null),
       h('div', { class: 'row-actions no-print' },
-        h('button', {
-          class: 'btn', type: 'button',
-          onClick: () => {   // the car details are folded on screen but belong on the printout (0.63.3)
-            const d = el.querySelector('details.wo-details') || document.querySelector('details.wo-details');
-            const was = d?.open;
-            if (d) d.open = true;
-            window.print();
-            if (d && !was) d.open = false;
-          },
-        }, '🖨 Print'),
+        // 0.66.1: the work order as an A4 PDF in the invoice's style (app/workorderpdf.py).
+        h('a', { class: 'btn', href: `/api/work-orders/${o.id}/pdf`, target: '_blank', rel: 'noopener' }, '🖨 Print'),
+        h('a', { class: 'btn', href: `/api/work-orders/${o.id}/pdf?download=1`, download: `${o.number} arbeidsordre.pdf`, title: 'Download PDF' }, '⬇'),
         editable ? h('button', { class: 'btn', type: 'button', onClick: () => editDialog(o, rerender) }, 'Edit') : null)),
     actions.length ? h('div', { class: 'actions left no-print' }, actions) : null,
     partsReadyBar(o, editable, rerender),

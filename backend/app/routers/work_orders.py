@@ -691,6 +691,44 @@ def shelf_note(wo_id: int, download: bool = False, conn=Depends(get_conn), _staf
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 
+@router.get("/work-orders/{wo_id}/pdf")
+def work_order_pdf(wo_id: int, download: bool = False, conn=Depends(get_conn), _staff=Depends(require_work_orders)):
+    """The work order as an A4 PDF in the invoice's style (0.66.1; app/workorderpdf.py), named "<no> arbeidsordre.pdf"."""
+    from fastapi.responses import Response
+    from .. import workorderpdf
+    from . import invoices  # invoices imports this module
+    o = _order(conn, wo_id)
+    info = conn.execute(
+        """SELECT coalesce(cc.registration_number, v.registration_number) AS registration_number,
+                  coalesce(cc.make, v.make) AS make, coalesce(cc.model, v.model) AS model,
+                  coalesce(cc.vin, v.vin) AS vin, m.name AS mechanic, jt.name_no AS job_type_no, jt.name AS job_type,
+                  pl.name AS place
+             FROM work_orders w LEFT JOIN vehicles v ON v.id = w.vehicle_id
+             LEFT JOIN customer_cars cc ON cc.id = w.customer_car_id LEFT JOIN staff m ON m.id = w.assigned_to
+             LEFT JOIN job_types jt ON jt.id = w.job_type_id LEFT JOIN workshop_places pl ON pl.id = w.place_id
+            WHERE w.id = %s""", (wo_id,)).fetchone()
+    cust = conn.execute("SELECT name, customer_no, address, postal_code, city, phone FROM customers WHERE id = %s",
+                        (o["customer_id"],)).fetchone() if o["customer_id"] else None
+    lines = conn.execute(
+        """SELECT l.part_number, l.name, l.quantity, l.unit, l.supply, p.location
+             FROM parts_order_lines l JOIN parts_orders po ON po.id = l.order_id LEFT JOIN parts p ON p.id = l.part_id
+            WHERE po.work_order_id = %s AND po.status <> 'cancelled' ORDER BY po.order_no, l.id""", (wo_id,)).fetchall()
+    seller = invoices.seller()
+    data = workorderpdf.build({
+        "number": o["number"], "status": o["status"], "title": o["title"], "description": o["description"],
+        "tasks": o["tasks"] or [], "mechanic_note": o["mechanic_note"],
+        "created": o["created_at"].astimezone(OSLO) if o["created_at"] else None,
+        "planned": o["planned_at"].astimezone(OSLO) if o["planned_at"] else None,
+        "estimated_minutes": o["estimated_minutes"], "mechanic": info["mechanic"],
+        "job_type": info["job_type_no"] or info["job_type"], "place": info["place"], "km": o["km"],
+        "customer": cust, "car": info, "lines": lines, "seller": seller,
+    }, invoices._logo_path(invoices.current_logo(conn)))
+    name = f"{o['number']} arbeidsordre.pdf"
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f'{"attachment" if download else "inline"}; filename="{name}"',
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
 @router.put("/work-orders/{wo_id}/total-discount")
 def save_total_discount(wo_id: int, body: TotalDiscountIn, conn=Depends(get_conn),
                         staff=Depends(require_work_orders)):
