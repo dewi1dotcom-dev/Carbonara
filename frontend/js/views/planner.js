@@ -248,7 +248,7 @@ function loadChart(teamId, start, go) {
 // Legend (0.59.5, the user's request): everything in a "Legend" popup; ticked items are always visible in a line above
 // the board. The choice is per browser (localStorage), so a wall screen and a phone can differ. Default: the job types.
 const LEGEND_KEY = 'carbonara.planner.legend';
-const ICONS = [['recall', '⚠️', 'Check for recalls'], ['arrived', '🔑', 'Car arrived'], ['clock', '⏱', 'Clock running'],
+const ICONS = [['recall', '⚠️', 'Check for recalls'], ['approval', '✍', 'Approval missing'], ['arrived', '🔑', 'Car arrived'], ['clock', '⏱', 'Clock running'],
   ['parts', '📦', 'Waiting for parts'], ['ready', '✅', 'Parts arrived and ready']];
 
 /** Every legend entry, grouped: { title, items: [{ key, marker, label, raw }] }. */
@@ -492,6 +492,7 @@ function jobBar(p, data, rerender) {
   const what = [type ? jobTypeName(type) : null, o.title].filter(Boolean).join(' · ');
   const icons = [
     o.recall_due ? h('span', { title: 'Check for recalls' }, '⚠️') : null,
+    o.approval_missing ? h('span', { title: 'Approval missing' }, '✍') : null,
     o.arrived_at ? h('span', { title: 'Car arrived' }, '🔑') : null,
     Number(o.clocks_running) > 0 ? h('span', { title: 'Clock running' }, '⏱') : null,
     o.parts_ready_at ? h('span', { title: 'Parts arrived and ready' }, '✅') : o.has_parts ? h('span', { title: 'Waiting for parts' }, '📦') : null,
@@ -899,7 +900,8 @@ async function jobTypesDialog(rerender) {
   const box = h('div');
   const draw = () => {
     box.replaceChildren(types.length ? h('div', { class: 'pl-types' },
-      h('div', { class: 'pl-types-row head' }, h('span', {}, 'Colour'), h('span', {}, 'Name (English)'), h('span', {}, 'Name (Norwegian)'), h('span', {}, 'In use'), h('span')),
+      h('div', { class: 'pl-types-row head' }, h('span', {}, 'Colour'), h('span', {}, 'Name (English)'), h('span', {}, 'Name (Norwegian)'), h('span', {}, 'In use'),
+        h('span', { title: 'Warranty / recall: the customer must sign the approval, with the warranty text' }, 'Customer must sign'), h('span')),
       types.map((t, i) => {
         const color = h('input', { type: 'color', value: t.color, 'aria-label': 'Colour' });
         color.addEventListener('input', () => { t.color = color.value; });
@@ -909,7 +911,9 @@ async function jobTypesDialog(rerender) {
         no.addEventListener('input', () => { t.name_no = no.value; });
         const on = h('input', { type: 'checkbox', checked: t.active, 'aria-label': 'In use' });
         on.addEventListener('change', () => { t.active = on.checked; });
-        return h('div', { class: 'pl-types-row' }, color, en, no, on,
+        const warranty = h('input', { type: 'checkbox', checked: !!t.warranty, 'aria-label': 'Customer must sign' });
+        warranty.addEventListener('change', () => { t.warranty = warranty.checked; });
+        return h('div', { class: 'pl-types-row' }, color, en, no, on, warranty,
           h('span', { class: 'nowrap' },
             h('button', { class: 'link small', type: 'button', disabled: i === 0, 'aria-label': 'Up', onClick: () => { [types[i - 1], types[i]] = [types[i], types[i - 1]]; draw(); } }, '↑'), ' ',
             h('button', { class: 'link small', type: 'button', disabled: i === types.length - 1, 'aria-label': 'Down', onClick: () => { [types[i + 1], types[i]] = [types[i], types[i + 1]]; draw(); } }, '↓')));
@@ -920,7 +924,7 @@ async function jobTypesDialog(rerender) {
   const ok = h('button', { class: 'btn primary', type: 'button' }, 'Save');
   ok.addEventListener('click', () => busy(ok, async () => {
     if (types.some((t) => !String(t.name || '').trim())) { toast('Give the job type a name', 'error'); return; }
-    await api.put('/job-types', { types: types.map((t) => ({ id: t.id, name: t.name.trim(), name_no: (t.name_no || '').trim() || null, color: t.color, active: t.active })) });
+    await api.put('/job-types', { types: types.map((t) => ({ id: t.id, name: t.name.trim(), name_no: (t.name_no || '').trim() || null, color: t.color, active: t.active, warranty: !!t.warranty })) });
     await jobTypes(true);
     close();
     toast('Saved', 'success');

@@ -13,8 +13,10 @@ import {
   vehicleTitle,
 } from '../ui.js';
 import { newWorkOrderDialog } from './workorders.js';
+import { signaturePad } from './pdisheet.js';
 
 const IDLE_MS = 3 * 60 * 1000;   // a half-filled form is cleared when the customer walks away
+const APPROVAL_CHECK_MS = 5 * 1000;   // how often the idle kiosk looks for a "sign on the kiosk" request (0.67.0)
 const DONE_MS = 30 * 1000;       // the thank-you screen goes back to an empty form
 const SHOW_KIOSKS = 3;           // kiosk tablets listed before "More tablets"
 const KIOSK_KEEP_DAYS = 30;      // stopped tablets are deleted after this (deliveries.KIOSK_KEEP_STOPPED_DAYS)
@@ -184,6 +186,21 @@ export async function kioskView(el, _params = [], { standalone = false } = {}) {
     const meta = document.querySelector('meta[name=viewport]');
     if (meta && !meta.content.includes('interactive-widget')) meta.content += ', interactive-widget=resizes-content';
   }
+  // 0.67.0: staff can send a work order's approval to the kiosk ("the customer is at the counter"). While nobody is
+  // using the form, the tablet looks for such a request every few seconds and shows the signing screen.
+  const lookForApproval = async () => {
+    if (!page.isConnected) return;
+    if (!inUse) {
+      try {
+        const req = await api.get('/kiosk/approval-request');
+        if (req && page.isConnected && !inUse) renderApproval(req, () => renderForm());
+      } catch { /* server away: try again */ }
+    }
+    setTimeout(lookForApproval, APPROVAL_CHECK_MS);
+  };
+  // Only on the tablet itself: a staff member previewing the form on a PC must not take the customer's request.
+  if (standalone) setTimeout(lookForApproval, APPROVAL_CHECK_MS);
+
   const vv = window.visualViewport;
   const showButton = () => {
     if (!page.isConnected) { vv?.removeEventListener('resize', showButton); return; }
@@ -384,7 +401,7 @@ export async function kioskView(el, _params = [], { standalone = false } = {}) {
           if (notOwner.checked && !contactName.value.trim()) { toast('Fill in your first name', 'error'); contactName.focus(); return; }
         }
         const unknown = known === false;
-        await api.post('/kiosk/deliveries', {
+        const sent = await api.post('/kiosk/deliveries', {
           owner_last_name: unknown ? last.value : null,
           owner_address: unknown ? address.value : null,
           owner_postal_code: unknown ? postal.value : null,
@@ -403,7 +420,10 @@ export async function kioskView(el, _params = [], { standalone = false } = {}) {
           work_order_id: picked ? picked.id : null,
         });
         clearTimeout(idleTimer);
-        renderDone(reg.value, key ? cfg.key_places.find((o) => String(o.id) === key.value) : null);
+        const keyOpt = key ? cfg.key_places.find((o) => String(o.id) === key.value) : null;
+        // 0.67.0: the booked work order needs the customer's approval: sign it now, then the thank-you.
+        if (sent?.approval) renderApproval(sent.approval, () => renderDone(reg.value, keyOpt));
+        else renderDone(reg.value, keyOpt);
       });
     });
 
@@ -411,6 +431,67 @@ export async function kioskView(el, _params = [], { standalone = false } = {}) {
     window.scrollTo(0, 0); // the next customer starts at the top
     // Not on the tablet itself: the keyboard would pop up every time the form resets.
     if (!standalone) reg.focus();
+  }
+
+  /** The customer approves the work (0.67.0): the car, the estimate, the text (the workshop's own, in its language),
+   *  their name and a signature. `next` runs afterwards (or on "Not now" / walking away). */
+  function renderApproval(ap, next) {
+    clearTimeout(doneTimer);
+    clearTimeout(idleTimer);
+    inUse = true;
+    const pad = signaturePad();
+    const name = nameInput({ maxlength: 120, value: ap.customer_name || '', autocomplete: 'off', 'aria-label': 'Your name' });
+    const sign = h('button', { class: 'btn primary big', type: 'button' }, 'Sign and approve');
+    const later = h('button', { class: 'link', type: 'button' }, 'Not now');
+    const clear = h('button', { class: 'link', type: 'button', onClick: () => pad.clear() }, 'Clear the signature');
+    let finished = false;
+    const leave = async (decline) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(idleTimer);
+      if (decline && !ap.delivery_id) {
+        try { await api.post(`/kiosk/approval-request/${ap.work_order_id}/decline`); } catch { /* the request expires anyway */ }
+      }
+      next();
+    };
+    later.addEventListener('click', () => leave(true));
+    sign.addEventListener('click', () => busy(sign, async () => {
+      if (name.value.trim().length < 2) { toast('Write your name', 'error'); name.focus(); return; }
+      if (pad.isEmpty()) { toast('Sign in the box', 'error'); return; }
+      const fd = new FormData();
+      fd.append('work_order_id', String(ap.work_order_id));
+      fd.append('signer_name', name.value.trim());
+      if (ap.delivery_id) fd.append('delivery_id', String(ap.delivery_id));
+      fd.append('signature', await pad.blob(), 'signature.png');
+      await api.postForm('/kiosk/approvals', fd);
+      finished = true;
+      clearTimeout(idleTimer);
+      const card = h('div', { class: 'card kiosk-card kiosk-done' },
+        h('div', { class: 'kiosk-check', 'aria-hidden': 'true' }, '✓'),
+        h('h1', {}, 'Thank you!'),
+        h('p', {}, 'Your approval is saved.'));
+      frame(card);
+      window.scrollTo(0, 0);
+      setTimeout(() => { if (card.isConnected) next(); }, 4000);
+    }));
+    const card = h('div', { class: 'card kiosk-card kiosk-approval' },
+      h('h1', {}, 'Approve the work'),
+      h('p', {}, h('strong', { class: 'mono' }, ap.registration_number || ''),
+        ap.car ? h('span', { translate: 'no' }, ` · ${ap.car}`) : null, ' · ', h('span', {}, `Work order #${ap.number}`)),
+      ap.price_estimate != null ? h('p', { class: 'kiosk-estimate' }, h('span', {}, 'Estimated price:'), ' ',
+        h('strong', {}, `${Number(ap.price_estimate).toLocaleString('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kr`),
+        ' ', h('span', {}, 'incl. VAT')) : null,
+      h('div', { class: 'approval-text', translate: 'no' }, ap.text),
+      h('div', { class: 'field' }, h('label', {}, 'Your name'), name),
+      h('div', { class: 'field' }, h('label', {}, 'Sign here with your finger'), pad.canvas, clear),
+      h('div', { class: 'actions spread' }, later, sign));
+    frame(card);
+    window.scrollTo(0, 0);
+    // Walked away: back to the form (the next customer must not see it).
+    const bump = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (card.isConnected) leave(false); }, IDLE_MS); };
+    card.addEventListener('pointerdown', bump);
+    card.addEventListener('input', bump);
+    bump();
   }
 
   function renderDone(regText, keyOpt) {

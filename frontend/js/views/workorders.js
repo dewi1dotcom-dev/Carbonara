@@ -89,6 +89,7 @@ export function attentionBadges(o) {
   if (o.quiet) b.push(h('span', { class: `badge ${o.quiet}` }, `Quiet ${o.quiet_days} d`));
   if (o.waiting && o.waiting !== 'planned') b.push(h('span', { class: 'badge' }, WAITING[o.waiting] || o.waiting));
   if (o.not_invoiced) b.push(h('span', { class: 'badge warn' }, 'Not invoiced'));
+  if (o.approval_missing) b.push(h('span', { class: 'badge bad' }, '✍ Approval missing'));   // 0.67.0
   return b.length ? h('div', { class: 'wo-attention' }, b.map((x, i) => [i ? ' ' : '', x])) : null;
 }
 
@@ -153,6 +154,105 @@ export function followUpCard(o, editable, rerender) {
         h('span', { class: 'small' }, quick.map((q, i) => [i ? ' · ' : '', q]), clear ? [' · ', clear] : null))),
     h('div', { class: 'actions left' }, save,
       h('span', { class: 'muted small' }, 'On that day it is on Today, and whoever made the work order gets a notification.')));
+}
+
+/** The customer's approval (0.67.0): needed for warranty / recall job types or when ticked; signed on the kiosk (sent
+ *  from here, or asked by the kiosk when a booked car is delivered) or a signed document uploaded. A folding card; the
+ *  closed line shows the state. */
+function approvalCard(o, editable, rerender) {
+  const a = o.approval;
+  if (!a) return null;
+  const latest = a.approvals[0];
+  const state = latest
+    ? h('span', { class: 'badge good' }, h('span', {}, '✓ Approved'), ` ${fmtDate(latest.created_at, false)}`,
+      latest.signer_name ? h('span', { translate: 'no' }, ` · ${latest.signer_name}`) : null)
+    : a.needed ? h('span', { class: 'badge bad' }, '✍ Approval missing')
+      : h('span', { class: 'muted small' }, 'Not needed');
+  const summary = h('span', { class: 'fold-line' }, h('strong', {}, 'Customer approval'), state,
+    a.requested_at && !latest ? h('span', { class: 'badge warn' }, 'Waiting on the kiosk') : null,
+    a.warranty ? h('span', { class: 'muted small' }, 'Warranty / recall') : null);
+
+  const put = async (body) => { await api.put(`/work-orders/${o.id}/approval`, body); await rerender(); };
+  const manual = editable && !a.warranty ? h('label', { class: 'check' },
+    h('input', {
+      type: 'checkbox', checked: a.manual,
+      onChange: (e) => put({ approval_required: e.target.checked }).catch(showError),
+    }), ' ', 'The customer must approve this work order') : null;
+
+  const estimate = numInput(a.price_estimate, { disabled: !editable, class: 'num-input', 'aria-label': 'Estimated price' });
+  const saveEst = editable ? h('button', { class: 'btn small', type: 'button' }, 'Save') : null;
+  saveEst?.addEventListener('click', () => busy(saveEst, async () => {
+    const v = parseNum(estimate.value);
+    if (Number.isNaN(v) || (v != null && v < 0)) { toast('Check the price', 'error'); estimate.focus(); return; }
+    await put({ price_estimate: v });
+    toast('Saved', 'success');
+  }));
+  const suggest = editable && a.suggested_estimate != null && Number(a.suggested_estimate) > 0
+    && Number(a.suggested_estimate) !== Number(a.price_estimate)
+    ? h('button', {
+      class: 'link small', type: 'button',
+      onClick: () => put({ price_estimate: Number(a.suggested_estimate) }).catch(showError),
+    }, `Use the invoice basis (${money2(a.suggested_estimate)} kr)`) : null;
+
+  const sendBtn = editable && !latest ? h('button', { class: 'btn primary', type: 'button' },
+    a.requested_at ? '📲 Send to the kiosk again' : '📲 Send to the kiosk') : null;
+  sendBtn?.addEventListener('click', () => busy(sendBtn, async () => {
+    await api.post(`/work-orders/${o.id}/approval/request`);
+    toast('Sent to the kiosk: the customer can sign on the tablet now', 'success');
+    await rerender();
+  }));
+  const cancelBtn = editable && a.requested_at && !latest ? h('button', {
+    class: 'link small', type: 'button',
+    onClick: async () => { try { await api.del(`/work-orders/${o.id}/approval/request`); await rerender(); } catch (e) { showError(e); } },
+  }, 'Cancel the kiosk request') : null;
+
+  const file = h('input', { type: 'file', accept: 'application/pdf,image/*', hidden: true });
+  const signer = h('input', { type: 'text', maxlength: 120, autocomplete: 'off', placeholder: 'Signed by (optional)', class: 'approval-signer' });
+  const uploadBtn = editable ? h('button', { class: 'btn', type: 'button', onClick: () => file.click() }, '⬆ Upload signed document') : null;
+  file.addEventListener('change', () => busy(uploadBtn, async () => {
+    const f = file.files[0];
+    if (!f) return;
+    const fd = new FormData();
+    fd.append('file', f);
+    if (signer.value.trim()) fd.append('signer_name', signer.value.trim());
+    await api.postForm(`/work-orders/${o.id}/approval/upload`, fd);
+    toast('Signed document saved', 'success');
+    await rerender();
+  }));
+
+  const list = a.approvals.map((x) => h('li', {},
+    h('span', {},
+      h('strong', {}, x.method === 'kiosk' ? 'Signed on the kiosk' : 'Signed document uploaded'), ' ',
+      h('span', { class: 'muted small' }, fmtDate(x.created_at),
+        x.signer_name ? h('span', { translate: 'no' }, ` · ${x.signer_name}`) : null,
+        x.kiosk_name ? h('span', { translate: 'no' }, ` · ${x.kiosk_name}`) : null,
+        x.created_by_name && x.method === 'upload' ? h('span', { translate: 'no' }, ` · ${x.created_by_name}`) : null,
+        x.price_estimate != null ? ` · ${money2(x.price_estimate)} kr` : null),
+      x.has_signature ? h('img', { class: 'approval-sig', src: `/api/work-order-approvals/${x.id}/signature`, alt: 'Signature' }) : null,
+      x.has_file ? h('a', { class: 'block small', href: `/api/work-order-approvals/${x.id}/file`, target: '_blank', rel: 'noopener', translate: 'no' },
+        `📄 ${x.file_name || 'Document'}`) : null),
+    session.me?.is_admin ? h('button', {
+      class: 'link danger small', type: 'button',
+      onClick: async () => {
+        if (!confirm('Remove this approval?')) return;
+        try { await api.del(`/work-order-approvals/${x.id}`); await rerender(); } catch (e) { showError(e); }
+      },
+    }, 'remove') : null));
+
+  return foldCard('approval', `approval-card no-print${a.missing ? ' due' : ''}`, summary,
+    manual,
+    h('div', { class: 'field' }, h('label', {}, 'Estimated price (kr inc VAT)'),
+      h('div', { class: 'inline' }, estimate, saveEst, suggest)),
+    h('details', { class: 'more' }, h('summary', {}, 'The text the customer approves'),
+      h('p', { class: 'pre-line small approval-text', translate: 'no' }, a.text)),
+    a.needed || a.approvals.length || a.manual ? h('div', { class: 'actions left' },
+      sendBtn, cancelBtn,
+      h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf`, target: '_blank', rel: 'noopener' }, '📄 Document to sign'),
+      h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf?download=1`, download: `${o.number} godkjenning.pdf`, title: 'Download PDF' }, '⬇'),
+      uploadBtn ? [signer, uploadBtn, file] : null) : null,
+    list.length ? h('ul', { class: 'rows' }, list) : null,
+    a.needed && !latest ? h('p', { class: 'muted small' },
+      'If it isn\'t signed before the car is delivered, the kiosk asks the customer when they deliver the car.') : null);
 }
 
 /** The table of work orders (list page, car pages, customer pages). */
@@ -333,6 +433,9 @@ export async function newWorkOrderDialog(car = null, prefill = {}) {
 
 const EVENT = {
   created: 'Work order created', updated: 'Details changed', tasks: 'Tasks changed', status: 'Status changed',
+  approval_settings: 'Customer approval changed', approval_requested: 'Approval sent to the kiosk',
+  approval_signed: 'Approved by the customer on the kiosk', approval_uploaded: 'Signed approval uploaded',
+  approval_declined: 'The customer did not sign on the kiosk', approval_removed: 'Approval removed',
   parts_order: 'Parts order made', extra_lines: 'Other charges changed', total_discount: 'Total discount changed', invoiced: 'Invoiced', credited: 'Invoice credited',
   arrived: 'Car arrived', not_arrived: 'Not arrived after all', parts_ready: 'Parts arrived and ready', parts_not_ready: 'Parts not ready after all',
   follow_up: 'Waiting and follow-up changed',
@@ -475,6 +578,7 @@ export async function workOrderView(el, [id], host = el) {
         row('Created', `${fmtDate(o.created_at)}${o.created_by_name ? ` · ${o.created_by_name}` : ''}`),
         row('Done', o.done_at && `${fmtDate(o.done_at)}${o.done_by_name ? ` · ${o.done_by_name}` : ''}`))),
     ACTIVE.includes(o.status) ? followUpCard(o, editable, rerender) : null,
+    approvalCard(o, editable, rerender),
     o.not_invoiced ? h('div', { class: 'notice warn no-print' }, 'The work is done but not invoiced yet.') : null,
     workOrderRecallCard(o, editable, rerender),
     h('section', { class: 'card clock-card no-print' },

@@ -23,7 +23,7 @@ from .. import worktime
 from ..common import bad_request, not_found
 from ..db import get_conn
 from ..worktime import OSLO, local
-from .work_orders import HAS_PARTS_SQL, _access as work_order_access, require_work_orders
+from .work_orders import APPROVAL_MISSING_SQL, HAS_PARTS_SQL, _access as work_order_access, require_work_orders
 from .recalls import covered_sql, sources_for_make
 
 RECALL_COVERED = covered_sql("coalesce(cc.make, v.make)")
@@ -87,6 +87,8 @@ ORDER_SELECT = """SELECT w.id, w.number, w.status, w.title, w.assigned_to, w.pla
                              AS clocks_running,
                          -- parts (0.55.1): "waiting for parts" until someone ticks "Parts arrived and ready"
                          w.parts_ready_at, """ + HAS_PARTS_SQL + """ AS has_parts,
+                         -- the customer's approval is needed and not stored yet (0.67.0)
+                         """ + APPROVAL_MISSING_SQL + """ AS approval_missing,
                          -- the car's make is covered by a recall source and the work order isn't checked yet (0.57.0)
                          (w.recall_checked_at IS NULL AND w.status IN ('open', 'in_progress') AND """ + RECALL_COVERED + """) AS recall_due,
                          -- the kiosk delivery tied to this job: where the customer parked and left the key
@@ -184,7 +186,7 @@ def _start_date(start: Optional[str]) -> date:
 
 
 def job_types(conn) -> list[dict]:
-    return conn.execute("SELECT id, name, name_no, color, sort, active FROM job_types ORDER BY sort, id").fetchall()
+    return conn.execute("SELECT id, name, name_no, color, sort, active, warranty FROM job_types ORDER BY sort, id").fetchall()
 
 
 @router.get("/planner")
@@ -297,6 +299,7 @@ class JobTypeIn(BaseModel):
     name_no: Optional[str] = Field(None, max_length=60)
     color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
     active: bool = True
+    warranty: Optional[bool] = None   # 0.67.0: warranty / recall: the customer must approve (None = unchanged)
 
 
 class JobTypesIn(BaseModel):
@@ -316,12 +319,13 @@ def save_job_types(body: JobTypesIn, conn=Depends(get_conn), staff=Depends(requi
         if not name:
             raise bad_request("Give the job type a name")
         if t.id in old:
-            conn.execute("UPDATE job_types SET name = %s, name_no = %s, color = %s, sort = %s, active = %s WHERE id = %s",
-                         (name, name_no, t.color.upper(), i, t.active, t.id))
+            conn.execute("UPDATE job_types SET name = %s, name_no = %s, color = %s, sort = %s, active = %s, "
+                         "warranty = coalesce(%s, warranty) WHERE id = %s",
+                         (name, name_no, t.color.upper(), i, t.active, t.warranty, t.id))
             kept.add(t.id)
         else:
-            conn.execute("INSERT INTO job_types (name, name_no, color, sort, active) VALUES (%s, %s, %s, %s, %s)",
-                         (name, name_no, t.color.upper(), i, t.active))
+            conn.execute("INSERT INTO job_types (name, name_no, color, sort, active, warranty) "
+                         "VALUES (%s, %s, %s, %s, %s, %s)", (name, name_no, t.color.upper(), i, t.active, bool(t.warranty)))
     gone = list(old - kept)
     if gone:
         conn.execute("UPDATE job_types SET active = false WHERE id = ANY(%s)", (gone,))

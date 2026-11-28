@@ -219,3 +219,102 @@ def build(d: dict, logo: Optional[Path] = None) -> bytes:
     story.append(KeepTogether([*reply, Spacer(0, 8 * mm), sign]))
     doc.build(story, canvasmaker=_NumberedCanvas)
     return out.getvalue()
+
+
+def build_approval(d: dict, seller: dict, logo: Optional[Path] = None) -> bytes:
+    """The customer's approval as a document to sign and return (0.67.0): letterhead, the customer at the envelope
+    window, GODKJENNING AV ARBEID with the work order, the car, the work, the estimated price, the text(s) and lines
+    for place / date, name and signature. `d` = approvals._wo_info + text + planned."""
+    s = seller or {}
+    logo_img = load_logo(logo)
+
+    def first_page(cv, _doc):
+        cv.saveState()
+        letterhead(cv, s, logo_img)
+        cv.setFont("Helvetica-Bold", 6.8)
+        cv.setFillColor(GREY)
+        cv.drawString(LEFT + 2 * mm, H - 50 * mm, "KUNDE")
+        cv.setFillColor(INK)
+        cv.setFont("Helvetica-Bold", 11)
+        cv.drawString(LEFT + 2 * mm, H - 55.5 * mm, (d.get("customer_name") or "–")[:45])
+        cv.setFont("Helvetica", 10)
+        by = 55.5 * mm
+        for r in [x for x in (d.get("address") or "").split("\n") if x.strip()][:2] + \
+                [" ".join(x for x in (d.get("postal_code"), d.get("city")) if x)]:
+            if r.strip():
+                by += 4.8 * mm
+                cv.drawString(LEFT + 2 * mm, H - by, r[:50])
+        cv.setFont("Helvetica-Bold", 17)
+        cv.drawString(RIGHT_COL, H - 56 * mm, "GODKJENNING AV ARBEID")
+        box_top, box_h = 61 * mm, 25 * mm
+        cv.setStrokeColor(RULE)
+        cv.setLineWidth(0.8)
+        cv.roundRect(RIGHT_COL, H - box_top - box_h, W - RIGHT - RIGHT_COL, box_h, 2 * mm, stroke=1, fill=0)
+        col = (W - RIGHT - RIGHT_COL - 6 * mm) / 3
+        x0 = RIGHT_COL + 3 * mm
+        label_value(cv, x0, box_top + 5 * mm, "Arbeidsordre", d.get("number"), bold=True)
+        label_value(cv, x0 + col, box_top + 5 * mm, "Kundenr.", d.get("customer_no"))
+        label_value(cv, x0 + 2 * col, box_top + 5 * mm, "Planlagt",
+                    f"{d['planned']:%d.%m.%Y %H:%M}" if d.get("planned") else None, size=8.5)
+        label_value(cv, x0, box_top + 15.5 * mm, "Jobbtype", d.get("job_type_no") or d.get("job_type"), size=8.5,
+                    max_chars=40)
+        top, h = 94 * mm, 21 * mm
+        cv.setFillColor(SHADE)
+        cv.roundRect(LEFT, H - top - h, W - LEFT - RIGHT, h, 2 * mm, stroke=0, fill=1)
+        model = " ".join(x for x in (d.get("make"), d.get("model")) if x)
+        x = LEFT + 4 * mm
+        label_value(cv, x, top + 5 * mm, "Reg.nr.", d.get("registration_number"), bold=True, max_chars=18)
+        label_value(cv, x + 42 * mm, top + 5 * mm, "Bilmodell", model, max_chars=30)
+        label_value(cv, x + 98 * mm, top + 5 * mm, "Km-stand", qty(d["km"]) if d.get("km") is not None else None)
+        label_value(cv, x, top + 14.5 * mm, "Understellsnr. (VIN)", d.get("vin"), mono=True, size=9, max_chars=30)
+        draw_footer(cv, s)
+        cv.restoreState()
+
+    def later_page(cv, _doc):
+        cv.saveState()
+        cv.setFont("Helvetica-Bold", 10)
+        cv.setFillColor(INK)
+        cv.drawString(LEFT, H - 17 * mm, f"Godkjenning av arbeid · arbeidsordre {d.get('number')}")
+        line(cv, 21 * mm)
+        draw_footer(cv, s)
+        cv.restoreState()
+
+    out = io.BytesIO()
+    doc = BaseDocTemplate(out, pagesize=A4, leftMargin=LEFT, rightMargin=RIGHT, topMargin=LATER_TOP, bottomMargin=BOTTOM,
+                          title=f"Godkjenning av arbeid {d.get('number')}", author=s.get("name") or "")
+    width = W - LEFT - RIGHT
+    doc.addPageTemplates([
+        PageTemplate("first", [Frame(LEFT, BOTTOM, width, H - FIRST_TOP - BOTTOM, 0, 0, 0, 0)], onPage=first_page),
+        PageTemplate("later", [Frame(LEFT, BOTTOM, width, H - LATER_TOP - BOTTOM, 0, 0, 0, 0)], onPage=later_page),
+    ])
+    story = [NextPageTemplate("later")]
+    if d.get("title"):
+        story.append(_p(d["title"], TITLE))
+    tasks = d.get("tasks") or []
+    if d.get("description") or tasks:
+        story += _section("Arbeid som skal utføres")
+        if d.get("description"):
+            story.append(_p(d["description"]))
+        for t in tasks:
+            story.append(_p(f"• {t.get('text') or ''}"))
+    story += _section("Anslått pris")
+    story.append(Paragraph(f"<b>{escape(_kr(d['price_estimate']))}</b> inkl. mva" if d.get("price_estimate") is not None
+                           else "Ikke oppgitt", ParagraphStyle("price", parent=BODY, fontSize=12, leading=15)))
+    story += _section("Godkjenning")
+    for part in (d.get("text") or "").split("\n\n"):
+        story += [_p(part), Spacer(0, 2.5 * mm)]
+    sign = Table([["Sted og dato", "", "Navn (blokkbokstaver)", ""], ["", "", "", ""], ["Signatur", "", "", ""]],
+                 colWidths=[26 * mm, 54 * mm, 38 * mm, width - 118 * mm], rowHeights=[12 * mm, 4 * mm, 14 * mm])
+    sign.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 9), ("TEXTCOLOR", (0, 0), (-1, -1), GREY),
+                              ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                              ("LINEBELOW", (1, 0), (1, 0), 0.6, INK), ("LINEBELOW", (3, 0), (3, 0), 0.6, INK),
+                              ("SPAN", (1, 2), (3, 2)), ("LINEBELOW", (1, 2), (3, 2), 0.6, INK)]))
+    story.append(KeepTogether([Spacer(0, 8 * mm), sign, Spacer(0, 6 * mm),
+                               _p("Signert dokument leveres eller sendes tilbake til verkstedet.", SMALL)]))
+    doc.build(story, canvasmaker=_NumberedCanvas)
+    return out.getvalue()
+
+
+def _kr(x) -> str:
+    from decimal import Decimal
+    return f"{Decimal(str(x)):,.2f}".replace(",", " ").replace(".", ",") + " kr"

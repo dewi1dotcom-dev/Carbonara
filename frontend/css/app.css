@@ -1135,7 +1135,16 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .pl-add-place input { flex: 1; }
 .pl-place-name { width: auto; flex: 1; margin-right: .5rem; }
 .pl-types { display: grid; gap: .35rem; }
-.pl-types-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 1fr) 3.5rem 3.5rem; gap: .5rem; align-items: center; }
+.pl-types-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 1fr) 3.5rem 4.5rem 3.5rem; gap: .5rem; align-items: center; }
+/* Customer approval (0.67.0): the card on the work order page and the kiosk's signing screen. */
+.approval-card.due { border-left: 4px solid var(--bad); }
+.approval-card .approval-text { background: var(--surface-2, rgba(127, 127, 127, .08)); padding: .6rem .75rem; border-radius: 6px; }
+.approval-card .approval-signer { width: 14rem; flex: none; }
+.approval-sig { display: block; max-width: 220px; max-height: 70px; background: #fff; border: 1px solid var(--border); border-radius: 4px; margin-top: .3rem; }
+.kiosk-approval .approval-text { white-space: pre-line; font-size: 1.05rem; line-height: 1.5; background: #fff; color: #1C1B19;
+  border: 1px solid #D9D9D9; border-radius: 8px; padding: 1rem 1.1rem; max-height: 40vh; overflow-y: auto; }
+.kiosk-approval .kiosk-estimate { font-size: 1.25rem; }
+.kiosk-approval .sig-pad { width: 100%; height: auto; aspect-ratio: 3 / 1; background: #fff; border: 2px dashed #888; border-radius: 8px; touch-action: none; }
 .pl-types-row.head { font-size: .75rem; color: var(--muted); }
 .pl-types-row input[type=color] { width: 2.6rem; height: 2rem; padding: 0; border: 1px solid var(--border); }
 .pl-types-row input[type=checkbox] { width: auto; justify-self: center; }

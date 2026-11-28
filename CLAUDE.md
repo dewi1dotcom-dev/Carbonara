@@ -250,8 +250,9 @@ backend/
                         market (market data test: CSV import, comparison), parts (parts store),
                         customers (customer register, cars, owners, transfer from Vehicles), parts_orders,
                         work_orders (work orders), hours (work hours: start / end of day, clock, admin list),
-                        invoices (invoices + credit notes from work orders), planner (team calendar)
-  migrations/           001…064
+                        invoices (invoices + credit notes from work orders), planner (team calendar),
+                        approvals (customer approval of work orders: texts, kiosk signing, signed documents)
+  migrations/           001…065
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -345,6 +346,7 @@ frontend/               no build step; plain ES modules
 | 062 | `push_work_period` | `push_outbox.send_after` (a notification held until the person's work period starts) |
 | 063 | `discounts` | `customers.discount_parts / discount_labour`, `parts_order_lines.discount`, `work_orders.labour_discount`, `total_discount` + `total_discount_kind` (percent / amount) on `work_orders` and `parts_orders` |
 | 064 | `parts_popular` | `parts.looked_up_at` (opened / added to an order); index on part movements out of the stock |
+| 065 | `work_order_approvals` | `job_types.warranty` (Warranty + Recall / campaign set), `work_orders.approval_required / price_estimate / approval_requested_at / _by`, `work_order_approvals` (kiosk signature or uploaded signed document, text + estimate as shown) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -1558,6 +1560,32 @@ order's creator and to selected team members):
 - Step 2 (not built yet, agreed): the list grouped (Needs a look / Ready to plan / Planned / Waiting / Not invoiced),
   a responsible person per order, a weekly review with quick actions.
 
+**Customer approval of work orders (0.67.0)** (migration 065; `routers/approvals.py`, `approvalCard` in `workorders.js`,
+`renderApproval` in the kiosk (`deliveries.js`), `workorderpdf.build_approval`; the user's request: "customers need to
+sign that they accept work is started with an estimated price, and also if warranty work turns out not to be warranty …
+send it to the kiosk … or download a signable document that is returned and uploaded … all warranty or recall work
+orders need it; if it isn't there before the job, the kiosk gathers it"):
+- **Texts** (Settings → Customer approval, admins; `app_settings` `approval_text` / `approval_warranty_text`, empty =
+  the built-in Norwegian text): the general text (`{pris}`, `{arbeidsordre}`, `{regnr}` filled in) + the warranty text
+  for warranty / recall work. Admin data, shown as written (`translate="no"`).
+- **Needed** (`work_orders.APPROVAL_NEEDED_SQL` / `APPROVAL_MISSING_SQL`): job type `warranty` (planner → Job types →
+  "Customer must sign"; migration 065 ticks Warranty and Recall / campaign) or `approval_required` ticked on the work order.
+  Missing → "✍ Approval missing" badge (work order lists, `approval_missing` in `WO_SELECT`), ✍ in the planner, a red
+  edge on the card.
+- **Work order page** ("Customer approval" folding card): tick "must approve", estimated price kr inc VAT
+  (`price_estimate`; "Use the invoice basis" = `billing.total_inc`), the text, "📲 Send to the kiosk"
+  (`approval_requested_at`, dropped after 2 h), "📄 Document to sign" / ⬇ (`GET /work-orders/{id}/approval/pdf`,
+  "<no> godkjenning.pdf"), "⬆ Upload signed document" (PDF / photo, `POST …/approval/upload`), the approvals with the
+  signature picture / file; admins can remove one.
+- **Kiosk:** the idle tablet (only `standalone`) polls `GET /api/kiosk/approval-request` every 5 s and shows the
+  signing screen (car, work order, estimate, text, name prefilled, signature pad from `pdisheet.signaturePad`, "Not now"
+  = `…/decline`); after a delivery the answer of `POST /kiosk/deliveries` carries `approval` when the booked work order's
+  approval is missing, and the kiosk asks before the thank-you. `POST /api/kiosk/approvals` only accepts a work order
+  with a live request or the delivery just made on that tablet (30 min).
+- **Stored** in `work_order_approvals` with the text and estimate as shown; signature PNG under `PHOTO_DIR/approvals/sig/`,
+  documents under `PHOTO_DIR/approvals/yyyy/mm/`; served only to work order access, `no-store`. Events carry ids only.
+- Not yet: deleting approvals when a customer is removed by retention (they stay with the work order).
+
 **Invoices (0.50.0)** (migration 048; `routers/invoices.py`, `views/invoices.js`; the user's request: "labour (+ labour
 price) and parts should be in the same work order and finish with a bill / faktura with the Norwegian requirements"; the
 user's choices: Carbonara issues the invoice; labour = clocked time rounded up to a quarter hour, editable, one hourly rate
@@ -2042,6 +2070,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.65.2 | Invoice preview: "👁 Preview" / "⬇ Download preview" in the invoice dialog (work orders, with the typed note) and on a counter sale's Invoice card: a draft PDF titled FAKTURAUTKAST, no number, "UTKAST – IKKE EN FAKTURA" across every page, named "<order> <ddmmyy> utkast.pdf"; nothing saved (`GET /work-orders/{id}/invoice-preview`, `GET /parts-orders/{id}/invoice-preview`) |
 | 0.66.0 | **Shelf note (hyllelapp):** "🏷 Shelf note" on a booked work order once its parts have arrived: an A4 PDF (`app/shelfnote.py`, `GET /work-orders/{id}/shelf-note`, "<no> hyllelapp.pdf") with the parts (number, name, quantity, shelf location, tick box) and, big at the bottom of every page, the customer, the reg. no. in a plate box and the work order no. |
 | 0.66.1 | Work order printout as an A4 PDF in the invoice's style (`app/workorderpdf.py`, `GET /work-orders/{id}/pdf`, "<no> arbeidsordre.pdf"): letterhead, customer, ARBEIDSORDRE box, car box, work to perform + tasks with tick boxes, parts with shelf + supply, the mechanic's reply (or lines to write on), signature line; the letterhead / footer helpers are shared from `invoicepdf.py` |
+| 0.67.0 | **Customer approval of work orders:** editable approval + warranty texts (Settings), needed for job types marked "Customer must sign" (warranty / recall) or when ticked; estimated price; sign on the kiosk (sent from the work order, or asked by the kiosk right after a booked car is delivered), or a document to sign (PDF) uploaded when returned; "Approval missing" on the work order, list and planner (✍) (migration 065) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

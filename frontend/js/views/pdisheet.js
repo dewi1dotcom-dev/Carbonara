@@ -27,7 +27,8 @@ const fmtReg = (r) => (r && /^[A-Z]{2}\d{4,5}$/.test(r) ? `${r.slice(0, 2)} ${r.
 
 // ---------------------------------------------------------------- my signature
 
-function signaturePad() {
+/** A canvas to sign on with a finger, pen or mouse (also the kiosk's approval, 0.67.0). */
+export function signaturePad() {
   const canvas = h('canvas', { class: 'sig-pad', width: 900, height: 300, 'aria-label': 'Signature pad' });
   const ctx = canvas.getContext('2d');
   let drawing = false;

@@ -145,6 +145,13 @@ HAS_PARTS_SQL = """EXISTS (SELECT 1 FROM parts_order_lines pl JOIN parts_orders 
                              WHERE po.work_order_id = w.id AND po.status <> 'cancelled')"""
 
 # The last time anything happened on a work order (0.61.0): a change or history entry, the clock, its parts.
+# Customer approval (0.67.0, routers/approvals.py): needed when asked for by hand or when the job type is warranty /
+# recall; missing while no approval (signed on the kiosk or an uploaded signed document) is stored.
+APPROVAL_NEEDED_SQL = """(w.approval_required OR coalesce((SELECT jt2.warranty FROM job_types jt2
+                                                            WHERE jt2.id = w.job_type_id), false))"""
+APPROVAL_MISSING_SQL = ("(" + APPROVAL_NEEDED_SQL + " AND w.status NOT IN ('cancelled', 'invoiced') AND NOT EXISTS "
+                        "(SELECT 1 FROM work_order_approvals ap WHERE ap.work_order_id = w.id))")
+
 LAST_ACTIVITY_SQL = """GREATEST(w.created_at, w.updated_at,
         (SELECT max(e.created_at) FROM work_order_events e WHERE e.work_order_id = w.id),
         (SELECT max(coalesce(t.ended_at, now())) FROM work_time t WHERE t.work_order_id = w.id),
@@ -154,6 +161,7 @@ WO_SELECT = """SELECT w.id, w.number, w.status, w.title, w.planned_at, w.estimat
                       w.parts_ready_at, """ + HAS_PARTS_SQL + """ AS has_parts,
                       w.waiting_for, w.waiting_note, w.follow_up_on, w.created_by, w.invoice_id,
                       """ + LAST_ACTIVITY_SQL + """ AS last_activity,
+                      """ + APPROVAL_MISSING_SQL + """ AS approval_missing,
                       w.vehicle_id, w.customer_car_id, w.customer_id, w.assigned_to, w.pdi_order_id, w.updated_at,
                       w.arrived_at, w.job_type_id, w.place_id, jt.name AS job_type_name, jt.name_no AS job_type_name_no,
                       jt.color AS job_type_color, wp.name AS place_name,
@@ -434,7 +442,12 @@ def get_order(wo_id: int, conn=Depends(get_conn), staff=Depends(require_work_ord
             "parts_total_ex": parts_total, "events": events, "hours_enabled": hours_enabled(),
             "km": o["km"], "extra_lines": o["extra_lines"], "billing": invoices.billing(conn, o),
             "invoices": invoices.work_order_invoices(conn, wo_id),
-            "recall": recall_info(conn, wo_id)}
+            "recall": recall_info(conn, wo_id), "approval": _approval_status(conn, wo_id)}
+
+
+def _approval_status(conn, wo_id: int) -> dict:
+    from . import approvals  # approvals imports this module
+    return approvals.status(conn, wo_id)
 
 
 class WorkOrderPatch(BaseModel):

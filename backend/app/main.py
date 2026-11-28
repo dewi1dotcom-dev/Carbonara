@@ -14,7 +14,7 @@ from .db import pool
 from .migrate import run_migrations
 from . import caddyhost, push
 from .auth import require_staff
-from .routers import (admin, customers, dashboard, deliveries, dm, documents, from_ad, hours, inspections, invoices,
+from .routers import (admin, approvals, customers, dashboard, deliveries, dm, documents, from_ad, hours, inspections, invoices,
                       market, messages, notes, notifications, parts, parts_orders, pdi, pdi_sheets, planner, recalls,
                       rentals, session, storage_care, system, testdrives, vehicle_photos, vehicles, vin, work_orders)
 
@@ -40,9 +40,10 @@ app = FastAPI(title="Carbonara", version=settings.version, lifespan=lifespan)
 # form (/api/kiosk/…: a kiosk tablet or staff, checked per route).
 app.include_router(session.router, prefix="/api")
 app.include_router(deliveries.kiosk_router, prefix="/api")
+app.include_router(approvals.kiosk_router, prefix="/api")   # signing a work order approval on the kiosk (0.67.0)
 for module in (admin, vin, inspections, vehicles, testdrives, rentals, pdi, pdi_sheets, dashboard, system, storage_care,
                documents, deliveries, messages, dm, notifications, notes, recalls, vehicle_photos, from_ad,
-               market, parts, customers, parts_orders, hours, work_orders, invoices, planner):
+               market, parts, customers, parts_orders, hours, work_orders, invoices, planner, approvals):
     app.include_router(module.router, prefix="/api", dependencies=[Depends(require_staff)])
 
 

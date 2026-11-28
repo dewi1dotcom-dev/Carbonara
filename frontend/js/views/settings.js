@@ -18,10 +18,37 @@ export async function settingsView(el) {
     h('a', { href: '#/deliveries' }, 'Open Customer deliveries →'));
   const recallBox = h('div'); // Recall sources: where cars are checked for recalls (views/recalls.js)
   const woBox = h('div'); // who gets every work order reminder (0.61.0)
+  const approvalBox = h('div'); // the texts customers approve before work starts (0.67.0)
   el.append(h('div', { class: 'page-head' }, h('h1', {}, 'Settings')), signatureCard(), staffBox, locBox, plateBox, pdiBox, sheetBox,
-    recallBox, woBox, deliveryBox, registryBox, retentionBox);
+    recallBox, woBox, approvalBox, deliveryBox, registryBox, retentionBox);
   await Promise.all([renderStaff(), renderLocations(), renderPlates(), renderPdiLists(), renderPdiSheetSettings(sheetBox),
-    renderRecallSources(recallBox), renderRegistry(), renderRetention(), renderWoReminders()]);
+    renderRecallSources(recallBox), renderRegistry(), renderRetention(), renderWoReminders(), renderApprovalTexts()]);
+
+  // Customer approval (0.67.0): the text the customer signs before the work starts, and the extra text for warranty /
+  // recall work. {pris}, {arbeidsordre} and {regnr} are filled in. Empty = the built-in text.
+  async function renderApprovalTexts() {
+    if (!session.me?.is_admin) return;
+    let t;
+    try { t = await api.get('/approval-texts'); } catch { return; }
+    const text = h('textarea', { rows: 6, maxlength: 4000, translate: 'no' }, t.text);
+    const warranty = h('textarea', { rows: 4, maxlength: 4000, translate: 'no' }, t.warranty_text);
+    const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+    save.addEventListener('click', () => busy(save, async () => {
+      await api.put('/approval-texts', {
+        text: text.value.trim() === t.default_text ? null : text.value,
+        warranty_text: warranty.value.trim() === t.default_warranty ? null : warranty.value,
+      });
+      toast('Saved', 'success');
+      await renderApprovalTexts();
+    }));
+    const reset = (area, def) => h('button', { class: 'link small', type: 'button', onClick: () => { area.value = def; } }, 'Use the built-in text');
+    approvalBox.replaceChildren(h('section', { class: 'card' },
+      h('h2', {}, 'Customer approval of work orders'),
+      h('p', { class: 'muted small' }, 'The customer signs this on the kiosk or on a printed document before the work starts. Needed for job types marked “Customer must sign” (warranty / recall) and when ticked on a work order. {pris} = the estimated price, {arbeidsordre} = the work order number, {regnr} = the registration number.'),
+      h('div', { class: 'field' }, h('label', {}, 'The text the customer approves'), text, reset(text, t.default_text)),
+      h('div', { class: 'field' }, h('label', {}, 'Added for warranty and recall work'), warranty, reset(warranty, t.default_warranty)),
+      h('div', { class: 'actions left' }, save)));
+  }
 
   // Work order reminders (0.61.0, the user's rule): each work order's creator gets the morning notification about
   // follow-ups due, quiet orders and work not invoiced; the people ticked here get it about every work order.

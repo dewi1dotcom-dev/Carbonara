@@ -724,6 +724,38 @@ const NO = {
   // Discounts (0.63.0)
   'The most sold and most recently used parts are listed first.': 'De mest solgte og sist brukte delene står først.',
   // Invoice PDF + logo (0.65.0)
+  // Customer approval of work orders (0.67.0)
+  'Customer approval': 'Kundens godkjenning', 'Approved': 'Godkjent', 'Approval missing': 'Godkjenning mangler',
+  'Not needed': 'Ikke nødvendig', 'Waiting on the kiosk': 'Venter på kiosken', 'Warranty / recall': 'Garanti / tilbakekalling',
+  'The customer must approve this work order': 'Kunden må godkjenne denne arbeidsordren',
+  'Estimated price (kr inc VAT)': 'Anslått pris (kr inkl. mva)', 'Estimated price': 'Anslått pris',
+  'Send to the kiosk': 'Send til kiosken', 'Send to the kiosk again': 'Send til kiosken igjen',
+  'Sent to the kiosk: the customer can sign on the tablet now': 'Sendt til kiosken: kunden kan signere på nettbrettet nå',
+  'Cancel the kiosk request': 'Avbryt forespørselen på kiosken', 'Signed by (optional)': 'Signert av (valgfritt)',
+  'Upload signed document': 'Last opp signert dokument', 'Signed document saved': 'Signert dokument lagret',
+  'Signed on the kiosk': 'Signert på kiosken', 'Signed document uploaded': 'Signert dokument lastet opp',
+  'Remove this approval?': 'Fjerne denne godkjenningen?', 'The text the customer approves': 'Teksten kunden godkjenner',
+  'Document to sign': 'Dokument til signering',
+  'If it isn\'t signed before the car is delivered, the kiosk asks the customer when they deliver the car.':
+    'Er den ikke signert før bilen leveres, ber kiosken kunden om å signere når de leverer bilen.',
+  'Customer must sign': 'Kunden må signere',
+  'Warranty / recall: the customer must sign the approval, with the warranty text':
+    'Garanti / tilbakekalling: kunden må signere godkjenningen, med garantiteksten',
+  'Approve the work': 'Godkjenn arbeidet', 'Estimated price:': 'Anslått pris:', 'incl. VAT': 'inkl. mva',
+  'Sign here with your finger': 'Signer her med fingeren', 'Clear the signature': 'Slett signaturen', 'Not now': 'Ikke nå',
+  'Sign and approve': 'Signer og godkjenn', 'Your approval is saved.': 'Godkjenningen din er lagret.',
+  'Write your name': 'Skriv navnet ditt', 'Sign in the box': 'Signer i feltet',
+  'Customer approval of work orders': 'Kundens godkjenning av arbeidsordrer',
+  'The customer signs this on the kiosk or on a printed document before the work starts. Needed for job types marked “Customer must sign” (warranty / recall) and when ticked on a work order. {pris} = the estimated price, {arbeidsordre} = the work order number, {regnr} = the registration number.':
+    'Kunden signerer dette på kiosken eller på et utskrevet dokument før arbeidet starter. Kreves for jobbtyper merket «Kunden må signere» (garanti / tilbakekalling) og når det er krysset av på en arbeidsordre. {pris} = anslått pris, {arbeidsordre} = arbeidsordrenummeret, {regnr} = registreringsnummeret.',
+  'Added for warranty and recall work': 'Legges til for garanti- og tilbakekallingsarbeid',
+  'Use the built-in text': 'Bruk den innebygde teksten',
+  'This approval was not asked for on the kiosk': 'Denne godkjenningen er ikke sendt til kiosken',
+  'Upload a PDF or a photo of the signed document': 'Last opp en PDF eller et bilde av det signerte dokumentet',
+  'The work order is closed': 'Arbeidsordren er avsluttet',
+  'Customer approval changed': 'Kundens godkjenning endret', 'Approval sent to the kiosk': 'Godkjenning sendt til kiosken',
+  'Approved by the customer on the kiosk': 'Godkjent av kunden på kiosken', 'Signed approval uploaded': 'Signert godkjenning lastet opp',
+  'The customer did not sign on the kiosk': 'Kunden signerte ikke på kiosken', 'Approval removed': 'Godkjenning fjernet',
   'Shelf note': 'Hyllelapp',
   'Preview': 'Forhåndsvis', 'Download preview': 'Last ned utkast',
   'The preview is a draft marked “UTKAST – IKKE EN FAKTURA”: nothing is saved or sent.':
@@ -1525,7 +1557,7 @@ const NO = {
 // In the Norwegian text {1}, {2}… insert the parts; {1t} also translates that part.
 const NO_PATTERNS = [
   ['Use the workplace\'s working day ({})', 'Bruk arbeidsplassens arbeidsdag ({1})'],
-  ['{} (customer)', '{1} (kunde)'], ['Order parts ({n})', 'Bestill deler ({1})'],
+  ['{} (customer)', '{1} (kunde)'], ['Use the invoice basis ({} kr)', 'Bruk fakturagrunnlaget ({1} kr)'], ['Order parts ({n})', 'Bestill deler ({1})'],
   ['Sold {} in {n} days', 'Solgt {1} på {2} dager'], ['last used {}', 'sist brukt {1}'],
   ['Work order #{n} made', 'Arbeidsordre #{1} er laget'],
   ['Quiet {n} d', 'Stille {1} d'], ['Open {n} d', 'Åpen {1} d'], ['last activity {}', 'siste aktivitet {1}'],

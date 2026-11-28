@@ -341,7 +341,14 @@ def create_delivery(body: DeliveryIn, tasks: BackgroundTasks, who=Depends(requir
     # VIN, EU-kontroll (and later the owner's name) from Statens vegvesen. The task runs
     # after this request has committed, so the row exists.
     tasks.add_task(lookup_in_background, row["id"], reg, name)
-    return {"id": row["id"], "created_at": row["created_at"]}
+    # 0.67.0: the booked work order needs the customer's approval (warranty / recall, or asked for) and has none yet:
+    # the kiosk asks for it right away (the user's rule: "make the kiosk gather it from the customer").
+    approval = None
+    if booked:
+        from . import approvals  # approvals imports work_orders; keep this module's imports light
+        if approvals.missing_for(conn, booked["id"]):
+            approval = approvals.kiosk_payload(conn, booked["id"], delivery_id=row["id"])
+    return {"id": row["id"], "created_at": row["created_at"], "approval": approval}
 
 
 # --------------------------------------------------------------------------- #
