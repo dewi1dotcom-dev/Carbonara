@@ -724,6 +724,7 @@ const NO = {
   // Discounts (0.63.0)
   'The most sold and most recently used parts are listed first.': 'De mest solgte og sist brukte delene står først.',
   // Invoice PDF + logo (0.65.0)
+  'Shelf note': 'Hyllelapp',
   'Preview': 'Forhåndsvis', 'Download preview': 'Last ned utkast',
   'The preview is a draft marked “UTKAST – IKKE EN FAKTURA”: nothing is saved or sent.':
     'Forhåndsvisningen er et utkast merket «UTKAST – IKKE EN FAKTURA»: ingenting lagres eller sendes.',

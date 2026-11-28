@@ -213,7 +213,13 @@ export function partsReadyBar(o, editable, onChange) {
     : o.has_parts ? h('span', { class: 'badge warn' }, '📦 Waiting for parts')
       : h('span', { class: 'muted small' }, 'No parts on this work order yet.');
   const hint = o.has_parts ? h('span', { class: 'muted small' }, 'Follows the parts below: ready when every part is in stock or has arrived.') : null;
-  return h('div', { class: 'parts-ready-bar no-print' }, state, hint, btn);
+  // 0.66.0: booked + parts arrived → the shelf note (A4, customer / reg. no. / work order no. big) for the delivery shelf.
+  const shelf = o.has_parts && o.parts_ready_at && (o.planned_local || o.planned_at) && !['cancelled', 'invoiced'].includes(o.status)
+    ? h('span', { class: 'preview-buttons' },
+      h('a', { class: 'btn', href: `/api/work-orders/${o.id}/shelf-note`, target: '_blank', rel: 'noopener' }, '🏷 Shelf note'),
+      h('a', { class: 'btn', href: `/api/work-orders/${o.id}/shelf-note?download=1`, download: `${o.number} hyllelapp.pdf` }, '⬇'))
+    : null;
+  return h('div', { class: 'parts-ready-bar no-print' }, state, hint, btn, shelf);
 }
 
 // ---------------------------------------------------------------- job types (0.55.0)

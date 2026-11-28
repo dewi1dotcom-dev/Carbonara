@@ -235,6 +235,7 @@ backend/
   app/diskstatus.py     free space on the disk holding PHOTO_DIR + database size (System page, Today)
   app/caddyhost.py      hands the server address (System → HTTPS) to the caddy container via the caddy_host volume
   app/invoicepdf.py     invoices / credit notes as A4 PDFs (reportlab), logo, page numbers
+  app/shelfnote.py      the shelf note for a work order's arrived parts (A4 PDF, reportlab)
   app/worktime.py       break arithmetic: worked time minus breaks, add_work (when a job is done, skipping breaks)
   app/sync_worker.py    registry re-sync loop + daily housekeeping() (retention, trash purge,
                         test drive + rental customer purge, rental car SVV refresh, received customer deliveries,
@@ -2038,6 +2039,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.65.0 | **Invoices as A4 PDFs:** a new, more professional layout (logo, seller, buyer at the envelope window, details box, car box, lines, totals, payment box, footer with "Side n av m"), several pages when needed; Print / Download PDF named "order no. ddmmyy"; logo upload on System → Invoicing |
 | 0.65.1 | Invoice PDF: totals, payment box and notes sit at the bottom of the last page, just above the footer line (`_AtBottom`; the whole block moves to a new page when it does not fit) |
 | 0.65.2 | Invoice preview: "👁 Preview" / "⬇ Download preview" in the invoice dialog (work orders, with the typed note) and on a counter sale's Invoice card: a draft PDF titled FAKTURAUTKAST, no number, "UTKAST – IKKE EN FAKTURA" across every page, named "<order> <ddmmyy> utkast.pdf"; nothing saved (`GET /work-orders/{id}/invoice-preview`, `GET /parts-orders/{id}/invoice-preview`) |
+| 0.66.0 | **Shelf note (hyllelapp):** "🏷 Shelf note" on a booked work order once its parts have arrived: an A4 PDF (`app/shelfnote.py`, `GET /work-orders/{id}/shelf-note`, "<no> hyllelapp.pdf") with the parts (number, name, quantity, shelf location, tick box) and, big at the bottom of every page, the customer, the reg. no. in a plate box and the work order no. |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

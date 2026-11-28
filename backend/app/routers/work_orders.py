@@ -664,6 +664,33 @@ def save_extra_lines(wo_id: int, body: ExtraLinesIn, conn=Depends(get_conn), sta
     return {"lines": lines}
 
 
+@router.get("/work-orders/{wo_id}/shelf-note")
+def shelf_note(wo_id: int, download: bool = False, conn=Depends(get_conn), _staff=Depends(require_work_orders)):
+    """The shelf note for the work order's parts (0.66.0): an A4 PDF (app/shelfnote.py), named "<no> hyllelapp.pdf"."""
+    from fastapi.responses import Response
+    from .. import shelfnote
+    o = _order(conn, wo_id)
+    info = conn.execute(
+        """SELECT coalesce(cc.registration_number, v.registration_number) AS registration_number,
+                  concat_ws(' ', coalesce(cc.make, v.make), coalesce(cc.model, v.model)) AS car,
+                  m.name AS mechanic, c.name AS customer_name
+             FROM work_orders w LEFT JOIN vehicles v ON v.id = w.vehicle_id
+             LEFT JOIN customer_cars cc ON cc.id = w.customer_car_id LEFT JOIN staff m ON m.id = w.assigned_to
+             LEFT JOIN customers c ON c.id = w.customer_id
+            WHERE w.id = %s""", (wo_id,)).fetchone()
+    lines = conn.execute(
+        """SELECT l.part_number, l.name, l.quantity, l.unit, p.location
+             FROM parts_order_lines l JOIN parts_orders po ON po.id = l.order_id LEFT JOIN parts p ON p.id = l.part_id
+            WHERE po.work_order_id = %s AND po.status <> 'cancelled' ORDER BY po.order_no, l.id""", (wo_id,)).fetchall()
+    data = shelfnote.build({**info, "car": info["car"] or None, "number": o["number"],
+                            "planned": o["planned_at"].astimezone(OSLO) if o["planned_at"] else None,
+                            "printed": datetime.now(OSLO), "lines": lines})
+    name = f"{o['number']} hyllelapp.pdf"
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f'{"attachment" if download else "inline"}; filename="{name}"',
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
 @router.put("/work-orders/{wo_id}/total-discount")
 def save_total_discount(wo_id: int, body: TotalDiscountIn, conn=Depends(get_conn),
                         staff=Depends(require_work_orders)):
