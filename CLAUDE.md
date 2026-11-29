@@ -1713,7 +1713,7 @@ team"):
     dropping a job on a place line sets the place, on a person's line the mechanic. Place capacity = working day − the
     System page breaks. Removing a place takes it off unfinished jobs.
 - **Arrived (0.52.0, the user's request):** the **delivery kiosk** shows "Booked in today? Tap your car" with today's
-  work orders (open / in progress, not arrived, car from the customer register; **from 07:00 the working day before the appointment** until the end of the appointment day, 0.53.1: a Monday appointment shows from Friday 07:00) as
+  work orders (open / in progress, not arrived, car from the customer register; **from 07:00 the working day before the appointment** until the end of the appointment day, 0.53.1: a Monday appointment shows from Friday 07:00; 0.67.1: the number of working days is set on the Customer deliveries page, `kiosk_booked_days`) as
   **the registration number only** (0.54.2; before: + first name) (`deliveries.BOOKED_SQL`, `GET /api/kiosk/booked`, reloaded each time the form resets). Tapping fills the reg. no. and the owner's name + phone (`GET /api/kiosk/booked/{id}/contact`, one car at a time; cleared again when another reg. no. is typed) (typing another one drops the
   choice); on "Register delivery" the server ties the delivery to the work order only if the reg. no. still matches; **a typed reg. no. of a booked car links too, without tapping** (0.53.1)
   (`car_deliveries.work_order_id`), sets `work_orders.arrived_at` and logs `arrived` `{delivery_id, kiosk}`. The planner
@@ -2071,6 +2071,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.66.0 | **Shelf note (hyllelapp):** "🏷 Shelf note" on a booked work order once its parts have arrived: an A4 PDF (`app/shelfnote.py`, `GET /work-orders/{id}/shelf-note`, "<no> hyllelapp.pdf") with the parts (number, name, quantity, shelf location, tick box) and, big at the bottom of every page, the customer, the reg. no. in a plate box and the work order no. |
 | 0.66.1 | Work order printout as an A4 PDF in the invoice's style (`app/workorderpdf.py`, `GET /work-orders/{id}/pdf`, "<no> arbeidsordre.pdf"): letterhead, customer, ARBEIDSORDRE box, car box, work to perform + tasks with tick boxes, parts with shelf + supply, the mechanic's reply (or lines to write on), signature line; the letterhead / footer helpers are shared from `invoicepdf.py` |
 | 0.67.0 | **Customer approval of work orders:** editable approval + warranty texts (Settings), needed for job types marked "Customer must sign" (warranty / recall) or when ticked; estimated price; sign on the kiosk (sent from the work order, or asked by the kiosk right after a booked car is delivered), or a document to sign (PDF) uploaded when returned; "Approval missing" on the work order, list and planner (✍) (migration 065) |
+| 0.67.1 | Kiosk: how early booked cars are listed is set by admins on the Customer deliveries page ("Booked cars on the kiosk": 0–14 working days before the appointment, default 1; `app_settings` `kiosk_booked_days`, `deliveries.booked_sql`); evenings and weekends in between always count |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

@@ -180,10 +180,30 @@ class DeliveryIn(BaseModel):
 
 # Work orders for a car in the customer register, not arrived yet, shown on the kiosk as the registration number only
 # (0.54.2, the user's rule) so the customer can pick their car; a tap then fills in the owner's name and phone
-# (`booked_contact`, one car at a time, so the list itself never carries them). Shown from 07:00 the working
-# day before the appointment (0.53.1, the user's rule: customers often deliver the evening before; a Monday appointment
-# shows from Friday 07:00) until the end of the appointment day (Oslo time).
-BOOKED_SQL = """
+# (`booked_contact`, one car at a time, so the list itself never carries them). Shown from 07:00 a number of working
+# days before the appointment (0.53.1: one, so a Monday appointment shows from Friday 07:00; 0.67.1, the user's request:
+# the number is set by admins on the Customer deliveries page, `kiosk_booked_days`, 0–14) until the end of the
+# appointment day (Oslo time). Weekends in between always count: the window never closes at night or on days off.
+BOOKED_DAYS_KEY = "kiosk_booked_days"
+BOOKED_DAYS_DEFAULT = 1
+
+
+def booked_days(conn) -> int:
+    row = conn.execute("SELECT value FROM app_settings WHERE key = %s", (BOOKED_DAYS_KEY,)).fetchone()
+    try:
+        return max(0, min(14, int(row["value"]))) if row else BOOKED_DAYS_DEFAULT
+    except ValueError:
+        return BOOKED_DAYS_DEFAULT
+
+
+def booked_sql(conn) -> str:
+    """The booked cars' query, with the window's start: the appointment day minus `booked_days` working days (Monday–
+    Friday), at 07:00. The number is an int from our own setting, so it is safe in the text."""
+    n = booked_days(conn)
+    first = ("t.d" if n == 0 else
+             f"""(SELECT min(g)::date FROM (SELECT g FROM generate_series(t.d - {n * 2 + 4}, t.d - 1, interval '1 day') g
+                                            WHERE extract(isodow FROM g) < 6 ORDER BY g DESC LIMIT {n}) x)""")
+    return f"""
     SELECT w.id, cc.registration_number, w.customer_car_id,
            c.name AS customer_name, c.phone AS customer_phone
       FROM work_orders w JOIN customer_cars cc ON cc.id = w.customer_car_id
@@ -192,20 +212,37 @@ BOOKED_SQL = """
                                  now() AT TIME ZONE 'Europe/Oslo' AS n) t
      WHERE w.status IN ('open', 'in_progress') AND w.arrived_at IS NULL AND cc.registration_number IS NOT NULL
        AND t.d >= t.n::date
-       AND t.n >= (t.d - CASE extract(isodow FROM t.d) WHEN 1 THEN 3 WHEN 7 THEN 2 ELSE 1 END) + time '07:00'"""
+       AND t.n >= {first} + time '07:00'"""
+
+
+class BookedDaysIn(BaseModel):
+    days: int = Field(ge=0, le=14)
+
+
+@router.get("/kiosk-booked-days")
+def get_booked_days(conn=Depends(get_conn)):
+    return {"days": booked_days(conn), "default": BOOKED_DAYS_DEFAULT}
+
+
+@router.put("/kiosk-booked-days")
+def set_booked_days(body: BookedDaysIn, conn=Depends(get_conn), admin=Depends(require_admin)):
+    conn.execute("""INSERT INTO app_settings (key, value, updated_by) VALUES (%s, %s, %s)
+                    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by,
+                                                    updated_at = now()""", (BOOKED_DAYS_KEY, str(body.days), admin["id"]))
+    return {"days": body.days, "default": BOOKED_DAYS_DEFAULT}
 
 
 @kiosk_router.get("/booked")
 def booked_today(_who=Depends(require_kiosk_or_staff), conn=Depends(get_conn)):
     """Booked cars for the kiosk (from 07:00 the working day before): registration number only."""
-    rows = conn.execute(BOOKED_SQL + " ORDER BY w.planned_at, cc.registration_number").fetchall()
+    rows = conn.execute(booked_sql(conn) + " ORDER BY w.planned_at, cc.registration_number").fetchall()
     return [{"id": r["id"], "registration_number": r["registration_number"]} for r in rows]
 
 
 @kiosk_router.get("/booked/{work_order_id}/contact")
 def booked_contact(work_order_id: int, _who=Depends(require_kiosk_or_staff), conn=Depends(get_conn)):
     """The owner's name and phone for one booked car, to fill in the form when the customer taps it."""
-    r = conn.execute(BOOKED_SQL + " AND w.id = %s", (work_order_id,)).fetchone()
+    r = conn.execute(booked_sql(conn) + " AND w.id = %s", (work_order_id,)).fetchone()
     if not r:
         raise not_found("Booking")
     return {"name": r["customer_name"], "phone": r["customer_phone"]}
@@ -315,11 +352,11 @@ def create_delivery(body: DeliveryIn, tasks: BackgroundTasks, who=Depends(requir
     # (the customer may have picked the wrong one and typed their own).
     booked = None
     if body.work_order_id:
-        booked = conn.execute(BOOKED_SQL + " AND w.id = %s FOR UPDATE OF w", (body.work_order_id,)).fetchone()
+        booked = conn.execute(booked_sql(conn) + " AND w.id = %s FOR UPDATE OF w", (body.work_order_id,)).fetchone()
         if booked and booked["registration_number"] != reg:
             booked = None
     if not booked:  # not tapped in the list, but the typed reg. no. is a booked car (0.53.1)
-        booked = conn.execute(BOOKED_SQL + " AND cc.registration_number = %s ORDER BY w.planned_at LIMIT 1 FOR UPDATE OF w",
+        booked = conn.execute(booked_sql(conn) + " AND cc.registration_number = %s ORDER BY w.planned_at LIMIT 1 FOR UPDATE OF w",
                               (reg,)).fetchone()
     row = conn.execute(
         """INSERT INTO car_deliveries (registration_number, customer_car_id, customer_name, customer_phone, map_id,

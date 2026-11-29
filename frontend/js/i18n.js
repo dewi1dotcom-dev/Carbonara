@@ -724,6 +724,11 @@ const NO = {
   // Discounts (0.63.0)
   'The most sold and most recently used parts are listed first.': 'De mest solgte og sist brukte delene står først.',
   // Invoice PDF + logo (0.65.0)
+  // Booked cars on the kiosk (0.67.1)
+  'Booked cars on the kiosk': 'Bestilte biler på kiosken', 'Working days before the appointment': 'Virkedager før timen',
+  'Only on the day itself': 'Bare på selve dagen', '1 working day before': '1 virkedag før',
+  'Today\'s booked cars are listed on the kiosk so the customer can tap their car. Choose how early a car is listed: from 07:00 on the chosen number of working days before the appointment, until the end of the appointment day. Evenings and weekends in between always count, so customers can deliver outside working hours.':
+    'Bestilte biler vises på kiosken, så kunden kan trykke på bilen sin. Velg hvor tidlig en bil vises: fra kl. 07:00 det valgte antallet virkedager før timen, til slutten av dagen for timen. Kvelder og helger imellom teller alltid med, så kundene kan levere utenom arbeidstiden.',
   // Customer approval of work orders (0.67.0)
   'Customer approval': 'Kundens godkjenning', 'Approved': 'Godkjent', 'Approval missing': 'Godkjenning mangler',
   'Not needed': 'Ikke nødvendig', 'Waiting on the kiosk': 'Venter på kiosken', 'Warranty / recall': 'Garanti / tilbakekalling',
@@ -1557,7 +1562,7 @@ const NO = {
 // In the Norwegian text {1}, {2}… insert the parts; {1t} also translates that part.
 const NO_PATTERNS = [
   ['Use the workplace\'s working day ({})', 'Bruk arbeidsplassens arbeidsdag ({1})'],
-  ['{} (customer)', '{1} (kunde)'], ['Use the invoice basis ({} kr)', 'Bruk fakturagrunnlaget ({1} kr)'], ['Order parts ({n})', 'Bestill deler ({1})'],
+  ['{} (customer)', '{1} (kunde)'], ['{n} working days before', '{1} virkedager før'], ['Use the invoice basis ({} kr)', 'Bruk fakturagrunnlaget ({1} kr)'], ['Order parts ({n})', 'Bestill deler ({1})'],
   ['Sold {} in {n} days', 'Solgt {1} på {2} dager'], ['last used {}', 'sist brukt {1}'],
   ['Work order #{n} made', 'Arbeidsordre #{1} er laget'],
   ['Quiet {n} d', 'Stille {1} d'], ['Open {n} d', 'Åpen {1} d'], ['last activity {}', 'siste aktivitet {1}'],

@@ -724,11 +724,27 @@ async function setupSection() {
   const redraw = async () => { try { await draw(); } catch (e) { showError(e); } };
 
   async function draw() {
-    const [maps, options, kiosks] = await Promise.all([
-      api.get('/delivery-maps'), api.get('/delivery-options'), api.get('/kiosk-devices')]);
+    const [maps, options, kiosks, booked] = await Promise.all([
+      api.get('/delivery-maps'), api.get('/delivery-options'), api.get('/kiosk-devices'), api.get('/kiosk-booked-days')]);
     box.replaceChildren(
       h('h2', { class: 'today-heading' }, 'Kiosk setup'),
-      mapsCard(maps), optionsCard(options, 'key_place'), optionsCard(options, 'checkbox'), kiosksCard(kiosks));
+      bookedCard(booked), mapsCard(maps), optionsCard(options, 'key_place'), optionsCard(options, 'checkbox'), kiosksCard(kiosks));
+  }
+
+  /** 0.67.1 (the user's request: "different from place to place"): how early a booked car is listed on the kiosk. */
+  function bookedCard(b) {
+    const sel = h('select', { 'aria-label': 'Working days before the appointment' },
+      Array.from({ length: 15 }, (_, n) => h('option', { value: n, selected: n === b.days },
+        n === 0 ? 'Only on the day itself' : n === 1 ? '1 working day before' : `${n} working days before`)));
+    const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+    save.addEventListener('click', () => busy(save, async () => {
+      await api.put('/kiosk-booked-days', { days: Number(sel.value) });
+      toast('Saved', 'success');
+    }));
+    return h('section', { class: 'card' },
+      h('h2', {}, 'Booked cars on the kiosk'),
+      h('p', { class: 'muted small' }, 'Today\'s booked cars are listed on the kiosk so the customer can tap their car. Choose how early a car is listed: from 07:00 on the chosen number of working days before the appointment, until the end of the appointment day. Evenings and weekends in between always count, so customers can deliver outside working hours.'),
+      h('div', { class: 'toolbar total-discount' }, sel, save));
   }
 
   function mapsCard(maps) {
