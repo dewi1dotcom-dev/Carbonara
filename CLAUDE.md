@@ -1224,6 +1224,19 @@ when booking a PDI"). The plan (user's notes, Carbonara-recalls-notes.txt): phas
     repair date, odometer, op. no, icon). Rows of one campaign are variants; **the campaign is done when any row has
     the "Utført" mark / a repair date**. No rows: "Antall: 0" = none; a login form = stop; anything else = error (never
     recorded as "no recalls").
+  - **Second portal kind: MG's warranty portal "GWS" (0.67.2, Sidekick 1.7.0;** pages the user saved 30.11.2026, in
+    `Z:\Serverprosjekt\SMILS proj`). A single-page app: Vehicle Query → tab "Service Campaign". `probePage` returns
+    `kind: 'gws'` when the page keeps its login token in `localStorage.jwt` / has made `…/gws-api/…` requests. The JSON
+    API sits on **another address than the page**, so its base is taken from the app's own earlier requests
+    (`performance` resource entries containing `/gws-api/`; none yet → "Reload the portal page (F5)…"), never written
+    in code. `checkVinGws` sends what the tab does: `POST {base}gws-api/wbdVehicleStatusCampaign/pageListByVin`
+    `{vin, campaignType:'RECALL', page:{pageNum:0,pageSize:0}}`, headers `Authorization` = the jwt, `language`,
+    `Local-Date` (`2026-11-30T08:35:00.000+0100`). Answer `{success, data:{list:[{code, name, recallTypeCodeName,
+    startDate, closeDate, finished, status, repairEndDate, attachmentList}]}}`. **Done = status "Settled" or a repair
+    end date (or `finished` yes); "Close Date" is when the campaign ends, not the repair.** 401 with `errorCode` 2001 =
+    new token in `data` (stored, asked again, as the app does); other 401/403, 4011/4013 = log in; `success` false or
+    no `list` = unreadable (error). Recall source: makes "MG", URL `https://gws.smil.com/gws/main/vehicleQuery` (data
+    in Settings → Recall sources). Marketing campaigns are not read.
   - `POST /api/recall-helper/result` `{vehicle_id, source_id, open[], done[], error}`: adds open campaigns whose code
     isn't on the car in any status (`certainty` confirmed), closes open recalls whose code the portal shows as done,
     records the check (`found` / `none`; an error is logged as `result='error'` and keeps the car due). Events carry
@@ -2072,6 +2085,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.66.1 | Work order printout as an A4 PDF in the invoice's style (`app/workorderpdf.py`, `GET /work-orders/{id}/pdf`, "<no> arbeidsordre.pdf"): letterhead, customer, ARBEIDSORDRE box, car box, work to perform + tasks with tick boxes, parts with shelf + supply, the mechanic's reply (or lines to write on), signature line; the letterhead / footer helpers are shared from `invoicepdf.py` |
 | 0.67.0 | **Customer approval of work orders:** editable approval + warranty texts (Settings), needed for job types marked "Customer must sign" (warranty / recall) or when ticked; estimated price; sign on the kiosk (sent from the work order, or asked by the kiosk right after a booked car is delivered), or a document to sign (PDF) uploaded when returned; "Approval missing" on the work order, list and planner (✍) (migration 065) |
 | 0.67.1 | Kiosk: how early booked cars are listed is set by admins on the Customer deliveries page ("Booked cars on the kiosk": 0–14 working days before the appointment, default 1; `app_settings` `kiosk_booked_days`, `deliveries.booked_sql`); evenings and weekends in between always count |
+| 0.67.2 | Recalls: Sidekick 1.7.0 also checks cars in MG's warranty portal (GWS, Vehicle Query → Service Campaign): open campaigns added, settled / repaired ones closed |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

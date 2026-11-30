@@ -40,6 +40,8 @@ const NO = {
   'could not read the portal\'s answer': 'kunne ikke lese svaret fra portalen',
   'portal error {0}': 'feil fra portalen {0}',
   'Stopped: log in to the portal and try again.': 'Stoppet: logg inn i portalen og prøv igjen.',
+  'Reload the portal page (F5), then press "Check cars" again.':
+    'Last inn portalsiden på nytt (F5), og trykk «Sjekk biler» igjen.',
   'Link this finn.no ad to a car in Carbonara:': 'Koble denne finn.no-annonsen til en bil i Carbonara:',
   'Asking price on the ad (kr)': 'Prisantydning på annonsen (kr)',
   'Read from the ad – check it before saving.': 'Lest fra annonsen – sjekk den før du lagrer.',

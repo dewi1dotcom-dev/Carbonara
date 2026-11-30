@@ -5,9 +5,12 @@
 // - Which cars: GET /api/recall-helper/cars (due ones, or all cars here; from 1.6.0 also cars on open work orders,
 //   sent back with their work_order_id), each with its recall sources. Only cars
 //   whose source address is on the portal tab's site are checked, so the tab decides the portal.
-// - The portal: a campaign search page with window.url_AsyncMethods; POST AsyncMethod=CampaignByVIN returns an
-//   HTML table, one row (tr.rowCampaign, data-id = campaign no.) per operation; a campaign is done on the car when
-//   one of its rows has the "Utført" mark / a repair date. Asked and read inside the page (the portal's session).
+// - The portal, two kinds (probePage tells them apart). Both are asked and read inside the page (the portal's session):
+//   - a campaign search page with window.url_AsyncMethods; POST AsyncMethod=CampaignByVIN returns an
+//     HTML table, one row (tr.rowCampaign, data-id = campaign no.) per operation; a campaign is done on the car when
+//     one of its rows has the "Utført" mark / a repair date.
+//   - (1.7.0) a warranty portal app with a JSON API ("gws-api"): the Service Campaign list per VIN; done when the
+//     warranty claim is settled or there is a repair end date (checkVinGws).
 // - Carbonara: POST /api/recall-helper/result adds open campaigns, closes those the portal shows as done, and
 //   records the check. Uses the Carbonara login in this Chrome (cookie), never its own password.
 //
@@ -45,11 +48,87 @@ async function inPage(tabId, func, args = []) {
   return res?.result;
 }
 
-/** In the page: the portal's request address, if this is its campaign search. */
+/** In the page: which kind of portal this is (self-contained: it runs in the page).
+ *  - "async": a campaign search page with window.url_AsyncMethods (HTML answers).
+ *  - "gws": a warranty portal app (1.7.0) that keeps its login token in localStorage "jwt" and asks a JSON API
+ *    under ".../gws-api/". The API sits on another address than the page, so it is taken from the requests the
+ *    app has already made (no portal address in the code). */
 function probePage() {
   // eslint-disable-next-line no-undef
   const path = typeof url_AsyncMethods === 'string' ? url_AsyncMethods : null;
-  return { path, search: !!document.getElementById('chassisNumber') };
+  if (path) return { kind: 'async', path, search: !!document.getElementById('chassisNumber') };
+  let jwt = null;
+  try { jwt = localStorage.getItem('jwt'); } catch { /* storage blocked */ }
+  const seen = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/gws-api/'));
+  if (jwt !== null || seen) {
+    return { kind: 'gws', path: seen ? seen.slice(0, seen.indexOf('gws-api/')) : null, loggedIn: !!jwt };
+  }
+  return { kind: null };
+}
+
+/** In the page: one VIN's service campaigns from a "gws" portal (the same request as its Service Campaign tab).
+ *  Self-contained. A campaign is done on the car when its warranty claim is settled or it has a repair end date
+ *  (the "Close Date" is when the campaign itself ends, not the repair). */
+async function checkVinGws(base, vin) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const localDate = () => { // the app's "Local-Date" header: 2026-11-30T08:35:00.000+0100
+    const d = new Date();
+    const off = -d.getTimezoneOffset();
+    const sign = off >= 0 ? '+' : '-';
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:`
+      + `${pad(d.getSeconds())}.000${sign}${pad(Math.floor(Math.abs(off) / 60))}${pad(Math.abs(off) % 60)}`;
+  };
+  const ask = async () => {
+    const headers = { 'Content-Type': 'application/json;charset=UTF-8', 'Local-Date': localDate() };
+    const jwt = localStorage.getItem('jwt');
+    const lang = localStorage.getItem('lang');
+    if (jwt) headers.Authorization = jwt;
+    if (lang) headers.language = lang;
+    return fetch(`${base}gws-api/wbdVehicleStatusCampaign/pageListByVin`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ vin, campaignType: 'RECALL', page: { pageNum: 0, pageSize: 0 } }),
+    });
+  };
+  let body;
+  try {
+    let r = await ask();
+    if (r.status === 401) {
+      let err = {};
+      try { err = await r.json(); } catch { /* no body */ }
+      if (err.errorCode === 2001 && err.data) { // the app's token refresh: a new token comes back; store it, ask again
+        localStorage.setItem('jwt', err.data);
+        r = await ask();
+      } else {
+        return { login: true };
+      }
+    }
+    if (r.status === 401 || r.status === 403) return { login: true };
+    if (!r.ok) return { status: r.status };
+    body = await r.json();
+  } catch (e) {
+    return { status: String(e) };
+  }
+  if (!body || body.success !== true) {
+    if (body && [4011, 4013].includes(body.errorCode)) return { login: true };
+    return { unreadable: true }; // never record "no recalls" from an answer we don't understand
+  }
+  if (body.data == null) return { open: [], done: [] }; // success with no data: the app shows "No Data"
+  if (!Array.isArray(body.data.list)) return { unreadable: true };
+  const text = (v) => (v == null ? '' : String(v)).replace(/\s+/g, ' ').trim();
+  const day = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(text(v)); return m ? `${m[3]}.${m[2]}.${m[1]}` : text(v); };
+  const open = [];
+  const done = [];
+  for (const c of body.data.list) {
+    const code = text(c.code);
+    if (!code) continue;
+    const finished = /^(y|yes|1|true)$/i.test(text(c.finished));
+    if (finished || text(c.repairEndDate) || /settled/i.test(text(c.status))) { done.push(code); continue; }
+    const bulletin = Array.isArray(c.attachmentList) ? c.attachmentList.map((a) => text(a?.attachmentName)).filter(Boolean) : [];
+    const period = [day(c.startDate), day(c.closeDate)].filter(Boolean).join(' – ');
+    const details = [text(c.recallTypeCodeName), period, text(c.status), ...bulletin].filter(Boolean).join('\n').slice(0, 2000);
+    open.push({ code, title: (text(c.name) || code).slice(0, 200), details });
+  }
+  return { open, done };
 }
 
 /** In the page: the portal's own campaign search for one VIN, read there (self-contained: it runs in the page). */
@@ -123,15 +202,24 @@ async function run(tabId, origin, all) {
       return;
     }
     const probe = await inPage(tabId, probePage);
-    if (!probe?.path || !probe.search) {
+    if (probe?.kind === 'gws' && !probe.loggedIn) {
+      await setStatus('bad', 'Stopped: log in to the portal and try again.');
+      return;
+    }
+    if (probe?.kind === 'gws' && !probe.path) {
+      await setStatus('bad', 'Reload the portal page (F5), then press "Check cars" again.');
+      return;
+    }
+    if (!probe?.path || (probe.kind === 'async' && !probe.search)) {
       await setStatus('bad', 'This page is not the campaign search. Open the campaign page in the portal and log in.');
       return;
     }
+    const check = probe.kind === 'gws' ? checkVinGws : checkVin;
     let checked = 0; let added = 0; let closed = 0;
     for (const [i, car] of mine.entries()) {
       await setStatus('', 'Checking car {0} of {1}…', i + 1, mine.length);
       const name = [car.registration_number || car.vin, [car.make, car.model].filter(Boolean).join(' ')].join(' · ');
-      const answer = await inPage(tabId, checkVin, [probe.path, car.vin]);
+      const answer = await inPage(tabId, check, [probe.path, car.vin]);
       if (answer?.login) {
         await addLine(name, 'bad', [{ key: 'log in to the portal first', args: [] }]);
         await setStatus('bad', 'Stopped: log in to the portal and try again.');
