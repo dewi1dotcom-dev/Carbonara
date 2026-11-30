@@ -1774,6 +1774,16 @@ const NO = {
   'This product is already in the register': 'Dette produktet er allerede i kartoteket',
   'This product has no source with a data sheet search, or no product number': 'Produktet har ingen kilde med databladsøk, eller mangler produktnummer',
   'No newer data sheet found at the supplier': 'Fant ikke noe nyere datablad hos leverandøren',
+  // HSE: live camera label scan (0.70.1)
+  'Starting the camera': 'Starter kameraet', 'Read the art. no.': 'Les art.nr.', 'Take a photo instead': 'Ta et bilde i stedet',
+  'or type the art. no.': 'eller skriv art.nr.', 'Find': 'Finn', 'Scan again': 'Skann igjen',
+  'The live camera only works on Carbonara’s https address. Take a photo instead.':
+    'Kameraet virker bare på Carbonaras https-adresse. Ta et bilde i stedet.',
+  'No access to the camera. Allow the camera for Carbonara, or take a photo instead.':
+    'Ingen tilgang til kameraet. Tillat kamera for Carbonara, eller ta et bilde i stedet.',
+  'Hold the barcode or the art. no. inside the frame.': 'Hold strekkoden eller art.nr. innenfor rammen.',
+  'Only a barcode was read. If it isn’t found, use “Read the art. no.” on the printed number.':
+    'Bare en strekkode ble lest. Finnes den ikke, bruk «Les art.nr.» på det trykte nummeret.',
   'Access for the employees': 'Tilgang for de ansatte',
   'The register may be electronic and / or on paper. Employees must have easy access to it, and the data sheets must be available where the chemicals are used: everyone can open them here, also by scanning a label. The safety representative must have access for their area (Regulations concerning the performance of work §§ 2-2, 2-4). A printout is optional, e.g. for a binder in the workshop.':
     'Stoffkartoteket kan være elektronisk og / eller på papir. De ansatte skal ha lett tilgang til det, og databladene skal være tilgjengelige der kjemikaliene brukes: alle kan åpne dem her, også ved å skanne en etikett. Verneombudet skal ha tilgang for sitt verneområde (forskrift om utførelse av arbeid §§ 2-2, 2-4). En utskrift er valgfri, f.eks. til en perm i verkstedet.',
@@ -2102,7 +2112,7 @@ const NO_PATTERNS = [
   ['Get from {}', 'Hent fra {1}'], ['Found at {}', 'Funnet hos {1}'], ['{} has a newer data sheet', '{1} har et nyere datablad'],
   ['Get the data sheet from {}', 'Hent databladet fra {1}'], ['Checked at {} every month', 'Sjekkes hos {1} hver måned'],
   ['Checked at {} {}', 'Sjekket hos {1} {2}'], ['valid from {}', 'gyldig fra {1}'], ['(valid from {})', '(gyldig fra {1})'],
-  ['in use: valid from {}', 'i bruk: gyldig fra {1}'],
+  ['in use: valid from {}', 'i bruk: gyldig fra {1}'], ['Barcode read: {}', 'Strekkode lest: {1}'],
 ];
 
 // Norwegian texts Carbonara itself uses (outside documents) -> English.

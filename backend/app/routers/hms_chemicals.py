@@ -31,7 +31,7 @@ from typing import Literal, Optional
 from urllib.parse import parse_qs, urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, Field
 
 from .. import photostore
@@ -505,9 +505,52 @@ def sds_file(chem_id: int, conn=Depends(get_conn)):
 
 # ---------------------------------------------------------------- label photo: identify, keep
 
+def _numbers(texts: list[str]) -> list[str]:
+    """Product numbers in text: tokens with at least 4 digits (e.g. "0893 106 3", "08932251", "34-120"), letters +
+    digits only."""
+    out = []
+    for t in texts:
+        for m in re.findall(r"[A-Z0-9][A-Z0-9 .\-/]{2,20}[A-Z0-9]", (t or "").upper()):
+            key = re.sub(r"[^A-Z0-9]", "", m)
+            if sum(ch.isdigit() for ch in key) >= 4 and 4 <= len(key) <= 18 and key not in out:
+                out.append(key)
+    return out
+
+
+def _find(conn, codes: list[str], numbers: list[str], lines: list[str]) -> dict:
+    """The register's products for barcodes / product numbers; else the suppliers' data sheet search (portal sources)."""
+    keys = list(dict.fromkeys([re.sub(r"[^A-Z0-9]", "", c.upper()) for c in codes] + numbers))
+    keys = [k for k in keys if k]
+    matches = conn.execute(
+        """SELECT c.id, c.name, c.product_no, c.barcode, c.location, c.sds_file_key IS NOT NULL AS has_sds,
+                  c.deleted_at IS NOT NULL AS retired, s.name AS source_name
+             FROM hms_chemicals c LEFT JOIN hms_chem_sources s ON s.id = c.source_id
+            WHERE c.barcode = ANY(%s)
+               OR regexp_replace(upper(coalesce(c.product_no, '')), '[^A-Z0-9]', '', 'g') = ANY(%s)
+            ORDER BY c.deleted_at IS NOT NULL, c.name LIMIT 10""", (codes or [""], keys or [""])).fetchall()
+    ean = next((c for c in codes if re.fullmatch(r"\d{8}|\d{12,14}", c)), codes[0] if codes else None)
+    portal = None
+    if not matches and keys:
+        from .hms_portal import identify_lookup
+        portal = identify_lookup(conn, keys)
+    return {"barcodes": codes, "lines": lines, "numbers": numbers[:8], "matches": matches, "portal": portal,
+            "guess": {"barcode": ean, "name": lines[0] if lines else None,
+                      "product_no": next((n for n in numbers if n != ean), None)}}
+
+
+def _clean_codes(raw: list[str]) -> list[str]:
+    out = []
+    for c in raw:
+        c = re.sub(r"[\x00-\x1f]", "", str(c or "")).strip()[:80]
+        if c and c not in out:
+            out.append(c)
+    return out[:10]
+
+
 @router.post("/hms/chemicals/identify", dependencies=[Depends(module_on)])
-def identify(file: UploadFile = File(...), conn=Depends(get_conn)):
-    """Read a photo of a label: barcodes and text, then find the product in the register. Nothing is stored."""
+def identify(file: UploadFile = File(...), mode: str = Form("full"), conn=Depends(get_conn)):
+    """Read a photo of a label: barcodes and text, then find the product. Nothing is stored. mode "barcode" = barcodes
+    only (fast; the live camera on devices without the browser's own barcode reader sends a frame now and then)."""
     from PIL import Image, ImageOps
 
     from .. import vinlib
@@ -520,41 +563,30 @@ def identify(file: UploadFile = File(...), conn=Depends(get_conn)):
         raise bad_request("Could not read the photo")
     if max(img.size) > 2400:
         img.thumbnail((2400, 2400))
-    codes = []
-    for c in vinlib._barcodes(img) + vinlib._barcodes(img.convert("L")):
-        c = c.strip()
-        if c and c not in codes:
-            codes.append(c)
+    codes = _clean_codes(vinlib._barcodes(img) + vinlib._barcodes(img.convert("L")))
+    if mode == "barcode":
+        if not codes:
+            return {"barcodes": [], "lines": [], "numbers": [], "matches": [], "portal": None, "guess": {}}
+        return _find(conn, codes, [], [])
     try:
         items = vinlib.scene_text(img, log_text=False)
     except Exception:
         items = []
     items = [i for i in items if i["score"] >= 0.6 and len(i["text"].strip()) >= 2]
     lines = [i["text"].strip() for i in sorted(items, key=lambda i: -i["height"])][:15]
-    # Product numbers: tokens with at least 4 digits (e.g. "0893 225", "08932251", "34-120").
-    numbers = []
-    for t in [i["text"] for i in items]:
-        for m in re.findall(r"[A-Z0-9][A-Z0-9 .\-/]{2,20}[A-Z0-9]", t.upper()):
-            key = re.sub(r"[^A-Z0-9]", "", m)
-            if sum(ch.isdigit() for ch in key) >= 4 and 4 <= len(key) <= 18 and key not in numbers:
-                numbers.append(key)
-    keys = [re.sub(r"[^A-Z0-9]", "", c.upper()) for c in codes] + numbers
-    matches = conn.execute(
-        """SELECT c.id, c.name, c.product_no, c.barcode, c.location, c.sds_file_key IS NOT NULL AS has_sds,
-                  c.deleted_at IS NOT NULL AS retired, s.name AS source_name
-             FROM hms_chemicals c LEFT JOIN hms_chem_sources s ON s.id = c.source_id
-            WHERE c.barcode = ANY(%s)
-               OR regexp_replace(upper(coalesce(c.product_no, '')), '[^A-Z0-9]', '', 'g') = ANY(%s)
-            ORDER BY c.deleted_at IS NOT NULL, c.name LIMIT 10""", (codes or [""], keys or [""])).fetchall()
-    ean = next((c for c in codes if re.fullmatch(r"\d{8}|\d{12,14}", c)), codes[0] if codes else None)
-    # A supplier's data sheet search (a portal source), by the numbers read, when the register has no match.
-    portal = None
-    if not matches and numbers:
-        from .hms_portal import identify_lookup
-        portal = identify_lookup(conn, numbers)
-    return {"barcodes": codes, "lines": lines, "numbers": numbers[:8], "matches": matches, "portal": portal,
-            "guess": {"barcode": ean, "name": lines[0] if lines else None,
-                      "product_no": next((n for n in numbers if n != ean), None)}}
+    return _find(conn, codes, _numbers([i["text"] for i in items]), lines)
+
+
+class FindIn(BaseModel):
+    codes: list[str] = Field(default_factory=list, max_length=10)
+    text: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/hms/chemicals/find", dependencies=[Depends(module_on)])
+def find(body: FindIn, conn=Depends(get_conn)):
+    """Barcodes read by the browser's own reader (live camera), and / or a typed article number."""
+    numbers = _numbers([body.text]) if body.text else []
+    return _find(conn, _clean_codes(body.codes), numbers, [])
 
 
 @router.post("/hms/chemicals/{chem_id}/label", dependencies=[Depends(module_on)])

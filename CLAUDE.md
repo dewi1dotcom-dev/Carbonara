@@ -1686,6 +1686,15 @@ number) to identify them … if there are Norwegian laws, inform and add feature
   `vinlib.scene_text` (RapidOCR, not logged); tokens with ≥ 4 digits count as product numbers; matches on barcode or product
   no. (letters + digits only). Shows the match (with its data sheet), what was read, source links, and for editors "+ Add as
   a new product" (prefilled; the photo becomes the label photo).
+  - **Live camera (0.70.1, the user's request: "scan the bar code or art. from the Würth can with camera"):** the dialog
+    opens the back camera (`getUserMedia`, needs the https address; otherwise / when denied: "Take a photo instead").
+    Barcodes are read live by the browser's own `BarcodeDetector` (Chrome / Edge; every 250 ms) → `POST
+    /hms/chemicals/find {codes}`; without it a 1280 px frame goes to `identify` with `mode=barcode` (zbar / libdmtx only,
+    no OCR) every 1.2 s. "📸 Read the art. no." sends a 2400 px frame to the full `identify` (OCR). A typed art. no. →
+    `find {text}`. `_find()` is shared: register match by barcode / product no., else the portal sources with the barcode
+    values + numbers. "↻ Scan again" restarts the camera; closing the dialog stops it.
+  - A barcode scanned when a product is added from the portal is saved on it (`FromPortalIn.barcode`), so the next scan
+    of that can finds it in the register by its barcode alone (Würth's portal has no EAN).
 - **Würth as a source:** `https://ehs.wuerth.com/ehs4customers/?company=3122&articlenumber={q}` (the portal reads
   `?articlenumber=`; found in its own script 30.11.2026, pages saved in `Z:\Serverprosjekt\Wurth`). Logged-in webshop
   portal: `https://nettbutikk.wuerth.no/ISI-handtering-av-farlige-stoffer/isi_hazardous_management.srvi/no/NO/NOK/`.
@@ -2206,6 +2215,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.69.0 | **HSE: chemical register (stoffkartotek):** products with safety data sheets (upload or from a link; revision date, signal word, H codes and UFI read from the PDF), 📷 label scan (barcode / product number) to find or add a product, suppliers as sources with {q} search links, flags for missing / old / non-Norwegian sheets, exposure register for CMR products, substitution and risk assessment dates, flammable total, paper copy; added to the HSE duties (migration 067) |
 | 0.69.1 | Chemical register: no paper copy required (the regulation § 2-2 allows an electronic register; the user found it); the card now explains the access rules (§ 2-4) and keeps "Print register" as an option |
 | 0.70.0 | **Data sheets from a supplier's portal** (Würth's EHS customer portal, switched on by adding it as a source): a label scan or "Get from …" finds the product by article number and adds it with its Norwegian data sheet in one tap; "Check for a newer data sheet" on the product, and a monthly check by the worker flags newer ones (migration 068) |
+| 0.70.1 | Scan label with the **live camera**: barcodes read by themselves (the browser's barcode reader, else frames to the server), "Read the art. no." for the printed number, or type it; a barcode scanned when adding from the portal is saved on the product for next time |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

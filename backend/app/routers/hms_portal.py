@@ -170,6 +170,7 @@ class FromPortalIn(BaseModel):
     file: Optional[str] = Field(None, max_length=200)
     valid_on: Optional[dt.date] = None
     norwegian: Optional[bool] = None
+    barcode: Optional[str] = Field(None, max_length=60)   # the barcode scanned on the product, kept for next time
 
 
 def _check_url(source: dict, url: str) -> None:
@@ -200,9 +201,11 @@ def add_from_portal(body: FromPortalIn, request: Request, conn=Depends(get_conn)
                        (source["id"], key)).fetchone()
     if dup:
         raise conflict("This product is already in the register")
-    row = conn.execute("""INSERT INTO hms_chemicals (name, product_no, source_id, created_by) VALUES (%s, %s, %s, %s)
-                          RETURNING id""", (body.name.strip()[:200] or body.article, body.article.strip()[:60],
-                                            source["id"], me["id"])).fetchone()
+    barcode = re.sub(r"\s", "", body.barcode or "") or None
+    row = conn.execute("""INSERT INTO hms_chemicals (name, product_no, barcode, source_id, created_by)
+                          VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+                       (body.name.strip()[:200] or body.article, body.article.strip()[:60], barcode, source["id"],
+                        me["id"])).fetchone()
     _event(conn, "chemical_added", "chemical", row["id"], me["id"], {"portal": True})
     chem = _get(conn, row["id"])
     found = _take_sheet(conn, chem, source, body.url, body.file, body.valid_on, me)  # commits

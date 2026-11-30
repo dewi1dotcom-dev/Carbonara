@@ -145,7 +145,7 @@ function sourceDialog(s, done) {
 
 /** What a portal source has for an article number: name, company, "valid from", Norwegian or not; editors add it with
  *  its data sheet in one tap (server: routers/hms_portal.py). */
-function portalResults(portal, { editor, labelFile = null, onDone = null }) {
+function portalResults(portal, { editor, labelFile = null, barcode = null, onDone = null }) {
   if (portal.error) {
     return h('p', { class: 'notice warn small' }, `${portal.source_name}: `, h('span', {}, 'the data sheet search did not answer. Use the link below.'));
   }
@@ -156,7 +156,7 @@ function portalResults(portal, { editor, labelFile = null, onDone = null }) {
       add?.addEventListener('click', () => busy(add, async () => {
         const r = await api.post('/hms/chemical-portal/add', {
           source_id: portal.source_id, article: x.article, name: x.name, url: x.url, file: x.file, valid_on: x.valid_on,
-          norwegian: x.norwegian,
+          norwegian: x.norwegian, barcode,
         });
         if (labelFile) {
           const fd = new FormData();
@@ -197,47 +197,172 @@ function portalDialog(source) {
 
 // ---------------------------------------------------------------- scan a label
 
+// The browser's own barcode reader (Chrome / Edge on Android and PC) knows these; others send camera frames to the
+// server now and then (zbar / libdmtx, barcodes only).
+const BARCODE_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar',
+  'data_matrix', 'qr_code'];
+
+async function barcodeDetector() {
+  if (!('BarcodeDetector' in window)) return null;
+  try {
+    const supported = await window.BarcodeDetector.getSupportedFormats();
+    const formats = BARCODE_FORMATS.filter((f) => supported.includes(f));
+    return formats.length ? new window.BarcodeDetector({ formats }) : null;
+  } catch { return null; }
+}
+
+/** 📷 Scan label (0.70.1): a live camera view that reads a barcode by itself; "Read the art. no." reads the text of the
+ *  same picture on the server; a photo or a typed art. no. also work. Then the register, else the suppliers' data sheet
+ *  search (portal sources). Needs the https address for the camera; otherwise a photo is taken instead. */
 function scanDialog(editor, sources) {
-  const file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+  const video = h('video', { class: 'scan-video', playsinline: true, muted: true, autoplay: true });
+  const live = h('div', { class: 'scan-live' }, video, h('div', { class: 'scan-frame' }));
+  const status = h('p', { class: 'muted small' }, 'Starting the camera…');
   const out = h('div');
-  const pick = h('button', { class: 'btn primary', type: 'button', onClick: () => file.click() }, '📷 Take a photo of the label');
-  const body = h('div', {},
-    h('p', { class: 'muted small' }, 'Take the photo close enough that the barcode or the product number is sharp.'),
-    file, h('div', { class: 'actions' }, pick), out);
-  const { close } = openDialog('Scan label', body);
-  file.addEventListener('change', () => {
-    const photo = file.files[0];
-    if (!photo) return;
-    busy(pick, async () => {
-      const fd = new FormData();
-      fd.append('file', photo);
-      const r = await api.postForm('/hms/chemicals/identify', fd);
-      const q = r.guess.product_no || r.guess.barcode || r.guess.name || '';
-      out.replaceChildren(...[
-        r.matches.length ? h('section', {}, h('h3', {}, 'Found in the register'),
-          h('ul', { class: 'rows' }, r.matches.map((m) => h('li', {},
-            h('a', { class: 'grow', href: `#/hms/chemicals/${m.id}`, onClick: close },
-              h('div', { class: 'strong' }, text(m.name)),
-              h('div', { class: 'muted small' }, text([m.source_name, m.location].filter(Boolean).join(' · ')),
-                m.retired ? [' · ', h('span', {}, 'no longer in use')] : null)),
-            m.has_sds ? ext(`/api/hms/chemicals/${m.id}/sds`, '📄 Data sheet') : null))))
-          : h('p', { class: 'notice warn small' }, editor ? 'Not in the register yet.'
-            : 'Not in the register yet. Tell an HSE editor, and don’t use it before you have read its data sheet.'),
-        r.portal ? portalResults(r.portal, { editor, labelFile: photo, onDone: close }) : null,
-        r.barcodes.length || r.numbers.length ? h('p', { class: 'small' }, h('span', { class: 'muted' }, 'Read: '),
-          text([...r.barcodes, ...r.numbers.filter((n) => !r.barcodes.includes(n))].join(' · '))) : null,
-        r.lines.length ? h('p', { class: 'muted small' }, text(r.lines.slice(0, 6).join(' · '))) : null,
-        sources.some((s) => s.url) && q ? h('div', {}, h('h3', {}, 'Search the suppliers'),
-          h('div', { class: 'chips' }, sources.filter((s) => s.url).map((s) =>
-            h('a', { class: 'chip', href: sourceHref(s.url, q), target: '_blank', rel: 'noopener noreferrer' }, text(s.name), ' ↗')))) : null,
-        editor ? h('div', { class: 'actions' }, h('button', {
+  const file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
+  const readText = h('button', { class: 'btn primary', type: 'button' }, '📸 Read the art. no.');
+  const photoBtn = h('button', { class: 'btn', type: 'button', onClick: () => file.click() }, 'Take a photo instead');
+  const typed = h('input', { type: 'text', maxlength: 60, spellcheck: 'false', placeholder: 'or type the art. no.',
+    'aria-label': 'Article number' });
+  const typedForm = h('form', { class: 'toolbar scan-typed' }, typed, h('button', { class: 'btn', type: 'submit' }, 'Find'));
+  const body = h('div', {}, live, status, h('div', { class: 'row-actions' }, file, readText, photoBtn), typedForm, out);
+  const { dialog, close } = openDialog('Scan label', body);
+
+  let stream = null;
+  let timer = null;
+  let running = false;
+  let detector = null;
+  const stop = () => {
+    running = false;
+    clearTimeout(timer);
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+    live.hidden = true;
+  };
+  dialog.addEventListener('close', stop);
+
+  /** The picture the camera shows now, as a JPEG file (at most maxSide px). */
+  const frame = (maxSide) => new Promise((resolve) => {
+    const w = video.videoWidth;
+    const ht = video.videoHeight;
+    if (!w || !ht) { resolve(null); return; }
+    const k = Math.min(1, maxSide / Math.max(w, ht));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * k);
+    canvas.height = Math.round(ht * k);
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    canvas.toBlob((b) => resolve(b ? new File([b], 'label.jpg', { type: 'image/jpeg' }) : null), 'image/jpeg', 0.88);
+  });
+
+  const show = (r, photo) => {
+    stop();
+    status.textContent = '';
+    render(r, photo);
+  };
+
+  const tick = async () => {
+    if (!running) return;
+    try {
+      if (detector) {
+        const found = await detector.detect(video);
+        const codes = [...new Set(found.map((b) => b.rawValue).filter(Boolean))];
+        if (codes.length && running) {
+          const photo = await frame(1600);
+          status.textContent = `Barcode read: ${codes.join(', ')}`;
+          const r = await api.post('/hms/chemicals/find', { codes });
+          if (running) show(r, photo);
+          return;
+        }
+        timer = setTimeout(tick, 250);
+      } else {
+        const photo = await frame(1280);
+        if (photo) {
+          const fd = new FormData();
+          fd.append('file', photo);
+          fd.append('mode', 'barcode');
+          const r = await api.postForm('/hms/chemicals/identify', fd);
+          if (running && r.barcodes.length) { show(r, photo); return; }
+        }
+        timer = setTimeout(tick, 1200);
+      }
+    } catch {
+      timer = setTimeout(tick, 1500);
+    }
+  };
+
+  async function start() {
+    out.replaceChildren();
+    if (!navigator.mediaDevices?.getUserMedia) {
+      live.hidden = true;
+      status.textContent = 'The live camera only works on Carbonara’s https address. Take a photo instead.';
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      });
+    } catch {
+      live.hidden = true;
+      status.textContent = 'No access to the camera. Allow the camera for Carbonara, or take a photo instead.';
+      return;
+    }
+    if (!dialog.open) { stream.getTracks().forEach((t) => t.stop()); return; }
+    live.hidden = false;
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    detector = detector || await barcodeDetector();
+    status.textContent = 'Hold the barcode or the art. no. inside the frame.';
+    running = true;
+    tick();
+  }
+
+  const readFull = (button, photo) => busy(button, async () => {
+    const fd = new FormData();
+    fd.append('file', photo);
+    show(await api.postForm('/hms/chemicals/identify', fd), photo);
+  });
+  readText.addEventListener('click', async () => {
+    const photo = running ? await frame(2400) : null;
+    if (photo) readFull(readText, photo); else file.click();
+  });
+  file.addEventListener('change', () => { if (file.files[0]) readFull(photoBtn, file.files[0]); });
+  typedForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!typed.value.trim()) { typed.focus(); return; }
+    busy(typedForm.querySelector('button'), async () => show(await api.post('/hms/chemicals/find', { text: typed.value.trim() }), null));
+  });
+
+  function render(r, photo) {
+    const q = r.guess.product_no || r.guess.barcode || r.guess.name || typed.value.trim() || '';
+    out.replaceChildren(...[
+      r.matches.length ? h('section', {}, h('h3', {}, 'Found in the register'),
+        h('ul', { class: 'rows' }, r.matches.map((m) => h('li', {},
+          h('a', { class: 'grow', href: `#/hms/chemicals/${m.id}`, onClick: close },
+            h('div', { class: 'strong' }, text(m.name)),
+            h('div', { class: 'muted small' }, text([m.source_name, m.location].filter(Boolean).join(' · ')),
+              m.retired ? [' · ', h('span', {}, 'no longer in use')] : null)),
+          m.has_sds ? ext(`/api/hms/chemicals/${m.id}/sds`, '📄 Data sheet') : null))))
+        : h('p', { class: 'notice warn small' }, editor ? 'Not in the register yet.'
+          : 'Not in the register yet. Tell an HSE editor, and don’t use it before you have read its data sheet.'),
+      r.portal ? portalResults(r.portal, { editor, labelFile: photo, barcode: r.guess.barcode, onDone: close }) : null,
+      r.barcodes.length || r.numbers.length ? h('p', { class: 'small' }, h('span', { class: 'muted' }, 'Read: '),
+        text([...r.barcodes, ...r.numbers.filter((n) => !r.barcodes.includes(n))].join(' · '))) : null,
+      r.lines.length ? h('p', { class: 'muted small' }, text(r.lines.slice(0, 6).join(' · '))) : null,
+      !r.matches.length && !r.portal?.results?.length && r.barcodes.length && !r.numbers.length
+        ? h('p', { class: 'muted small' }, 'Only a barcode was read. If it isn’t found, use “Read the art. no.” on the printed number.') : null,
+      sources.some((s) => s.url) && q ? h('div', {}, h('h3', {}, 'Search the suppliers'),
+        h('div', { class: 'chips' }, sources.filter((s) => s.url).map((s) =>
+          h('a', { class: 'chip', href: sourceHref(s.url, q), target: '_blank', rel: 'noopener noreferrer' }, text(s.name), ' ↗')))) : null,
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn', type: 'button', onClick: () => start() }, '↻ Scan again'),
+        editor ? h('button', {
           class: 'btn', type: 'button',
           onClick: () => { close(); chemicalDialog(null, sources, { prefill: r.guess, labelFile: photo }); },
-        }, '+ Add as a new product')) : null,
-      ].filter(Boolean));
-    });
-  });
-  file.click();
+        }, '+ Add as a new product') : null),
+    ].filter(Boolean));
+  }
+
+  start();
 }
 
 // ---------------------------------------------------------------- add / edit a product
