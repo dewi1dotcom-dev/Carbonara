@@ -1703,7 +1703,9 @@ number) to identify them … if there are Norwegian laws, inform and add feature
     article no. + a packaging code, which the portal keeps as `articleNumberAlg` "08931063  086   12"); 0.70.1 read it as
     one key "ART08931063086" and the portal found nothing. `article_candidates()` now gives each run of digit groups whole
     and as runs of its first groups (≥ 6 digits: "08931063086", "08931063", "0893106"), runs right after "Art." / "Nr."
-    first, the largest text first (`identify` sorts by text height); tokens with more than 4 letters are skipped. The
+    first, the largest text first (`identify` sorts by text height); tokens with more than 4 letters are skipped. The OCR
+    may drop the spaces ("Art.08931063086", the user's screenshot 0.70.4): a single run of ≥ 9 digits after "Art." also
+    gives the digits cut shorter, down to 7 ("08931063"). The
     portal gets up to 8 values in one request (it accepts a list) and the answers are sorted by the first value matched.
   - **A saved number with more in it** (`lookup_candidates`: also the digits cut shorter, down to 7): "Get the data sheet
     from …" / the check find the product, and `_correct_number` saves the portal's article no. (and its name when the
@@ -2231,6 +2233,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.70.1 | Scan label with the **live camera**: barcodes read by themselves (the browser's barcode reader, else frames to the server), "Read the art. no." for the printed number, or type it; a barcode scanned when adding from the portal is saved on the product for next time |
 | 0.70.2 | Fix: a Würth label "Art. 0893 106 3 086" was read as one number with "Art." and the packaging code glued on, so Würth's search found nothing; the scan now tries the parts of the number (the art. no. first), and a product saved with such a number gets its data sheet, number and name from Würth with "Get the data sheet from …" |
 | 0.70.3 | Chemical register: "Delete for good" on products no longer in use (with their data sheet and label photo); not for products with people in the exposure register |
+| 0.70.4 | Fix: an art. no. read without its spaces ("Art.08931063086") is also tried cut shorter, so the supplier's search finds "0893 106 3" |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

@@ -541,6 +541,12 @@ def article_candidates(text: str, split: bool = False):
         for i, c in enumerate(runs):
             if 4 <= len(c) <= 18 and (i == 0 or len(c) >= 6) and c not in first and c not in rest:
                 target.append(c)
+        # Read without its spaces ("Art.08931063086", 0.70.4): after "Art." also the digits cut shorter, down to 7, since
+        # a packaging code may be glued on.
+        if target is first and len(groups) == 1 and len(groups[0]) >= 9:
+            for n in range(len(groups[0]) - 1, 6, -1):
+                if groups[0][:n] not in first:
+                    first.append(groups[0][:n])
     for m in re.findall(r"[A-Z0-9][A-Z0-9 .\-/]{2,20}[A-Z0-9]", up):
         key = re.sub(r"[^A-Z0-9]", "", m)
         letters = sum(ch.isalpha() for ch in key)
