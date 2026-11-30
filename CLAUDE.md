@@ -252,8 +252,9 @@ backend/
                         work_orders (work orders), hours (work hours: start / end of day, clock, admin list),
                         invoices (invoices + credit notes from work orders), planner (team calendar),
                         approvals (customer approval of work orders: texts, kiosk signing, signed documents),
-                        hms (HSE: duties per number of employees, roles, documents, deviations, risks)
-  migrations/           001…066
+                        hms (HSE: duties per number of employees, roles, documents, deviations, risks),
+                        hms_chemicals (stoffkartotek: products, data sheets, label scan, sources, exposure register)
+  migrations/           001…067
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -277,7 +278,7 @@ frontend/               no build step; plain ES modules
                         market (#/market Market prices + car page card; market data test), parts (#/parts parts store),
                         customers (#/customers, customer cars, transfer dialog), partsorders (#/parts-orders),
                         workorders (#/work-orders), hours (⏱ panel + #/hours), invoices (#/invoices), planner (#/planner),
-                        hms (#/hms HSE page + #/hms/deviations/:id)
+                        hms (#/hms HSE page + #/hms/deviations/:id), hmschem (Chemicals tab + #/hms/chemicals/:id)
 ```
 
 **Migrations:**
@@ -350,6 +351,7 @@ frontend/               no build step; plain ES modules
 | 064 | `parts_popular` | `parts.looked_up_at` (opened / added to an order); index on part movements out of the stock |
 | 065 | `work_order_approvals` | `job_types.warranty` (Warranty + Recall / campaign set), `work_orders.approval_required / price_estimate / approval_requested_at / _by`, `work_order_approvals` (kiosk signature or uploaded signed document, text + estimate as shown) |
 | 066 | `hms` | HSE: `hms_profile` (one row: employees, `amu_demanded`, `bht_required`, employer training, last yearly review, `editor_ids`), `hms_roles` (verneombud / hovedverneombud / amu / hms_manager / bht / other; staff or a name, period, training), `hms_documents` (goals / whistleblowing / other_arrangement / routine / other; text and / or file; hidden, not deleted), `hms_deviations` (number, kind, when, where, text, file, reporter; status new / in_progress / closed, severity, cause, measure, responsible, deadline), `hms_risks` (area, hazard, likelihood × consequence 1–5, measures, responsible, deadline, done, after-scores, `reviewed_on`), `hms_events` |
+| 067 | `hms_chemicals` | `hms_chem_sources` (name, url with {q}, note), `hms_chemicals` (product, barcode, source, hazards: signal word + `h_codes[]`, data sheet file + revision + Norwegian, label photo, risk / substitution dates, amount; `deleted_at` = no longer in use), `hms_exposures` (exposure register: person, period, work, frequency, measures), `hms_profile.chem_printed_on` |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -379,8 +381,8 @@ frontend/               no build step; plain ES modules
   user whatever the team (`canSee` always allows `messages`).
 - **My notes:** the 📝 panel (any page) · `#/notes` (the same as a page; reminder notifications open it); `canSee` always
   allows `notes`.
-- **HSE:** `#/hms?tab=overview|deviations|risks|roles|documents` · `#/hms/deviations/:id` (nav `hms`, everyone while the
-  module is on).
+- **HSE:** `#/hms?tab=overview|deviations|risks|chemicals|roles|documents` · `#/hms/deviations/:id` ·
+  `#/hms/chemicals/:id` (nav `hms`, everyone while the module is on).
 - **Admin:** `#/settings` · `#/system` (system admins only).
 
 ---
@@ -1645,8 +1647,44 @@ chosen people, the number of employees typed in with the staff count as a hint):
   their deadline". **Notification** kind `hms`: a new deviation to the editors (number + kind only), and "your report was
   closed" to the reporter.
 - **Personal data:** deviation texts may describe an injury: never logged (`hms_events` = ids, kinds, field names), never in
-  notifications or Today rows. Not yet: retention / deletion of old deviation reports, chemical register (stoffkartotek),
-  templates for the whistleblowing routine.
+  notifications or Today rows. Not yet: retention / deletion of old deviation reports, templates for the whistleblowing
+  routine.
+
+**HSE: chemical register / stoffkartotek (0.69.0)** (migration 067; `routers/hms_chemicals.py`, `views/hmschem.js`; the
+user's request: "a chemical database … sources [the B2B suppliers] … take images of the labels (barcode or other product
+number) to identify them … if there are Norwegian laws, inform and add features accordingly"):
+- **The law it follows** (also added to Overview → Duties, `hms_chemicals.requirement_items`, tab `chemicals`):
+  - Forskrift om utførelse av arbeid **kap. 2**: stoffkartotek of the hazardous chemicals with the supplier's safety data
+    sheet (Norwegian, revision date), easy access for employees (everyone can read the tab and open the sheets), and a
+    **paper copy** when it is electronic (`hms_profile.chem_printed_on`, "✓ Printed today", "🖨 Print register").
+  - Data sheets revised **before 01.01.2023** are flagged (old format, before REACH annex II / 2020/878 applied).
+  - **Exposure register** (§ 31-1 ff., ≥ 60 years): products with H340 / H350 / H360 (CMR category 1) need people in
+    `hms_exposures` (person, period, work, frequency, measures; editors only; never deleted except an admin's "mistake").
+  - **Substitution** (produktkontrolloven § 3a, aml. § 4-5): CMR 1/2, H334, H370, H372 need "Less hazardous alternative
+    considered" (date + note). **Risk assessment** date for every hazardous product (aml. § 4-5).
+  - Flammable products (H220–H226, H228) are totalled from "Amount stored (litres / kg)" with a note that larger amounts
+    must be reported to DSB (forskrift om håndtering av farlig stoff, vedlegg 2; the limits were not verified, so none are
+    coded).
+- **Sources** (`hms_chem_sources`, data: name, URL with `{q}`, note; the tab's Sources card, editors): "Search the
+  suppliers" / "Find the data sheet" open `{q}` = product no. / barcode / name **in the person's browser**. The server never
+  searches supplier sites.
+- **Products** (`hms_chemicals`): name, product no., barcode (EAN), source or supplier, manufacturer, UFI, used for, where
+  kept, quantity, amount, signal word, H codes, PPE, data sheet revised, risk assessed, substitution; "No longer in use" =
+  `deleted_at` (kept). Flags per product (`flags()`): no_sds, sds_old, sds_no_date, sds_not_norwegian, exposure_missing,
+  substitution, risk.
+- **Data sheet:** upload (PDF / photo) or "🔗 From a link" (`POST …/sds-link`: one public PDF fetched with httpx; http(s)
+  only, never a private / LAN address (`_public_host`, also after redirects), must start with `%PDF`, ≤ MAX_UPLOAD_MB).
+  `read_sds` (pypdf text, first 10 pages) finds the revision date, signal word (Fare / Advarsel), H / EUH codes, UFI,
+  Norwegian or not; they fill **empty** fields only. The old file is removed after commit. Files under
+  `PHOTO_DIR/hms/sds/`, label photos under `hms/labels/`.
+- **📷 Scan label** (everyone; `POST /hms/chemicals/identify`, nothing stored): `vinlib._barcodes` (zbar / libdmtx) +
+  `vinlib.scene_text` (RapidOCR, not logged); tokens with ≥ 4 digits count as product numbers; matches on barcode or product
+  no. (letters + digits only). Shows the match (with its data sheet), what was read, source links, and for editors "+ Add as
+  a new product" (prefilled; the photo becomes the label photo).
+- **Suppliers the user named (data for Settings, never in code):** Würth Norge (wuerth.no → Tjenester → Sikkerhetsdatablader;
+  the "Kjemidata" scan service), Berner (berner.no; its sheets are also hosted on Cobuilder), Mekonomen and BilXtra (product
+  pages / media.crystallize.com PDFs), Bema and SM-tools (no public data sheet page found; ask the supplier). Sonax has a
+  direct pattern `https://sdb.sonax.biz/sdb/{q}/NO/nb` ({q} = article no.).
 
 **Invoices (0.50.0)** (migration 048; `routers/invoices.py`, `views/invoices.js`; the user's request: "labour (+ labour
 price) and parts should be in the same work order and finish with a bill / faktura with the Norwegian requirements"; the
@@ -2136,6 +2174,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.67.1 | Kiosk: how early booked cars are listed is set by admins on the Customer deliveries page ("Booked cars on the kiosk": 0–14 working days before the appointment, default 1; `app_settings` `kiosk_booked_days`, `deliveries.booked_sql`); evenings and weekends in between always count |
 | 0.67.2 | Recalls: Sidekick 1.7.0 also checks cars in MG's warranty portal (GWS, Vehicle Query → Service Campaign): open campaigns added, settled / repaired ones closed |
 | 0.68.0 | **HSE / HMS module** (System → Modules, default off): HSE page for everyone with the duties for the number of employees under Norwegian law (internal control, verneombud or other arrangement, varslingsrutine, AMU, BHT, yearly review), roles, documents, deviation reports (anyone reports, editors handle; notification + Today), risk assessment with action plan; editors = admins + chosen people (migration 066) |
+| 0.69.0 | **HSE: chemical register (stoffkartotek):** products with safety data sheets (upload or from a link; revision date, signal word, H codes and UFI read from the PDF), 📷 label scan (barcode / product number) to find or add a product, suppliers as sources with {q} search links, flags for missing / old / non-Norwegian sheets, exposure register for CMR products, substitution and risk assessment dates, flammable total, paper copy; added to the HSE duties (migration 067) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

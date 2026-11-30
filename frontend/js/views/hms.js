@@ -4,8 +4,9 @@
 // Switched on under System → Modules; everyone has the page while it is on.
 import { lang } from '../i18n.js';
 import { api, append, busy, dateInput, fmtDate, h, openDialog, osloTodayIso, showError, timeInput, toast } from '../ui.js';
+import { drawChemicals } from './hmschem.js';
 
-const TABS = [['overview', 'Overview'], ['deviations', 'Deviations'], ['risks', 'Risk assessment'], ['roles', 'Roles'],
+const TABS = [['overview', 'Overview'], ['deviations', 'Deviations'], ['risks', 'Risk assessment'], ['chemicals', 'Chemicals'], ['roles', 'Roles'],
   ['documents', 'Documents']];
 export const ROLE = {
   verneombud: 'Safety representative', hovedverneombud: 'Senior safety representative', amu: 'AMU member',
@@ -65,7 +66,7 @@ export async function hmsView(el) {
       h('a', { class: `tab${k === tab ? ' active' : ''}`, href: tabHref(k) }, label))),
     slot);
   const draw = { overview: drawOverview, deviations: drawDeviations, risks: drawRisks, roles: drawRoles,
-    documents: drawDocuments }[tab];
+    documents: drawDocuments, chemicals: drawChemicals }[tab];
   await draw(slot, data);
 }
 

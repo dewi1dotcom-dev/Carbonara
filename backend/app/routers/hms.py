@@ -237,6 +237,10 @@ def requirements(conn, p: dict) -> list[dict]:
         add("bht", "Occupational health service", "Working Environment Act § 3-3", "info",
             "Check whether your industry must have one (Arbeidstilsynet's list; car workshops are usually on it).",
             "overview")
+
+    # Chemical register, exposure register, substitution (0.69.0).
+    from .hms_chemicals import requirement_items
+    out += requirement_items(conn)
     return out
 
 

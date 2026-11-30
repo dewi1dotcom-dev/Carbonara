@@ -29,6 +29,7 @@ import { storageSpotView, storageView } from './views/storage.js';
 import { storageReportView } from './views/storagecare.js';
 import { systemView } from './views/system.js';
 import { hmsDeviationView, hmsView } from './views/hms.js';
+import { hmsChemicalView } from './views/hmschem.js';
 import { rentalView } from './views/rental.js';
 import { testDriveView } from './views/testdrive.js';
 import { deletedView, vehiclesView, vehicleView } from './views/vehicles.js';
@@ -69,6 +70,7 @@ const routes = [
   [/^#\/notes$/, notesView, 'notes'], // my notes as a page (a reminder notification opens it); usually the 📝 panel
   [/^#\/hms$/, hmsView, 'hms'], // HSE (0.68.0): everyone while the module is on (auth.EVERYONE_ITEMS)
   [/^#\/hms\/deviations\/(\d+)$/, hmsDeviationView, 'hms'],
+  [/^#\/hms\/chemicals\/(\d+)$/, hmsChemicalView, 'hms'], // a product in the chemical register (0.69.0)
   [/^#\/settings$/, settingsView, 'settings'],
   [/^#\/system$/, systemView, 'system'],
 ];
