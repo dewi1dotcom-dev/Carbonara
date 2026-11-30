@@ -253,8 +253,9 @@ backend/
                         invoices (invoices + credit notes from work orders), planner (team calendar),
                         approvals (customer approval of work orders: texts, kiosk signing, signed documents),
                         hms (HSE: duties per number of employees, roles, documents, deviations, risks),
-                        hms_chemicals (stoffkartotek: products, data sheets, label scan, sources, exposure register)
-  migrations/           001…067
+                        hms_chemicals (stoffkartotek: products, data sheets, label scan, sources, exposure register),
+                        hms_portal (data sheets from a supplier's EHS portal: lookup, add, newer-sheet check)
+  migrations/           001…068
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -352,6 +353,7 @@ frontend/               no build step; plain ES modules
 | 065 | `work_order_approvals` | `job_types.warranty` (Warranty + Recall / campaign set), `work_orders.approval_required / price_estimate / approval_requested_at / _by`, `work_order_approvals` (kiosk signature or uploaded signed document, text + estimate as shown) |
 | 066 | `hms` | HSE: `hms_profile` (one row: employees, `amu_demanded`, `bht_required`, employer training, last yearly review, `editor_ids`), `hms_roles` (verneombud / hovedverneombud / amu / hms_manager / bht / other; staff or a name, period, training), `hms_documents` (goals / whistleblowing / other_arrangement / routine / other; text and / or file; hidden, not deleted), `hms_deviations` (number, kind, when, where, text, file, reporter; status new / in_progress / closed, severity, cause, measure, responsible, deadline), `hms_risks` (area, hazard, likelihood × consequence 1–5, measures, responsible, deadline, done, after-scores, `reviewed_on`), `hms_events` |
 | 067 | `hms_chemicals` | `hms_chem_sources` (name, url with {q}, note), `hms_chemicals` (product, barcode, source, hazards: signal word + `h_codes[]`, data sheet file + revision + Norwegian, label photo, risk / substitution dates, amount; `deleted_at` = no longer in use), `hms_exposures` (exposure register: person, period, work, frequency, measures), `hms_profile.chem_printed_on` |
+| 068 | `hms_chem_portal` | `hms_chemicals.portal_file / portal_valid_on / portal_checked_at / portal_error` (the data sheet from a supplier's portal in use) and `newer_file / newer_url / newer_valid_on` (a newer one found) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -1655,8 +1657,11 @@ user's request: "a chemical database … sources [the B2B suppliers] … take im
 number) to identify them … if there are Norwegian laws, inform and add features accordingly"):
 - **The law it follows** (also added to Overview → Duties, `hms_chemicals.requirement_items`, tab `chemicals`):
   - Forskrift om utførelse av arbeid **kap. 2**: stoffkartotek of the hazardous chemicals with the supplier's safety data
-    sheet (Norwegian, revision date), easy access for employees (everyone can read the tab and open the sheets), and a
-    **paper copy** when it is electronic (`hms_profile.chem_printed_on`, "✓ Printed today", "🖨 Print register").
+    sheet (Norwegian, revision date), easy access for employees and the data sheets available where the chemicals are used
+    (§ 2-4: everyone can read the tab, open the sheets and scan a label; the safety representative for their area).
+    **No paper copy duty (0.69.1, the user found it):** § 2-2 says the register "kan være etablert elektronisk og/eller
+    foreligge i en papirutgave". 0.69.0 wrongly required one; "🖨 Print register" stays as an option and
+    `hms_profile.chem_printed_on` is unused.
   - Data sheets revised **before 01.01.2023** are flagged (old format, before REACH annex II / 2020/878 applied).
   - **Exposure register** (§ 31-1 ff., ≥ 60 years): products with H340 / H350 / H360 (CMR category 1) need people in
     `hms_exposures` (person, period, work, frequency, measures; editors only; never deleted except an admin's "mistake").
@@ -1681,6 +1686,30 @@ number) to identify them … if there are Norwegian laws, inform and add feature
   `vinlib.scene_text` (RapidOCR, not logged); tokens with ≥ 4 digits count as product numbers; matches on barcode or product
   no. (letters + digits only). Shows the match (with its data sheet), what was read, source links, and for editors "+ Add as
   a new product" (prefilled; the photo becomes the label photo).
+- **Würth as a source:** `https://ehs.wuerth.com/ehs4customers/?company=3122&articlenumber={q}` (the portal reads
+  `?articlenumber=`; found in its own script 30.11.2026, pages saved in `Z:\Serverprosjekt\Wurth`). Logged-in webshop
+  portal: `https://nettbutikk.wuerth.no/ISI-handtering-av-farlige-stoffer/isi_hazardous_management.srvi/no/NO/NOK/`.
+- **Data sheet portal connector (0.70.0, the user's choice "option two"; `routers/hms_portal.py`, migration 068):** a source
+  whose address is https with the path `/ehs4customers` (Würth's EHS customer portal; detected by the path, the host is the
+  source's data, no supplier name in code) gets a data sheet search:
+  - The portal's own search: `POST <base>/api/materials` `{countryIsoCode: "NO", language: "no", searchValues: [article no.],
+    onlyExactMatches}` (with or without spaces, "0893 106 3" = "08931063"). Answer per product: `productNameLocal`,
+    `articleSearchNumber`, `companyCode` (3122 = Würth Norge, 3895 = Würth Industrie Services), `validityDate`,
+    `documentContainers[] → languageIsoCode, typeContainers[] → documentType ("SDS", "IND_SDB_NO", "Detergent Ingredient
+    List"), documents[] → companyName, fileName, fileUrl` ("export/05316076.PDF", served openly from `<base>/export/…`).
+    No EAN in it: a label is found by its printed article number. `lookup()` keeps data sheet types (SDS first), Norwegian
+    first, `?company=` first, newest valid-from first. robots.txt doesn't exist (an error page); undocumented, may change.
+  - **Scan label:** when the register has no match, `identify` asks the portal sources with the numbers read →
+    "Found at {source}" (name, article, company, valid from) with "Add with data sheet" (`POST /hms/chemical-portal/add`:
+    product + source + article no., the PDF fetched from the source's own portal only (`_check_url`) and read; the scan
+    photo becomes the label). **"⬇ Get from {source}"** on the Chemicals toolbar does the same by typed article number
+    (`POST /hms/chemical-portal/lookup`, exact, then loose).
+  - **Newer data sheets:** the product page's data sheet card (product from a portal source) has "↻ Check for a newer data
+    sheet" (`…/portal-check`) and, when one is found, "Use the newer data sheet" (`…/portal-update`; also "Get the data
+    sheet from …" when it has none). The worker's `housekeeping()` checks each such product every 30 days (at most 40 a
+    day, 2 s apart; `check_due`). Newer = another file with a later valid-from than the portal sheet in use (or than the
+    revision date of one uploaded by hand) → flag `sds_newer` "Newer data sheet at the supplier" (also counted in the
+    duties). `portal_file / portal_valid_on` = the portal sheet in use, `newer_*` = the one waiting.
 - **Suppliers the user named (data for Settings, never in code):** Würth Norge (wuerth.no → Tjenester → Sikkerhetsdatablader;
   the "Kjemidata" scan service), Berner (berner.no; its sheets are also hosted on Cobuilder), Mekonomen and BilXtra (product
   pages / media.crystallize.com PDFs), Bema and SM-tools (no public data sheet page found; ask the supplier). Sonax has a
@@ -2175,6 +2204,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.67.2 | Recalls: Sidekick 1.7.0 also checks cars in MG's warranty portal (GWS, Vehicle Query → Service Campaign): open campaigns added, settled / repaired ones closed |
 | 0.68.0 | **HSE / HMS module** (System → Modules, default off): HSE page for everyone with the duties for the number of employees under Norwegian law (internal control, verneombud or other arrangement, varslingsrutine, AMU, BHT, yearly review), roles, documents, deviation reports (anyone reports, editors handle; notification + Today), risk assessment with action plan; editors = admins + chosen people (migration 066) |
 | 0.69.0 | **HSE: chemical register (stoffkartotek):** products with safety data sheets (upload or from a link; revision date, signal word, H codes and UFI read from the PDF), 📷 label scan (barcode / product number) to find or add a product, suppliers as sources with {q} search links, flags for missing / old / non-Norwegian sheets, exposure register for CMR products, substitution and risk assessment dates, flammable total, paper copy; added to the HSE duties (migration 067) |
+| 0.69.1 | Chemical register: no paper copy required (the regulation § 2-2 allows an electronic register; the user found it); the card now explains the access rules (§ 2-4) and keeps "Print register" as an option |
+| 0.70.0 | **Data sheets from a supplier's portal** (Würth's EHS customer portal, switched on by adding it as a source): a label scan or "Get from …" finds the product by article number and adds it with its Norwegian data sheet in one tap; "Check for a newer data sheet" on the product, and a monthly check by the worker flags newer ones (migration 068) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

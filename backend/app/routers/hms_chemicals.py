@@ -4,8 +4,9 @@ and add them to the database"; "if there are Norwegian laws around this … add 
 
 The law it follows (shown in the HSE overview through `requirement_items`):
 - **Forskrift om utførelse av arbeid kap. 2:** a stoffkartotek of the hazardous chemicals, with the supplier's safety
-  data sheet (in Norwegian, with a revision date), easy access for the employees, and a paper copy when it is kept
-  electronically (`hms_profile.chem_printed_on`, "✓ Printed today"). Data sheets revised before 01.01.2023 predate the
+  data sheet (in Norwegian, with a revision date) and easy access for the employees (§ 2-4). The register may be
+  electronic and / or on paper (§ 2-2): a printout is optional (0.69.1; 0.69.0 wrongly required one, the user pointed it
+  out; `hms_profile.chem_printed_on` is no longer used). Data sheets revised before 01.01.2023 predate the
   current format (REACH annex II as amended by 2020/878) and are flagged for a new one from the supplier.
 - **Exposure register (§ 31-1 ff.):** who works with chemicals that are carcinogenic, mutagenic or toxic to reproduction
   (category 1: H340 / H350 / H360), kept at least 60 years (`hms_exposures`, never deleted by Carbonara).
@@ -27,7 +28,7 @@ import re
 import socket
 import uuid
 from typing import Literal, Optional
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -37,7 +38,7 @@ from .. import photostore
 from ..common import bad_request, not_found
 from ..config import settings
 from ..db import get_conn
-from .hms import _clean, _event, _require_editor, _save_file, _serve, _staff_ok, is_editor, module_on, profile
+from .hms import _clean, _event, _require_editor, _save_file, _serve, _staff_ok, is_editor, module_on
 
 router = APIRouter(tags=["hms"])
 
@@ -60,6 +61,20 @@ def _has(codes: list[str], prefixes: tuple[str, ...]) -> bool:
     return any(c.startswith(p) for c in codes for p in prefixes)
 
 
+PORTAL_PATH = "/ehs4customers"
+
+
+def portal_base(url: Optional[str]) -> Optional[tuple[str, Optional[str]]]:
+    """A source whose address is a supplier's EHS customer portal (https, path /ehs4customers): (base address, the
+    company code from ?company=, if any). Anything else: None (routers/hms_portal.py)."""
+    parts = urlparse(url or "")
+    if parts.scheme != "https" or not parts.hostname or PORTAL_PATH not in parts.path:
+        return None
+    path = parts.path[:parts.path.index(PORTAL_PATH) + len(PORTAL_PATH)]
+    company = (parse_qs(parts.query).get("company") or [None])[0]
+    return f"https://{parts.netloc}{path}", (company.strip() if company and company.strip().isalnum() else None)
+
+
 def flags(c: dict) -> list[str]:
     """What needs a look on this product (the frontend words them)."""
     codes = c["h_codes"] or []
@@ -80,6 +95,8 @@ def flags(c: dict) -> list[str]:
         out.append("substitution")
     if hazardous and not c["risk_assessed_on"]:
         out.append("risk")
+    if c.get("newer_valid_on") or c.get("newer_url"):
+        out.append("sds_newer")
     return out
 
 
@@ -87,7 +104,8 @@ def _public(c: dict) -> dict:
     codes = c["h_codes"] or []
     out = {k: v for k, v in c.items() if k not in FILE_COLS}
     out.update(has_sds=bool(c["sds_file_key"]), sds_name=c["sds_name"], has_label=bool(c["label_file_key"]),
-               cmr1=_has(codes, CMR1), cmr2=_has(codes, CMR2), flammable=_has(codes, FLAMMABLE), flags=flags(c))
+               cmr1=_has(codes, CMR1), cmr2=_has(codes, CMR2), flammable=_has(codes, FLAMMABLE), flags=flags(c),
+               source_portal=bool(portal_base(c.get("source_url"))))
     return out
 
 
@@ -102,7 +120,6 @@ def _get(conn, chem_id: int) -> dict:
 
 def requirement_items(conn) -> list[dict]:
     rows = [_public(r) for r in conn.execute(CHEM_SELECT + " WHERE c.deleted_at IS NULL").fetchall()]
-    printed = profile(conn)["chem_printed_on"]
     items = []
 
     def add(key, title, law, status, detail=None, date=None, count=None):
@@ -114,13 +131,10 @@ def requirement_items(conn) -> list[dict]:
         add("chemicals", "Chemical register (stoffkartotek)", law, "missing",
             "Add the hazardous chemicals you use, with their safety data sheets.")
         return items
-    sds = sum(1 for r in rows if {"no_sds", "sds_old", "sds_not_norwegian"} & set(r["flags"]))
+    sds = sum(1 for r in rows if {"no_sds", "sds_old", "sds_not_norwegian", "sds_newer"} & set(r["flags"]))
     add("chemicals", "Chemical register (stoffkartotek)", law, "warn" if sds else "ok",
         "{n} product(s) without a current Norwegian safety data sheet." if sds else "{n} product(s), data sheets in place.",
         count=sds or len(rows))
-    add("chem_paper", "Paper copy of the chemical register", law, "ok" if printed else "missing",
-        "Printed {}." if printed else "The register is electronic: keep a printed copy where the chemicals are used.",
-        date=printed)
     exposure = sum(1 for r in rows if "exposure_missing" in r["flags"])
     if any(r["cmr1"] for r in rows):
         add("exposure", "Exposure register", "Regulations concerning the performance of work § 31-1",
@@ -159,7 +173,13 @@ def _source_values(body: SourceIn) -> tuple:
 
 @router.get("/hms/chemical-sources", dependencies=[Depends(module_on)])
 def list_sources(conn=Depends(get_conn)):
-    return conn.execute("SELECT * FROM hms_chem_sources WHERE active ORDER BY sort, lower(name)").fetchall()
+    return _sources(conn)
+
+
+def _sources(conn) -> list[dict]:
+    """Active sources; portal = a data sheet search Carbonara can use (routers/hms_portal.py)."""
+    return [{**s, "portal": bool(portal_base(s["url"]))} for s in conn.execute(
+        "SELECT id, name, url, note, sort FROM hms_chem_sources WHERE active ORDER BY sort, lower(name)").fetchall()]
 
 
 @router.post("/hms/chemical-sources", status_code=201, dependencies=[Depends(module_on)])
@@ -210,11 +230,8 @@ def list_chemicals(request: Request, q: str = "", gone: bool = False, conn=Depen
     rows = [_public(r) for r in conn.execute(CHEM_SELECT + " WHERE " + " AND ".join(where)
                                              + " ORDER BY lower(c.name)", args).fetchall()]
     flammable = sum(float(r["amount"] or 0) for r in rows if r["flammable"]) if not gone else None
-    p = profile(conn)
     return {"editor": is_editor(conn, request.state.staff), "chemicals": rows, "flammable_amount": flammable,
-            "printed_on": p["chem_printed_on"],
-            "sources": conn.execute("SELECT id, name, url, note FROM hms_chem_sources WHERE active "
-                                    "ORDER BY sort, lower(name)").fetchall()}
+            "sources": _sources(conn)}
 
 
 @router.get("/hms/chemicals/{chem_id}", dependencies=[Depends(module_on)])
@@ -228,8 +245,7 @@ def get_chemical(chem_id: int, request: Request, conn=Depends(get_conn)):
         """SELECT e.*, coalesce(s.name, e.name) AS display_name FROM hms_exposures e LEFT JOIN staff s ON s.id = e.staff_id
             WHERE e.chemical_id = %s ORDER BY e.until_on IS NOT NULL, e.from_on DESC NULLS LAST, e.id DESC""",
         (chem_id,)).fetchall() if editor else None
-    out["sources"] = conn.execute("SELECT id, name, url FROM hms_chem_sources WHERE active ORDER BY sort, lower(name)"
-                                  ).fetchall()
+    out["sources"] = _sources(conn)
     return out
 
 
@@ -330,20 +346,6 @@ def set_in_use(chem_id: int, body: InUseIn, request: Request, conn=Depends(get_c
     return {"id": chem_id}
 
 
-class PrintedIn(BaseModel):
-    printed_on: Optional[dt.date] = None
-
-
-@router.put("/hms/chemicals-printed", dependencies=[Depends(module_on)])
-def set_printed(body: PrintedIn, request: Request, conn=Depends(get_conn)):
-    me = request.state.staff
-    _require_editor(conn, me)
-    conn.execute("UPDATE hms_profile SET chem_printed_on = %s, updated_at = now(), updated_by = %s WHERE id = 1",
-                 (body.printed_on, me["id"]))
-    _event(conn, "chem_register_printed", "profile", None, me["id"], {"date": body.printed_on})
-    return {"printed_on": body.printed_on}
-
-
 # ---------------------------------------------------------------- safety data sheet: upload / link, read the PDF
 
 def read_sds(data: bytes) -> dict:
@@ -396,7 +398,7 @@ def _store_bytes(data: bytes, name: str, folder: str) -> dict:
     return meta
 
 
-def _attach_sds(conn, chem: dict, meta: dict, me: dict, url: Optional[str]) -> dict:
+def _attach_sds(conn, chem: dict, meta: dict, me: dict, url: Optional[str], portal: Optional[dict] = None) -> dict:
     """Store the new data sheet on the product, fill empty hazard fields from its text, remove the old file after commit."""
     data = photostore.path_for(meta, "original").read_bytes() if meta["original_ext"] == "pdf" else b""
     found = read_sds(data) if data else {}
@@ -407,10 +409,11 @@ def _attach_sds(conn, chem: dict, meta: dict, me: dict, url: Optional[str]) -> d
                       sds_added_at = now(), sds_url = %s, sds_revised_on = coalesce(%s, sds_revised_on),
                       sds_norwegian = %s, signal_word = coalesce(signal_word, %s),
                       h_codes = CASE WHEN cardinality(h_codes) = 0 THEN %s::text[] ELSE h_codes END,
-                      ufi = coalesce(ufi, %s), updated_at = now(), updated_by = %s WHERE id = %s""",
+                      ufi = coalesce(ufi, %s), portal_file = %s, portal_valid_on = %s, newer_file = NULL,
+                      newer_url = NULL, newer_valid_on = NULL, updated_at = now(), updated_by = %s WHERE id = %s""",
             (meta["file_key"], meta["original_ext"], meta["original_name"], meta["mime_type"], meta["size_bytes"], url,
              revised, found.get("norwegian"), found.get("signal_word"), found.get("h_codes") or [],
-             found.get("ufi"), me["id"], chem["id"]))
+             found.get("ufi"), (portal or {}).get("file"), (portal or {}).get("valid_on"), me["id"], chem["id"]))
         _event(conn, "chemical_sds", "chemical", chem["id"], me["id"], {"link": bool(url), "read": bool(found)})
     except Exception:
         photostore.remove(meta)
@@ -449,13 +452,9 @@ def _public_host(host: str) -> bool:
         return False
 
 
-@router.post("/hms/chemicals/{chem_id}/sds-link", dependencies=[Depends(module_on)])
-def sds_from_link(chem_id: int, body: SdsLinkIn, request: Request, conn=Depends(get_conn)):
-    """Fetch one data sheet PDF from a link someone pasted (a public document; nothing is searched or crawled)."""
-    me = request.state.staff
-    _require_editor(conn, me)
-    chem = _get(conn, chem_id)
-    url = body.url.strip()
+def download_pdf(url: str) -> tuple[bytes, str]:
+    """One PDF from a public address (never this network, also after redirects; at most MAX_UPLOAD_MB) and a file
+    name for it."""
     parts = urlparse(url)
     if parts.scheme not in ("http", "https") or not parts.hostname or not _public_host(parts.hostname):
         raise bad_request("Paste the full https:// address of the data sheet (PDF)")
@@ -478,9 +477,20 @@ def sds_from_link(chem_id: int, body: SdsLinkIn, request: Request, conn=Depends(
     data = b"".join(chunks)
     if not data.startswith(b"%PDF"):
         raise bad_request("That address is not a PDF: open it in the browser, download the data sheet and upload it")
-    name = (parts.path.rsplit("/", 1)[-1] or "sikkerhetsdatablad") [:150]
+    name = (parts.path.rsplit("/", 1)[-1] or "sikkerhetsdatablad")[:150]
     if not name.lower().endswith(".pdf"):
         name += ".pdf"
+    return data, name
+
+
+@router.post("/hms/chemicals/{chem_id}/sds-link", dependencies=[Depends(module_on)])
+def sds_from_link(chem_id: int, body: SdsLinkIn, request: Request, conn=Depends(get_conn)):
+    """Fetch one data sheet PDF from a link someone pasted (a public document; nothing is searched or crawled)."""
+    me = request.state.staff
+    _require_editor(conn, me)
+    chem = _get(conn, chem_id)
+    url = body.url.strip()
+    data, name = download_pdf(url)
     meta = _store_bytes(data, name, "sds")
     found = _attach_sds(conn, chem, meta, me, url)
     return {"read": found, "chemical": get_chemical(chem_id, request, conn)}
@@ -537,7 +547,12 @@ def identify(file: UploadFile = File(...), conn=Depends(get_conn)):
                OR regexp_replace(upper(coalesce(c.product_no, '')), '[^A-Z0-9]', '', 'g') = ANY(%s)
             ORDER BY c.deleted_at IS NOT NULL, c.name LIMIT 10""", (codes or [""], keys or [""])).fetchall()
     ean = next((c for c in codes if re.fullmatch(r"\d{8}|\d{12,14}", c)), codes[0] if codes else None)
-    return {"barcodes": codes, "lines": lines, "numbers": numbers[:8], "matches": matches,
+    # A supplier's data sheet search (a portal source), by the numbers read, when the register has no match.
+    portal = None
+    if not matches and numbers:
+        from .hms_portal import identify_lookup
+        portal = identify_lookup(conn, numbers)
+    return {"barcodes": codes, "lines": lines, "numbers": numbers[:8], "matches": matches, "portal": portal,
             "guess": {"barcode": ean, "name": lines[0] if lines else None,
                       "product_no": next((n for n in numbers if n != ean), None)}}
 

@@ -1760,6 +1760,23 @@ const NO = {
   'Could not download it: open the address in the browser and upload the file instead': 'Kunne ikke laste det ned: åpne adressen i nettleseren og last opp filen i stedet',
   'That address is not a PDF: open it in the browser, download the data sheet and upload it': 'Den adressen er ikke en PDF: åpne den i nettleseren, last ned databladet og last det opp',
   'Could not read the photo': 'Kunne ikke lese bildet', 'Choose a photo': 'Velg et bilde',
+  // HSE: a supplier's data sheet search (0.70.0)
+  'Newer data sheet at the supplier': 'Nyere datablad hos leverandøren',
+  'the data sheet search did not answer. Use the link below.': 'databladsøket svarte ikke. Bruk lenken under.',
+  'not found there.': 'ikke funnet der.', 'Add with data sheet': 'Legg til med datablad', 'Article number': 'Artikkelnummer',
+  'As printed on the label.': 'Slik det står på etiketten.', 'e.g. 0893 106 3': 'f.eks. 0893 106 3', 'Search': 'Søk',
+  'Use the newer data sheet': 'Bruk det nyere databladet', 'Check for a newer data sheet': 'Se etter et nyere datablad',
+  'A newer data sheet was found': 'Et nyere datablad ble funnet', 'The data sheet is up to date': 'Databladet er oppdatert',
+  'Not found at the supplier': 'Ikke funnet hos leverandøren',
+  'This source has no data sheet search Carbonara can use': 'Denne kilden har ikke et databladsøk Carbonara kan bruke',
+  'The supplier\'s data sheet search did not answer: open their page instead': 'Leverandørens databladsøk svarte ikke: åpne siden deres i stedet',
+  'That data sheet is not from this source': 'Det databladet er ikke fra denne kilden',
+  'This product is already in the register': 'Dette produktet er allerede i kartoteket',
+  'This product has no source with a data sheet search, or no product number': 'Produktet har ingen kilde med databladsøk, eller mangler produktnummer',
+  'No newer data sheet found at the supplier': 'Fant ikke noe nyere datablad hos leverandøren',
+  'Access for the employees': 'Tilgang for de ansatte',
+  'The register may be electronic and / or on paper. Employees must have easy access to it, and the data sheets must be available where the chemicals are used: everyone can open them here, also by scanning a label. The safety representative must have access for their area (Regulations concerning the performance of work §§ 2-2, 2-4). A printout is optional, e.g. for a binder in the workshop.':
+    'Stoffkartoteket kan være elektronisk og / eller på papir. De ansatte skal ha lett tilgang til det, og databladene skal være tilgjengelige der kjemikaliene brukes: alle kan åpne dem her, også ved å skanne en etikett. Verneombudet skal ha tilgang for sitt verneområde (forskrift om utførelse av arbeid §§ 2-2, 2-4). En utskrift er valgfri, f.eks. til en perm i verkstedet.',
 };
 
 // Texts with numbers, names or dates in them. {} = any text, {n} = a number.
@@ -2081,6 +2098,11 @@ const NO_PATTERNS = [
     '{1} produkt(er) der et mindre farlig alternativ bør vurderes og registreres.'],
   ['{n} hazardous product(s) without a recorded risk assessment.', '{1} farlige produkt(er) uten registrert risikovurdering.'],
   ['The address answered {n}: open it in the browser and upload the file instead', 'Adressen svarte {1}: åpne den i nettleseren og last opp filen i stedet'],
+  // HSE: a supplier's data sheet search (0.70.0)
+  ['Get from {}', 'Hent fra {1}'], ['Found at {}', 'Funnet hos {1}'], ['{} has a newer data sheet', '{1} har et nyere datablad'],
+  ['Get the data sheet from {}', 'Hent databladet fra {1}'], ['Checked at {} every month', 'Sjekkes hos {1} hver måned'],
+  ['Checked at {} {}', 'Sjekket hos {1} {2}'], ['valid from {}', 'gyldig fra {1}'], ['(valid from {})', '(gyldig fra {1})'],
+  ['in use: valid from {}', 'i bruk: gyldig fra {1}'],
 ];
 
 // Norwegian texts Carbonara itself uses (outside documents) -> English.

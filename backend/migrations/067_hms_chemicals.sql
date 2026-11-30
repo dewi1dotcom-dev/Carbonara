@@ -78,5 +78,6 @@ CREATE TABLE hms_exposures (
     CHECK (staff_id IS NOT NULL OR name IS NOT NULL)
 );
 
--- The paper copy the regulation asks for when the register is electronic.
+-- When the register was last printed. Not used since 0.69.1: the regulation (§ 2-2) allows an electronic register
+-- without a paper copy.
 ALTER TABLE hms_profile ADD COLUMN chem_printed_on date;

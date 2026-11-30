@@ -1,7 +1,7 @@
 // HSE: chemical register / stoffkartotek (0.69.0; server: routers/hms_chemicals.py). The "Chemicals" tab of #/hms and
 // the product page #/hms/chemicals/:id: products with their safety data sheets, hazards, where they are kept, the
 // suppliers' data sheet pages (sources), a label photo to find a product (barcode / product number), the exposure
-// register for carcinogenic / mutagenic / reprotoxic products, substitution and the printed copy.
+// register for carcinogenic / mutagenic / reprotoxic products, substitution, and an optional printout.
 import { tr } from '../i18n.js';
 import { api, append, busy, dateInput, debounce, fmtDate, h, openDialog, osloTodayIso, showError, toast } from '../ui.js';
 
@@ -13,6 +13,7 @@ const FLAG = {
   exposure_missing: ['bad', 'Exposure register missing'],
   substitution: ['warn', 'Consider a less hazardous product'],
   risk: ['warn', 'Risk assessment missing'],
+  sds_newer: ['warn', 'Newer data sheet at the supplier'],
 };
 const SIGNAL = { danger: 'Danger', warning: 'Warning' };
 const text = (t) => h('span', { translate: 'no' }, t);
@@ -51,29 +52,22 @@ export async function drawChemicals(slot) {
       if (my === seq) drawList(data);
     } catch (e) { showError(e); }
   }, 300));
-  const printed = h('span', { class: 'inline' },
-    first.printed_on ? h('span', { class: 'badge good' }, `Paper copy printed ${fmtDate(first.printed_on, false)}`)
-      : h('span', { class: 'badge bad' }, 'No paper copy recorded'),
-    editor ? h('button', {
-      class: 'link', type: 'button',
-      onClick: async (e) => busy(e.currentTarget, async () => {
-        await api.put('/hms/chemicals-printed', { printed_on: osloTodayIso() });
-        toast('Saved', 'success');
-        await drawChemicals(slot);
-      }),
-    }, '✓ Printed today') : null);
   const gone = h('div');
   slot.replaceChildren(...[
     h('div', { class: 'toolbar' }, search,
       h('button', { class: 'btn', type: 'button', onClick: () => scanDialog(editor, first.sources) }, '📷 Scan label'),
+      editor ? first.sources.filter((s) => s.portal).map((s) => h('button', {
+        class: 'btn', type: 'button', onClick: () => portalDialog(s),
+      }, `⬇ Get from ${s.name}`)) : null,
       editor ? h('button', { class: 'btn primary', type: 'button', onClick: () => chemicalDialog(null, first.sources) }, '+ Add chemical') : null),
     listSlot,
     h('section', { class: 'card' },
-      h('h2', {}, 'Paper copy'),
-      h('p', { class: 'muted small' }, 'When the register is kept electronically, a printed copy must also be available where the '
-        + 'chemicals are used (Regulations concerning the performance of work, chapter 2). Print the list and keep the data sheets '
-        + 'in a binder.'),
-      h('div', { class: 'row-actions' }, printed,
+      h('h2', {}, 'Access for the employees'),
+      h('p', { class: 'muted small' }, 'The register may be electronic and / or on paper. Employees must have easy access to it, and '
+        + 'the data sheets must be available where the chemicals are used: everyone can open them here, also by scanning a '
+        + 'label. The safety representative must have access for their area (Regulations concerning the performance of work '
+        + '§§ 2-2, 2-4). A printout is optional, e.g. for a binder in the workshop.'),
+      h('div', { class: 'row-actions' },
         h('button', { class: 'btn', type: 'button', onClick: () => printDialog().catch(showError) }, '🖨 Print register'))),
     first.flammable_amount ? h('p', { class: 'notice warn small' }, `Flammable products in the register: ${fmtAmount(first.flammable_amount)} `
       + '(litres / kg as typed). Storing larger amounts must be reported to DSB (the regulations on handling dangerous substances, '
@@ -147,6 +141,60 @@ function sourceDialog(s, done) {
   });
 }
 
+// ---------------------------------------------------------------- a supplier's data sheet search (0.70.0)
+
+/** What a portal source has for an article number: name, company, "valid from", Norwegian or not; editors add it with
+ *  its data sheet in one tap (server: routers/hms_portal.py). */
+function portalResults(portal, { editor, labelFile = null, onDone = null }) {
+  if (portal.error) {
+    return h('p', { class: 'notice warn small' }, `${portal.source_name}: `, h('span', {}, 'the data sheet search did not answer. Use the link below.'));
+  }
+  if (!portal.results.length) return h('p', { class: 'muted small' }, `${portal.source_name}: `, h('span', {}, 'not found there.'));
+  return h('section', {}, h('h3', {}, `Found at ${portal.source_name}`),
+    h('ul', { class: 'rows' }, portal.results.map((x) => {
+      const add = editor ? h('button', { class: 'btn primary', type: 'button' }, 'Add with data sheet') : null;
+      add?.addEventListener('click', () => busy(add, async () => {
+        const r = await api.post('/hms/chemical-portal/add', {
+          source_id: portal.source_id, article: x.article, name: x.name, url: x.url, file: x.file, valid_on: x.valid_on,
+          norwegian: x.norwegian,
+        });
+        if (labelFile) {
+          const fd = new FormData();
+          fd.append('file', labelFile);
+          await api.postForm(`/hms/chemicals/${r.id}/label`, fd).catch(showError);
+        }
+        onDone?.();
+        toast('Saved', 'success');
+        location.hash = `#/hms/chemicals/${r.id}`;
+      }));
+      return h('li', {},
+        h('div', { class: 'grow' },
+          h('div', { class: 'strong' }, text(x.name)),
+          h('div', { class: 'muted small' }, text([x.article, x.company_name].filter(Boolean).join(' · ')),
+            x.valid_on ? [' · ', h('span', {}, `valid from ${fmtDate(x.valid_on, false)}`)] : null,
+            x.norwegian ? null : [' · ', h('span', {}, 'not in Norwegian')])),
+        h('span', { class: 'row-actions' }, ext(x.url, '📄 Data sheet'), add));
+    })));
+}
+
+/** "⬇ Get from …": type the article number, pick the product, add it with its data sheet. */
+function portalDialog(source) {
+  const article = h('input', { type: 'text', maxlength: 60, required: true, spellcheck: 'false', placeholder: 'e.g. 0893 106 3' });
+  const out = h('div');
+  const find = h('button', { class: 'btn primary', type: 'submit' }, 'Search');
+  const form = h('form', {}, field('Article number', article, 'As printed on the label.'), h('div', { class: 'actions' }, find), out);
+  const { close } = openDialog(`Get from ${source.name}`, form);
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!article.value.trim()) { article.focus(); return; }
+    busy(find, async () => {
+      const r = await api.post('/hms/chemical-portal/lookup', { source_id: source.id, article: article.value.trim() });
+      out.replaceChildren(portalResults(r, { editor: true, onDone: close }));
+    });
+  });
+  article.focus();
+}
+
 // ---------------------------------------------------------------- scan a label
 
 function scanDialog(editor, sources) {
@@ -175,6 +223,7 @@ function scanDialog(editor, sources) {
             m.has_sds ? ext(`/api/hms/chemicals/${m.id}/sds`, '📄 Data sheet') : null))))
           : h('p', { class: 'notice warn small' }, editor ? 'Not in the register yet.'
             : 'Not in the register yet. Tell an HSE editor, and don’t use it before you have read its data sheet.'),
+        r.portal ? portalResults(r.portal, { editor, labelFile: photo, onDone: close }) : null,
         r.barcodes.length || r.numbers.length ? h('p', { class: 'small' }, h('span', { class: 'muted' }, 'Read: '),
           text([...r.barcodes, ...r.numbers.filter((n) => !r.barcodes.includes(n))].join(' · '))) : null,
         r.lines.length ? h('p', { class: 'muted small' }, text(r.lines.slice(0, 6).join(' · '))) : null,
@@ -362,10 +411,37 @@ function sdsCard(c, q) {
         c.sds_added_at ? [' · ', h('span', {}, `added ${fmtDate(c.sds_added_at, false)}`)] : null))
       : h('p', { class: 'notice warn small' }, 'No safety data sheet yet. Get it from the supplier: they must provide it in Norwegian.'),
     c.editor ? h('div', { class: 'row-actions' }, upload, uploadBtn, linkBtn) : null,
+    c.source_portal ? portalBox(c) : null,
     sources.length ? h('div', {}, h('h3', {}, 'Find the data sheet'),
       h('div', { class: 'chips' }, sources.map((s) =>
         h('a', { class: 'chip', href: sourceHref(s.url, q), target: '_blank', rel: 'noopener noreferrer' }, text(s.name), ' ↗')))) : null,
     h('p', { class: 'muted small' }, 'Data sheets revised before 01.01.2023 are in the old format: ask the supplier for a new one.'));
+}
+
+/** A product from a supplier's data sheet search: check for a newer data sheet and take it (0.70.0). */
+function portalBox(c) {
+  const name = c.source_name || 'the supplier';
+  const take = c.editor ? h('button', { class: 'btn primary', type: 'button' },
+    c.has_sds ? 'Use the newer data sheet' : `Get the data sheet from ${name}`) : null;
+  take?.addEventListener('click', () => busy(take, async () => {
+    await api.post(`/hms/chemicals/${c.id}/portal-update`);
+    toast('Data sheet saved', 'success');
+    refresh();
+  }));
+  const checkBtn = c.editor ? h('button', { class: 'btn', type: 'button' }, '↻ Check for a newer data sheet') : null;
+  checkBtn?.addEventListener('click', () => busy(checkBtn, async () => {
+    const r = await api.post(`/hms/chemicals/${c.id}/portal-check`);
+    toast(r.newer ? 'A newer data sheet was found' : r.found ? 'The data sheet is up to date' : 'Not found at the supplier',
+      r.newer ? 'info' : 'success');
+    refresh();
+  }));
+  const newer = c.newer_url || c.newer_valid_on;
+  return h('div', { class: 'portal-box' },
+    newer ? h('p', { class: 'notice warn small' }, `${name} has a newer data sheet`,
+      c.newer_valid_on ? [' ', h('span', {}, `(valid from ${fmtDate(c.newer_valid_on, false)})`)] : null, '.') : null,
+    h('div', { class: 'row-actions' }, newer || !c.has_sds ? take : null, checkBtn),
+    h('p', { class: 'muted small' }, c.portal_checked_at ? `Checked at ${name} ${fmtDate(c.portal_checked_at)}` : `Checked at ${name} every month`,
+      c.portal_valid_on ? [' · ', h('span', {}, `in use: valid from ${fmtDate(c.portal_valid_on, false)}`)] : null));
 }
 
 function labelCard(c) {

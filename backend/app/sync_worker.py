@@ -103,6 +103,14 @@ def housekeeping() -> None:
     except Exception:
         log.exception("customer car registry refresh failed")
 
+    # HSE chemicals from a supplier's data sheet portal: is there a newer data sheet? (monthly per product, 0.70.0)
+    try:
+        from .routers.hms_portal import check_due
+        if settings.module_hms != "off":
+            check_due(lambda: psycopg.connect(settings.database_url, row_factory=dict_row))
+    except Exception:
+        log.exception("chemical data sheet check failed")
+
     # Customer car deliveries (name, phone, message) received more than TRASH_DAYS ago.
     with psycopg.connect(settings.database_url, row_factory=dict_row) as conn:
         gone = conn.execute("DELETE FROM car_deliveries WHERE received_at < now() - make_interval(days => %s) "
