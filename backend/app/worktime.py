@@ -9,6 +9,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo
 
+from .common import easter_sunday
 from .config import settings
 
 OSLO = ZoneInfo("Europe/Oslo")
@@ -123,9 +124,110 @@ def day_window() -> tuple[int, int]:
     return (start, end) if end > start else (7 * 60, 15 * 60 + 30)
 
 
-def free_intervals(day: date, breaks: list[str], window: tuple[int, int]) -> list[tuple[datetime, datetime]]:
-    """Working time of a day: the window minus the breaks; nothing on Saturdays and Sundays."""
-    if day.weekday() >= 5:
+def _saturday_between(year: int, month: int, first: int) -> date:
+    """The Saturday in the 7 days from `first` (Swedish Midsummer Day, All Saints' Day)."""
+    d = date(year, month, first)
+    return d + timedelta(days=(5 - d.weekday()) % 7)
+
+
+# The official public holidays (days off by law) per country, as (English, Norwegian) names. Not the customary days
+# off that aren't public holidays (Christmas Eve, New Year's Eve, Midsummer Eve, Constitution Day in Denmark).
+HOLIDAY_COUNTRIES = ("no", "se", "dk")
+
+
+def _country_holidays(country: str, year: int) -> dict[date, tuple[str, str]]:
+    e = easter_sunday(year)
+    ed = lambda n: e + timedelta(days=n)  # noqa: E731
+    if country == "no":
+        days = {
+            date(year, 1, 1): ("New Year's Day", "Første nyttårsdag"),
+            ed(-3): ("Maundy Thursday", "Skjærtorsdag"),
+            ed(-2): ("Good Friday", "Langfredag"),
+            e: ("Easter Sunday", "Første påskedag"),
+            ed(1): ("Easter Monday", "Andre påskedag"),
+            date(year, 5, 1): ("Labour Day", "Arbeidernes dag"),
+            date(year, 5, 17): ("Constitution Day", "Grunnlovsdag"),
+            ed(39): ("Ascension Day", "Kristi himmelfartsdag"),
+            ed(49): ("Whit Sunday", "Første pinsedag"),
+            ed(50): ("Whit Monday", "Andre pinsedag"),
+            date(year, 12, 25): ("Christmas Day", "Første juledag"),
+            date(year, 12, 26): ("Boxing Day", "Andre juledag"),
+        }
+    elif country == "se":
+        days = {
+            date(year, 1, 1): ("New Year's Day", "Første nyttårsdag"),
+            date(year, 1, 6): ("Epiphany", "Trettendedag jul"),
+            ed(-2): ("Good Friday", "Langfredag"),
+            e: ("Easter Sunday", "Første påskedag"),
+            ed(1): ("Easter Monday", "Andre påskedag"),
+            date(year, 5, 1): ("May Day", "Første mai"),
+            ed(39): ("Ascension Day", "Kristi himmelfartsdag"),
+            ed(49): ("Whit Sunday", "Første pinsedag"),
+            date(year, 6, 6): ("National Day of Sweden", "Sveriges nasjonaldag"),
+            _saturday_between(year, 6, 20): ("Midsummer Day", "Midtsommerdag"),
+            _saturday_between(year, 10, 31): ("All Saints' Day", "Allehelgensdag"),
+            date(year, 12, 25): ("Christmas Day", "Første juledag"),
+            date(year, 12, 26): ("Boxing Day", "Andre juledag"),
+        }
+    elif country == "dk":
+        days = {
+            date(year, 1, 1): ("New Year's Day", "Første nyttårsdag"),
+            ed(-3): ("Maundy Thursday", "Skjærtorsdag"),
+            ed(-2): ("Good Friday", "Langfredag"),
+            e: ("Easter Sunday", "Første påskedag"),
+            ed(1): ("Easter Monday", "Andre påskedag"),
+            ed(39): ("Ascension Day", "Kristi himmelfartsdag"),
+            ed(49): ("Whit Sunday", "Første pinsedag"),
+            ed(50): ("Whit Monday", "Andre pinsedag"),
+            date(year, 12, 25): ("Christmas Day", "Første juledag"),
+            date(year, 12, 26): ("Boxing Day", "Andre juledag"),
+        }
+        if year < 2024:  # Great Prayer Day was abolished from 2024
+            days[ed(26)] = ("Great Prayer Day", "Store bededag")
+    else:
+        days = {}
+    return days
+
+
+_holiday_cache: dict[tuple[str, int], dict] = {}
+
+
+def active_countries() -> list[str]:
+    """The countries ticked on the System page (read at call time: settings may change)."""
+    return [c for c in HOLIDAY_COUNTRIES if getattr(settings, f"holidays_{c}", "off") == "on"]
+
+
+def holidays_on(day: date, countries: Optional[list[str]] = None) -> list[dict]:
+    """The public holidays on a day in the active countries: [{country, en, no}] (empty = a normal day)."""
+    out = []
+    for c in active_countries() if countries is None else countries:
+        key = (c, day.year)
+        if key not in _holiday_cache:
+            _holiday_cache[key] = _country_holidays(c, day.year)
+        names = _holiday_cache[key].get(day)
+        if names:
+            out.append({"country": c.upper(), "en": names[0], "no": names[1]})
+    return out
+
+
+def weekend_work() -> dict[str, bool]:
+    """Saturday / Sunday turned on as working days on the System page (0.72.0; read at call time)."""
+    return {"sat": settings.work_saturday == "on", "sun": settings.work_sunday == "on"}
+
+
+def is_work_weekday(day: date) -> bool:
+    """Monday to Friday, or a Saturday / Sunday turned on as a working day (public holidays not counted here)."""
+    wd = day.weekday()
+    if wd < 5:
+        return True
+    return weekend_work()["sat" if wd == 5 else "sun"]
+
+
+def free_intervals(day: date, breaks: list[str], window: tuple[int, int],
+                   countries: Optional[list[str]] = None) -> list[tuple[datetime, datetime]]:
+    """Working time of a day: the window minus the breaks; nothing on Saturdays and Sundays (unless turned on as working
+    days, 0.72.0) and the public holidays of the countries ticked on the System page (0.71.0)."""
+    if not is_work_weekday(day) or holidays_on(day, countries):
         return []
     midnight = datetime.combine(day, time(0), OSLO)
     out, t = [], midnight + timedelta(minutes=window[0])

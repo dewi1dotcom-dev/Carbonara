@@ -991,7 +991,9 @@ input.rc-reg-input { font-family: ui-monospace, "SF Mono", Menlo, Consolas, mono
 .pl-scroll::-webkit-scrollbar, .pl-unplanned::-webkit-scrollbar, .pl-legend-strip::-webkit-scrollbar { display: none; }
 .pl-head { position: relative; height: 48px; border-bottom: 1px solid var(--border); }
 .pl-day-head { position: absolute; top: 0; height: 48px; }
-.pl-day-title { font-weight: 600; font-size: .85rem; padding: .2rem .3rem; background: var(--panel); border-radius: 4px 4px 0 0; }
+.pl-day-title { font-weight: 600; font-size: .85rem; padding: .2rem .3rem; background: var(--panel); border-radius: 4px 4px 0 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-holiday { font-weight: 400; color: var(--bad); }
 .pl-day-head.today .pl-day-title { background: var(--primary); color: var(--primary-text); }
 .pl-ticks { position: relative; height: 20px; }
 .pl-tick { position: absolute; top: 2px; font-size: .75rem; color: var(--muted); border-left: 1px solid var(--border); padding-left: 2px; }
@@ -1058,10 +1060,11 @@ body.planner-full .topbar, body.planner-full #notify, body.planner-full .app-foo
 body.planner-full main { padding-top: .5rem; }
 body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .pl-top { display: grid; grid-template-columns: minmax(15rem, 17rem) minmax(0, 1.2fr) minmax(0, 1fr); gap: .75rem; align-items: stretch; margin-bottom: .75rem; }
+.pl-top.no-unplanned { grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr); }
 .pl-top > .card { margin: 0; padding: .6rem .75rem; }
 .pl-top h3 { margin: 0 0 .35rem; font-size: .9rem; }
-@media (max-width: 1100px) { .pl-top { grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr); } .pl-top > .pl-chart { grid-column: 1 / -1; } }
-@media (max-width: 640px) { .pl-top { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .pl-top { grid-template-columns: minmax(15rem, 17rem) minmax(0, 1fr); } .pl-top > .pl-chart { grid-column: 1 / -1; } .pl-top.no-unplanned > .pl-chart { grid-column: auto; } }
+@media (max-width: 640px) { .pl-top, .pl-top.no-unplanned { grid-template-columns: minmax(0, 1fr); } .pl-top.no-unplanned > .pl-chart { grid-column: 1 / -1; } }
 .pl-cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .3rem; text-transform: capitalize; }
 .pl-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
 .pl-cal-dow { text-align: center; font-size: .7rem; color: var(--muted); text-transform: uppercase; }
@@ -1102,6 +1105,9 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .pl-legend-pop h3.pl-pop-title { font-size: 1rem; margin-top: .2rem; }
 .pl-pop-actions { display: flex; flex-wrap: wrap; gap: .5rem; padding-bottom: .6rem; margin-bottom: .4rem; border-bottom: 1px solid var(--border); }
 .pl-pop-actions .btn { width: auto; }
+.pl-pop-check { display: flex; align-items: center; gap: .45rem; font-weight: normal; cursor: pointer;
+  padding-bottom: .6rem; margin: 0 0 .4rem; border-bottom: 1px solid var(--border); }
+.pl-pop-check input[type=checkbox] { width: auto; margin: 0; }
 .pl-foot { display: flex; justify-content: flex-end; margin: .75rem 0; }
 .pl-legend-pop > p { margin: 0 0 .2rem; }
 /* 0.59.6: a fixed 3-column grid, every entry left-aligned in its cell (tick box, marker, text in one line-up). */
@@ -1124,6 +1130,8 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .pl-icon { width: 1.1rem; text-align: center; }
 .st-open { --st: #64748b; } .st-in_progress { --st: #15803d; } .st-done { --st: #1c1917; } .st-invoiced { --st: #ca8a04; }
 .pl-job.typed { border-color: rgb(0 0 0 / .3); }
+.pl-job.pl-booking { border: 1px dashed rgb(0 0 0 / .35); padding-left: .4rem; }   /* 0.73.0: a booking, not a work order */
+.pl-types-row.pl-btypes-row { grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 1fr) 4.5rem 4.5rem 4.5rem 3.5rem 3.5rem; }
 .pl-job-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-job-what { font-size: .75rem; opacity: .9; }
 .pl-job-meta { margin-left: .35rem; font-size: .75rem; }

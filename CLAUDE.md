@@ -254,8 +254,9 @@ backend/
                         approvals (customer approval of work orders: texts, kiosk signing, signed documents),
                         hms (HSE: duties per number of employees, roles, documents, deviations, risks),
                         hms_chemicals (stoffkartotek: products, data sheets, label scan, sources, exposure register),
-                        hms_portal (data sheets from a supplier's EHS portal: lookup, add, newer-sheet check)
-  migrations/           001…068
+                        hms_portal (data sheets from a supplier's EHS portal: lookup, add, newer-sheet check),
+                        bookings (planner bookings that aren't work orders: booking types per team, car warnings)
+  migrations/           001…069
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -354,6 +355,7 @@ frontend/               no build step; plain ES modules
 | 066 | `hms` | HSE: `hms_profile` (one row: employees, `amu_demanded`, `bht_required`, employer training, last yearly review, `editor_ids`), `hms_roles` (verneombud / hovedverneombud / amu / hms_manager / bht / other; staff or a name, period, training), `hms_documents` (goals / whistleblowing / other_arrangement / routine / other; text and / or file; hidden, not deleted), `hms_deviations` (number, kind, when, where, text, file, reporter; status new / in_progress / closed, severity, cause, measure, responsible, deadline), `hms_risks` (area, hazard, likelihood × consequence 1–5, measures, responsible, deadline, done, after-scores, `reviewed_on`), `hms_events` |
 | 067 | `hms_chemicals` | `hms_chem_sources` (name, url with {q}, note), `hms_chemicals` (product, barcode, source, hazards: signal word + `h_codes[]`, data sheet file + revision + Norwegian, label photo, risk / substitution dates, amount; `deleted_at` = no longer in use), `hms_exposures` (exposure register: person, period, work, frequency, measures), `hms_profile.chem_printed_on` |
 | 068 | `hms_chem_portal` | `hms_chemicals.portal_file / portal_valid_on / portal_checked_at / portal_error` (the data sheet from a supplier's portal in use) and `newer_file / newer_url / newer_valid_on` (a newer one found) |
+| 069 | `planner_bookings` | `booking_types` (per team: name EN + NO, colour, sort, active, `needs_car`, `needs_customer`, `test_drive`), `planner_bookings` (team, type, person or place, `starts_at` + `minutes`, title, note, car, customer name + phone (wiped after `trash_days`, `customer_wiped_at`), `test_drive_id`) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -1529,6 +1531,16 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
     whole with `PUT …/tasks`, ticked at once). **Mechanic's reply** (`mechanic_note`). Estimate (hours, typed "2,5"),
     planned date + time, mechanic (`assigned_to`, `GET /work-orders/staff`). Status open → in progress (automatic when a
     clock starts) → done, or cancelled; done / cancelled stop the clocks on it; "Open again".
+  - **Suggested mechanic (0.70.7, the user's request):** once the car is chosen in "New work order", the mechanic is set to
+    whoever last logged time on one of that car's work orders (`GET /work-orders/last-mechanic?vehicle_id=|customer_car_id=`,
+    active users only; name + work order no. only, never times), with the hint "Last worked on this car: …". Not when a
+    mechanic was already chosen by hand or comes from the tapped planner line. Since 0.70.8 the endpoint is
+    `GET /work-orders/car-context` = `{last_mechanic, open}`.
+  - **Other open work orders on the same car (0.70.8, the user's request: "in case something is forgotten and to prevent
+    double booking"):** `open_on_car()` (open / in progress, same `vehicle_id` or `customer_car_id`). A warn notice
+    (`otherOpenNotice`) with links (#no, status, title · mechanic, planned) in "New work order" once the car is chosen
+    (never blocks; the links close the dialog), and at the top of an open / in progress work order page (`other_open` in
+    `GET /work-orders/{id}`).
   - **Labour** = clocked time minus breaks (`_labour`). Everyone with access sees the total, "Expected done" (estimate − time
     so far from now, or from the planned start, skipping breaks: `worktime.add_work`) and "Over the estimate". **Who worked
     when only for admins** (Labour card, "+ Add time" / change / delete through `/hours/entries`).
@@ -1853,6 +1865,51 @@ team"):
   (`newWorkOrderDialog(car, {planned, assigned_to, onDone})`), "+ Absence", or put a job from "Not planned" there.
   **Not planned** (in the top row between the calendar and the chart since 0.59.8: two rows that scroll sideways + a search kept across redraws; before, a card under the board): active work orders without a time / person on this planner; drag onto a line
   (pointer events, works with touch) or tap to plan.
+- **Public holidays (0.71.0, the user's request):** System → Work hours → "Public holidays: Norway / Sweden / Denmark"
+  (`holidays_no` / `_se` / `_dk`, on / off each, default off; several on = the days of all). `worktime.holidays_on(day)` (the
+  official days only, from `common.easter_sunday`; Denmark's Store bededag before 2024; not Christmas Eve, New Year's Eve,
+  Midsummer Eve or Danish Constitution Day) makes `free_intervals` return nothing, so jobs skip them like weekends
+  (also a work order's "Expected done"), and available hours are 0. `holidays` (iso → [{country, en, no}]) in `GET /planner`
+  and per day in `/planner/load`: the board draws the day like a weekend with the name in the day head, the month
+  calendar greys it (name in the tooltip), the 7-day chart skips it. Not used by the kiosk's booked days, notifications,
+  private message expiry or the PDI "next working day".
+- **Weekends hidden (0.71.1, the user's request):** Options → "Show Saturday and Sunday" (per browser, `hideWeekends()`); unticked,
+  `data.days` is filtered before the board is drawn (the one / three day views fetch enough days for that many weekdays;
+  a weekend start moves to Monday; ◀ ▶ step over weekends). The month calendar is unchanged.
+- **Weekend work (0.72.0, the user's request: "some might work on Saturday or Sunday"):** System → Work hours → "Saturday is a
+  working day" / "Sunday is a working day" (`work_saturday` / `work_sunday`, default off; the same working day and breaks).
+  `worktime.is_work_weekday` in `free_intervals`, so jobs are laid out on them, they have available hours and "Expected
+  done" counts them; `weekend_work` {sat, sun} in `GET /planner` → `offWeekend()` in `planner.js`: such a day isn't greyed
+  (board, month calendar), counts in the 7-day chart and is never hidden by "Show Saturday and Sunday". Kiosk booked
+  days, notifications, private message expiry and the PDI "next working day" still count Monday–Friday.
+- **Planner without work orders + bookings (0.73.0, migration 069; the user's request: "some teams don't need access to
+  work orders, but they need the planner"; the user's choices: bookings on every team's planner, a separate list of
+  booking types per team, customer name + phone auto-deleted, test drives warn + start from the booking):**
+  - **Access:** `planner.planner_access` = admin, Planner in the menu, or work order access (as before). All planner
+    routes use `require_planner` (job type editing stays admin-only). Without work order access (`wo_access` false in
+    `GET /planner`): work orders are blocks only (reg. no., job type, title, time; `CUSTOMER_FIELDS` customer name /
+    delivery / recall sources removed on the server), a tap shows a read-only box, no "Not planned" (`.pl-top.no-unplanned`),
+    no "+ New work order here". The 0.56.2 rule (a line on another team's planner adds Planner + Work orders) is unchanged.
+  - **Booking types** (`booking_types`, per team; Options → "Booking types", anyone who can plan the team,
+    `PUT /planner/{team}/booking-types`): name EN + NO, colour, "Car from stock", "Customer", "Test drive" (= car +
+    customer), in use (left out = switched off). Shown in the legend ("Booking types", key `bt:<id>`).
+  - **Bookings** (`planner_bookings`, `routers/bookings.py`): on a person's or a place's line at their clock time
+    (`starts_at` + `minutes`, cut to the day window when drawn; not laid out around breaks), dashed border, the type's
+    colour (`type_*` joined in `planner.BOOKING_SELECT`, so another team's bookings on a shared line show too, read-only:
+    `canEditBooking` = admin or `my_teams`). "+ Booking here" on an empty spot; drag to move (time + line), drag the edge
+    to change the length, tap = `bookingDialog` (type, title, date, start, hours, person, place, car from stock
+    (`GET /planner/cars`, not off site), customer name (`cap_name`) + phone (`clean_phone`), note). They count as planned
+    time in the capacity (`booked_on`: overlap with the working time).
+  - **Car warnings** (`car_warnings`, never blocking): already booked at that time ("dd.mm.yyyy HH:MM–HH:MM"), out on a
+    test drive now (bookings within 12 h), not in stock, deleted; live in the dialog (`GET /planner/bookings/check`) and
+    toasted after saving / dragging (`warnings` in the answer).
+  - **Start test drive:** a test drive booking with a car and no drive yet shows "🔑 Start test drive" →
+    `#/test-drive/new/<car>?booking=<id>`: the start form gets the customer's name + phone (`GET /planner/bookings/{id}`),
+    licence photo + privacy tick as usual; `POST /test-drives` with `booking_id` links it (`bookings.link_test_drive`,
+    🔑 on the booking).
+  - **Privacy:** the customer's name / phone are never logged or put in notifications; the worker's `housekeeping()`
+    (`purge_booking_customers`) wipes them `trash_days` after the booking ends (`customer_wiped_at`) and deletes bookings a
+    year after they end.
 - **Absences:** holiday / away / course / other (purple / teal / grey blocks); **no "sick"** on purpose (health data): the
   dialog says not to write why someone is away. Deleted by the worker a year after they end (`purge_old_absences`).
 - **Capacity:** under each name, planned / available hours over the days shown (available = working day − breaks −
@@ -2250,6 +2307,12 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.70.4 | Fix: an art. no. read without its spaces ("Art.08931063086") is also tried cut shorter, so the supplier's search finds "0893 106 3" |
 | 0.70.5 | Scan results from the supplier stacked for phones (name and details on top, the buttons under them); the "Get from …" toolbar button removed (the scan, or a typed art. no. in it, does the same) |
 | 0.70.6 | Label scan on slanted photos: the picture is turned level along the "Art." line and read again (text + barcode), pieces of one line are put together, and when only part of the art. no. is read the supplier's products starting with it are listed to pick from; barcode numbers are no longer sent to the supplier's search (it doesn't know them) |
+| 0.70.7 | New work order: the mechanic who last logged time on the car's work orders is suggested (with a "Last worked on this car" hint) |
+| 0.70.8 | Work orders: a warning with links when the same car has other open work orders (in "New work order" and on the work order page), so nothing is forgotten or booked twice |
+| 0.71.0 | **Public holidays in the Planner:** Norway, Sweden and Denmark each switched on / off on System → Work hours; those days are days off like weekends (jobs skip them, no available hours, the name shown on the day) |
+| 0.71.1 | Planner: "Show Saturday and Sunday" in Options (ticked by default, kept per browser, `localStorage` `carbonara.planner.noWeekends`); unticked, the board shows weekdays only (one / three day views = that many weekdays, a weekend start moves to Monday, ◀ ▶ skip weekends); the month calendar keeps every day |
+| 0.72.0 | **Weekend work:** Saturday and Sunday can each be turned on as working days on System → Work hours (same hours and breaks); the Planner then books work on them like any other working day |
+| 0.73.0 | **Planner without work orders + bookings:** teams with Planner but not Work orders can use the planner (workshop jobs shown as blocks without customer details); every team gets its own booking types (e.g. everyday tasks, test drives with a car from stock, meetings) and books them on the planner, with double-booking warnings for cars and "Start test drive" from the booking; customer name + phone deleted automatically (migration 069) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

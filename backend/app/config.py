@@ -183,9 +183,22 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("planner_day_start", "Working day starts", "Work hours", default="07:00", pattern=TIME_PATTERN,
             pattern_error="write the time as 07:00",
             help="The Planner shows the day from here, and a job planned past the end of the day goes on the next "
-                 "working day (Monday to Friday)."),
+                 "working day (Monday to Friday, plus Saturday / Sunday when they are turned on below)."),
     Setting("planner_day_end", "Working day ends", "Work hours", default="15:30", pattern=TIME_PATTERN,
             pattern_error="write the time as 15:30"),
+    # Weekend work (0.72.0, worktime.free_intervals): Saturday / Sunday as working days in the Planner, same hours.
+    Setting("work_saturday", "Saturday is a working day", "Work hours", default="off", choices=("on", "off"),
+            help="On: work can be booked on Saturdays in the Planner, with the same working day and breaks."),
+    Setting("work_sunday", "Sunday is a working day", "Work hours", default="off", choices=("on", "off"),
+            help="On: work can be booked on Sundays in the Planner, with the same working day and breaks."),
+    # Public holidays (0.71.0, worktime.holidays_on): days off in the Planner, like Saturdays and Sundays. Each country on
+    # its own; several on = the days of all of them.
+    Setting("holidays_no", "Public holidays: Norway", "Work hours", default="off", choices=("on", "off"),
+            help="On: Norway’s public holidays are days off in the Planner (no jobs laid out, no available hours)."),
+    Setting("holidays_se", "Public holidays: Sweden", "Work hours", default="off", choices=("on", "off"),
+            help="On: Sweden’s public holidays are days off in the Planner."),
+    Setting("holidays_dk", "Public holidays: Denmark", "Work hours", default="off", choices=("on", "off"),
+            help="On: Denmark’s public holidays are days off in the Planner."),
     Setting("work_order_number_start", "First work order number", "Work hours", int, 1000, min=1, max=99999999,
             help="New work orders get the next free number from here (higher than any number in use)."),
     # Work orders that aren't forgotten (0.61.0): no activity for this long = amber / red, listed on Today.

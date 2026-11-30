@@ -347,6 +347,23 @@ async function staffList() {
   return staffCache;
 }
 
+/** Other open / in progress work orders on the same car (0.70.8): something may be forgotten, or the car is about to
+ *  be booked twice. `inDialog`: the links close the New work order dialog. */
+function otherOpenNotice(list, inDialog = false) {
+  if (!list?.length) return null;
+  const closeDialog = (e) => { const d = e.currentTarget.closest('dialog'); if (d) { d.close(); d.remove(); } };
+  return h('div', { class: 'notice warn no-print' },
+    h('strong', {}, list.length === 1 ? 'This car already has an open work order' : `This car already has ${list.length} open work orders`),
+    h('ul', { class: 'plain' }, list.map((w) => h('li', {},
+      h('a', { href: `#/work-orders/${w.id}`, onClick: inDialog ? closeDialog : null }, `#${w.number}`), ' ',
+      woBadge(w.status), ' ',
+      h('span', { translate: 'no' }, [w.title, w.assigned_name].filter(Boolean).join(' · ')),
+      w.planned_at ? h('span', { class: 'muted' }, ` · ${fmtLocal(w.planned_at)}`) : null))),
+    h('div', { class: 'small' }, inDialog
+      ? 'Check that it isn’t the same job before making a new one.'
+      : 'Check that nothing is forgotten and that the car isn’t booked twice.'));
+}
+
 /** New work order. `car` = { vehicle_id | customer_car_id, text } to skip the car search. */
 export async function newWorkOrderDialog(car = null, prefill = {}) {
   let chosen = car;
@@ -358,11 +375,38 @@ export async function newWorkOrderDialog(car = null, prefill = {}) {
   const pDay = dateInput({ value: prefill.planned ? prefill.planned.slice(0, 10) : '' });
   const pTime = timeInput({ value: prefill.planned ? prefill.planned.slice(11, 16) : '' });
   const who = h('select', {}, h('option', { value: '' }, 'Nobody yet'));
-  staffList().then((list) => list.forEach((s) => who.append(h('option', { value: s.id, selected: s.id === prefill.assigned_to, translate: 'no' }, s.name)))).catch(() => {});
+  const staffReady = staffList().then((list) => list.forEach((s) => who.append(h('option', { value: s.id, selected: s.id === prefill.assigned_to, translate: 'no' }, s.name)))).catch(() => {});
+  // Suggest whoever last logged time on this car's work orders, unless a mechanic was already chosen
+  // (by hand, or the planner line that was tapped). The hint says who worked on the car last either way.
+  let whoTouched = false;
+  who.addEventListener('change', () => { whoTouched = true; });
+  const whoHint = h('span');
+  const openSlot = h('div');
+  let lastSeq = 0;
+  const mayChange = () => !whoTouched && !prefill.assigned_to;
+  const suggestMechanic = async () => {
+    const my = ++lastSeq;
+    whoHint.replaceChildren();
+    openSlot.replaceChildren();
+    if (mayChange()) who.value = '';   // another car: drop the previous car's suggestion
+    if (!chosen || (!chosen.vehicle_id && !chosen.customer_car_id)) return;
+    try {
+      const q = chosen.vehicle_id ? `vehicle_id=${chosen.vehicle_id}` : `customer_car_id=${chosen.customer_car_id}`;
+      const [ctx] = await Promise.all([api.get(`/work-orders/car-context?${q}`), staffReady]);
+      if (my !== lastSeq) return;
+      // 0.70.8: open work orders on the same car (something forgotten, or about to book it twice).
+      openSlot.replaceChildren(...[otherOpenNotice(ctx.open, true)].filter(Boolean));
+      const last = ctx.last_mechanic;
+      if (!last) return;
+      if (mayChange()) who.value = String(last.staff_id);
+      whoHint.replaceChildren(h('span', {}, `Last worked on this car: ${last.name} (work order #${last.number})`));
+    } catch { /* only a suggestion */ }
+  };
   const type = jobTypeSelect(prefill.job_type_id ?? null);
   const ok = h('button', { class: 'btn primary', type: 'submit' }, 'Create work order');
 
   const drawCar = () => {
+    suggestMechanic();
     if (chosen) {
       carSlot.replaceChildren(h('div', { class: 'inline' },
         h('strong', { translate: 'no' }, chosen.text),
@@ -399,12 +443,13 @@ export async function newWorkOrderDialog(car = null, prefill = {}) {
 
   const form = h('form', {},
     h('div', { class: 'field' }, h('label', {}, 'Car *'), carSlot),
+    openSlot,
     h('div', { class: 'grid' }, field('Title', title), field('Job type', type)),
     prefill.place_name ? h('p', { class: 'muted small' }, h('span', {}, 'Place:'), ' ', h('strong', { translate: 'no' }, prefill.place_name)) : null,
     field('Work to perform', desc),
     field('Tasks to tick off', tasks, 'Optional: one per line. The mechanic ticks them off.'),
     h('div', { class: 'grid' }, field('Estimated hours', est), field('Planned date', pDay), field('Planned time', pTime)),
-    field('Mechanic', who),
+    field('Mechanic', who, whoHint),
     h('div', { class: 'actions' }, ok));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -555,6 +600,7 @@ export async function workOrderView(el, [id], host = el) {
         h('a', { class: 'btn', href: `/api/work-orders/${o.id}/pdf?download=1`, download: `${o.number} arbeidsordre.pdf`, title: 'Download PDF' }, '⬇'),
         editable ? h('button', { class: 'btn', type: 'button', onClick: () => editDialog(o, rerender) }, 'Edit') : null)),
     actions.length ? h('div', { class: 'actions left no-print' }, actions) : null,
+    otherOpenNotice(o.other_open),
     partsReadyBar(o, editable, rerender),
     // 0.63.3: the car + work order details as one folding line ("AB 12345 · Make Model"), above the follow-up.
     foldCard('car', 'wo-details',

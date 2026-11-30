@@ -199,6 +199,7 @@ def start_test_drive(
     customer_informed: bool = Form(False),
     trade_plate_id: Optional[int] = Form(None),
     move_plate: bool = Form(False),
+    booking_id: Optional[int] = Form(None),   # 0.73.0: started from a planner booking
     conn=Depends(get_conn),
 ):
     # GDPR art. 13: the customer must be told what we store, why and for how long.
@@ -254,6 +255,8 @@ def start_test_drive(
         photostore.remove(meta)
         raise
     plate_name = plate["name"] if plate else None
+    from .bookings import link_test_drive   # bookings imports planner → work_orders; kept out of import time
+    link_test_drive(conn, booking_id, vehicle_id, row["id"])
     if prev:
         conn.execute("UPDATE test_drives SET plate_moved_to = %s WHERE id = %s", (row["id"], prev["id"]))
         log_event(conn, prev["vehicle_id"], "trade_plates_moved", staff_id=staff_id,

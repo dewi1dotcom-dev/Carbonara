@@ -96,6 +96,9 @@ export async function testDriveView(el, [preselectId], host = el) {
     } catch (e) { showError(e); }
   };
   const preselect = preselectId ? await api.get(`/vehicles/${preselectId}`).catch(() => null) : null;
+  // 0.73.0: started from a planner booking (#/test-drive/new/<car>?booking=<id>): the customer is filled in.
+  const bookingId = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('booking')) || null;
+  const booking = preselect && bookingId ? await api.get(`/planner/bookings/${bookingId}`).catch(() => null) : null;
 
   append(el,
     h('div', { class: 'page-head' }, h('h1', {}, 'Test drive'),
@@ -103,7 +106,7 @@ export async function testDriveView(el, [preselectId], host = el) {
         '🔒 Privacy notice for customers')),
     data.privacy?.phone || data.privacy?.email || data.privacy?.address ? null : h('div', { class: 'card notice warn' },
       'The customer privacy notice has no contact details yet. A system admin can add them on the System page → Company.'),
-    startCard(staff, data, rerender, preselect),
+    startCard(staff, data, rerender, preselect, booking),
     h('section', { class: 'card' },
       h('h2', {}, `Out on test drive now (${data.active.length})`),
       data.active.length
@@ -117,7 +120,7 @@ export async function testDriveView(el, [preselectId], host = el) {
 
 // ---------------------------------------------------------------- start a test drive
 
-function startCard(staff, data, done, preselect) {
+function startCard(staff, data, done, preselect, booking = null) {
   const card = h('section', { class: 'card' }, h('h2', {}, 'Start a test drive'));
   const outIds = new Set(data.active.map((d) => d.vehicle_id));
   const search = h('input', { type: 'search', placeholder: 'Search reg. no, VIN, make, model, colour or spot…', autocomplete: 'off' });
@@ -146,7 +149,7 @@ function startCard(staff, data, done, preselect) {
   }
   search.addEventListener('input', debounce(find, 250));
 
-  function choose(v) {
+  function choose(v, prefill = null) {
     search.value = '';
     results.replaceChildren();
     search.hidden = true;
@@ -154,11 +157,11 @@ function startCard(staff, data, done, preselect) {
       formSlot.replaceChildren();
       search.hidden = false;
       search.focus();
-    }));
+    }, prefill));
   }
 
   append(card, search, results, formSlot);
-  if (preselect && !outIds.has(preselect.id)) choose(preselect);
+  if (preselect && !outIds.has(preselect.id)) choose(preselect, booking && booking.vehicle_id === preselect.id ? booking : null);
   return card;
 }
 
@@ -177,10 +180,10 @@ export function itemPicker(presets, label) {
   return { el, value };
 }
 
-function startForm(v, staff, data, done, cancel) {
+function startForm(v, staff, data, done, cancel, prefill = null) {
   const informed = h('input', { type: 'checkbox', id: 'td-informed', required: true });
-  const name = h('input', { type: 'text', id: 'td-name', required: true, maxlength: 120, autocomplete: 'off' });
-  const phone = h('input', { type: 'tel', id: 'td-phone', required: true, maxlength: 20, inputmode: 'tel', autocomplete: 'off', placeholder: 'e.g. 912 34 567' });
+  const name = h('input', { type: 'text', id: 'td-name', required: true, maxlength: 120, autocomplete: 'off', value: prefill?.customer_name || null });
+  const phone = h('input', { type: 'tel', id: 'td-phone', required: true, maxlength: 20, inputmode: 'tel', autocomplete: 'off', placeholder: 'e.g. 912 34 567', value: prefill?.customer_phone || null });
   const odo = h('input', { type: 'number', id: 'td-odo', min: 0, inputmode: 'numeric', placeholder: 'km' });
   const note = h('input', { type: 'text', id: 'td-note', maxlength: 500 });
   const staffSel = h('select', { id: 'td-staff' }, h('option', { value: '' }, 'Select staff…'),
@@ -294,6 +297,7 @@ function startForm(v, staff, data, done, cancel) {
       fd.append('added_items', JSON.stringify(added.value()));
       if (note.value.trim()) fd.append('items_note', note.value);
       fd.append('customer_informed', 'true');
+      if (prefill?.id) fd.append('booking_id', prefill.id);
       if (plate) {
         fd.append('trade_plate_id', plate.id);
         if (plate.drive_id) fd.append('move_plate', 'true');

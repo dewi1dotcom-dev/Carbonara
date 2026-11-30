@@ -7,7 +7,9 @@
 // colours (fill) + status marks (left edge, icons), a legend, and "Open in its own window" (#/planner?full=1: no top
 // bar, refreshes itself every minute).
 // Server: routers/planner.py; jobs are saved through PATCH /work-orders/{id}.
-import { api, append, busy, dateInput, fmtDate, h, openDialog, osloTodayIso, session, showError, timeInput, toast } from '../ui.js';
+import {
+  api, append, busy, canOpen, dateInput, debounce, fmtDate, h, nameInput, openDialog, osloTodayIso, session, showError, timeInput, toast,
+} from '../ui.js';
 import { lang } from '../i18n.js';
 import { fmtDuration } from './hours.js';
 import { jobTypeName, jobTypes, newWorkOrderDialog, partsReadyBar, woBadge } from './workorders.js';
@@ -33,10 +35,18 @@ const addDays = (iso, n) => {
   return d.toISOString().slice(0, 10);
 };
 const weekday = (iso) => new Date(`${iso}T12:00:00Z`).getUTCDay();
+/** A Saturday / Sunday that isn't a working day (`ww` = the server's weekend_work {sat, sun}, System → Work hours). */
+const offWeekend = (iso, ww) => { const d = weekday(iso); return (d === 6 && !ww?.sat) || (d === 0 && !ww?.sun); };
 /** "2026-11-25T11:30" → minutes after midnight. */
 const minOf = (local) => Number(local.slice(11, 13)) * 60 + Number(local.slice(14, 16));
 const hoursNo = (sec) => String(Math.round((sec / 3600) * 10) / 10).replace('.', ',');
 const locale = () => (lang === 'no' ? 'nb-NO' : 'en-GB');
+// Public holidays (0.71.0): [{country, en, no}] per day from the server; a name shared by several countries once.
+const holidayText = (list) => {
+  const by = new Map();
+  (list || []).forEach((x) => { const n = lang === 'no' ? x.no : x.en; by.set(n, [...(by.get(n) || []), x.country]); });
+  return [...by].map(([n, cs]) => `${n} (${cs.join(', ')})`).join(' · ');
+};
 /** Short weekday in the user's language ("ons." / "Wed"). */
 const shortDay = (iso) => new Intl.DateTimeFormat(locale(), { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`));
 /** Dark or light text on a job type colour. */
@@ -95,7 +105,21 @@ export async function plannerView(el, _params, host = el) {
   const days = Number(saved.get('days')) || 1;
   let start = saved.get('start') || osloTodayIso();
   if (days >= 5) start = addDays(start, -((weekday(start) + 6) % 7)); // the week view starts on Monday
-  const data = await api.get(`/planner?team_id=${teamId}&start=${start}&days=${days}`);
+  // 0.71.1: Saturday and Sunday can be hidden on the board (Options; per browser). The one / three day views then show
+  // that many weekdays: a weekend start moves on to Monday, and enough calendar days are fetched. 0.72.0: a Saturday /
+  // Sunday turned on as a working day (System → Work hours) is never hidden.
+  const noWeekends = hideWeekends();
+  const short = noWeekends && days < 7;
+  const data = await api.get(`/planner?team_id=${teamId}&start=${start}&days=${short ? days + 4 : days}`);
+  const isWeekend = (iso) => offWeekend(iso, data.weekend_work);
+  if (noWeekends) {
+    let shown = data.days.filter((d) => !isWeekend(String(d)));
+    if (short) shown = shown.slice(0, days);
+    if (shown.length) {
+      data.days = shown;
+      if (short) start = String(shown[0]);
+    }
+  }
 
   // Pixels per minute: the board fills the width; a narrow screen scrolls sideways instead of squeezing the jobs.
   const [ws, we] = data.window;
@@ -133,6 +157,14 @@ export async function plannerView(el, _params, host = el) {
   const dateIn = dateInput({ value: start });
   dateIn.addEventListener('change', () => dateIn.value && go({ start: dateIn.value }));
   const step = days >= 7 ? 7 : days;
+  // ◀ / ▶: without weekends, `days` weekdays back / on (the forward start lands on a weekday by the rule above).
+  const earlier = () => {
+    if (!short) return addDays(start, -step);
+    let d = start;
+    for (let left = days; left > 0;) { d = addDays(d, -1); if (!isWeekend(d)) left -= 1; }
+    return d;
+  };
+  const later = () => (short ? addDays(String(data.days[data.days.length - 1]), 1) : addDays(start, step));
 
   const openWindow = () => {
     const q = new URLSearchParams({ team: teamId, start, days, full: 1 });
@@ -146,22 +178,26 @@ export async function plannerView(el, _params, host = el) {
 
   // 0.59.7 (the user's request, to fit more of the board): no help text or "+ Absence" in the head (tapping an empty spot
   // offers it); Lines and Job types live in the "Options" popup with the legend; "Open in its own window" at the bottom.
+  const weekendBox = h('input', { type: 'checkbox', checked: !noWeekends });
+  weekendBox.addEventListener('change', () => { setHideWeekends(!weekendBox.checked); rerender(); });
   const key = legend(data, [
     ['Lines', () => linesDialog(data, rerender)],
-    data.is_admin ? ['Job types', () => jobTypesDialog(rerender)] : null,
-  ].filter(Boolean));
+    data.is_admin && data.wo_access ? ['Job types', () => jobTypesDialog(rerender)] : null,
+    ['Booking types', () => bookingTypesDialog(data, rerender)],
+  ].filter(Boolean),h('label', { class: 'pl-pop-check' }, weekendBox, h('span', {}, 'Show Saturday and Sunday')));
   // 0.59.8: no "Planner" heading (the menu says where you are); "Not planned" in the top row; Full screen in the toolbar.
   const cal = calendarBox(teamId, start, go, data);
-  const chart = loadChart(teamId, start, go);
+  const chart = loadChart(teamId, start, go, data.weekend_work);
   append(el,
-    h('div', { class: 'pl-top' }, cal, unplannedCard(data, rerender), chart),
+    // 0.73.0: without work order access there is nothing to plan from "Not planned".
+    h('div', { class: data.wo_access ? 'pl-top' : 'pl-top no-unplanned' }, cal, data.wo_access ? unplannedCard(data, rerender) : null, chart),
     // 0.59.9: Options first; the pinned legend in two rows right after the days dropdown.
     h('div', { class: 'toolbar planner-toolbar' },
       key.button,
       teams.length > 1 ? teamSel : h('strong', { translate: 'no' }, data.team.name),
-      h('button', { class: 'btn', type: 'button', 'aria-label': 'Earlier', onClick: () => go({ start: addDays(start, -step) }) }, '◀'),
+      h('button', { class: 'btn', type: 'button', 'aria-label': 'Earlier', onClick: () => go({ start: earlier() }) }, '◀'),
       dateIn,
-      h('button', { class: 'btn', type: 'button', 'aria-label': 'Later', onClick: () => go({ start: addDays(start, step) }) }, '▶'),
+      h('button', { class: 'btn', type: 'button', 'aria-label': 'Later', onClick: () => go({ start: later() }) }, '▶'),
       h('button', { class: 'link', type: 'button', onClick: () => go({ start: osloTodayIso() }) }, 'Today'),
       daySel,
       key.strip,
@@ -201,11 +237,11 @@ function calendarBox(teamId, start, go, data) {
       const iso = addDays(gridStart, i);
       const d = load[iso];
       const p = pct(d);
-      const cls = ['pl-cal-day', iso.slice(0, 7) !== month ? 'other' : '', weekday(iso) % 6 === 0 ? 'weekend' : '',
+      const cls = ['pl-cal-day', iso.slice(0, 7) !== month ? 'other' : '', offWeekend(iso, data.weekend_work) || d?.holidays?.length ? 'weekend' : '',
         iso === String(data.today) ? 'today' : '', iso === start ? 'on' : '', level(d) ? `lv-${level(d)}` : ''].filter(Boolean).join(' ');
       return h('button', {
         class: cls, type: 'button', onClick: () => go({ start: iso }),
-        title: `${isoNo(iso)}${p != null ? ` · ${p} % · ${hoursNo(d.planned)} / ${hoursNo(d.available)} h` : ''}`,
+        title: `${isoNo(iso)}${d?.holidays?.length ? ` · ${holidayText(d.holidays)}` : ''}${p != null ? ` · ${p} % · ${hoursNo(d.planned)} / ${hoursNo(d.available)} h` : ''}`,
       }, String(Number(iso.slice(8))));
     });
     box.replaceChildren(
@@ -220,10 +256,10 @@ function calendarBox(teamId, start, go, data) {
 }
 
 /** How full the next 7 working days are (from the day shown): planned / available hours of the people lines. */
-function loadChart(teamId, start, go) {
+function loadChart(teamId, start, go, ww) {
   const box = h('section', { class: 'card pl-chart' }, h('h3', {}, 'Booked, next 7 working days'));
-  box.ready = api.get(`/planner/load?team_id=${teamId}&start=${start}&days=11`).then((list) => {
-    const work = list.filter((d) => weekday(String(d.date)) % 6 !== 0).slice(0, 7);
+  box.ready = api.get(`/planner/load?team_id=${teamId}&start=${start}&days=16`).then((list) => {
+    const work = list.filter((d) => !offWeekend(String(d.date), ww) && !d.holidays?.length).slice(0, 7);
     const bars = work.map((d) => {
       const iso = String(d.date);
       const p = pct(d);
@@ -254,7 +290,10 @@ const ICONS = [['recall', '⚠️', 'Check for recalls'], ['approval', '✍', 'A
 /** Every legend entry, grouped: { title, items: [{ key, marker, label, raw }] }. */
 function legendGroups(data) {
   const types = data.job_types.filter((t) => t.active);
+  const btypes = (data.booking_types || []).filter((t) => t.active);
   return [
+    btypes.length ? { title: 'Booking types', items: btypes.map((t) => ({
+      key: `bt:${t.id}`, marker: () => h('span', { class: 'pl-swatch', style: `background:${t.color}` }), label: jobTypeName(t), raw: true })) } : null,
     { title: 'Job types', items: types.map((t) => ({
       key: `type:${t.id}`, marker: () => h('span', { class: 'pl-swatch', style: `background:${t.color}` }), label: jobTypeName(t), raw: true })) },
     { title: 'Status', items: [
@@ -265,7 +304,7 @@ function legendGroups(data) {
       ...Object.entries(ABSENCE).map(([k, t]) => ({ key: `abs:${k}`, marker: () => h('span', { class: `pl-swatch abs-${k}` }), label: t })),
       { key: 'break', marker: () => h('span', { class: 'pl-swatch pl-key-break' }), label: 'Break' },
     ] },
-  ];
+  ].filter(Boolean);
 }
 
 function pinnedKeys(data) {
@@ -274,6 +313,15 @@ function pinnedKeys(data) {
     if (Array.isArray(saved)) return new Set(saved);
   } catch { /* private window etc.: use the default */ }
   return new Set(data.job_types.filter((t) => t.active).map((t) => `type:${t.id}`));
+}
+
+const WEEKENDS_KEY = 'carbonara.planner.noWeekends';
+/** Saturday and Sunday hidden on the board (0.71.1; per browser, like the pinned legend). The month calendar keeps them. */
+function hideWeekends() {
+  try { return localStorage.getItem(WEEKENDS_KEY) === '1'; } catch { return false; }
+}
+function setHideWeekends(on) {
+  try { if (on) localStorage.setItem(WEEKENDS_KEY, '1'); else localStorage.removeItem(WEEKENDS_KEY); } catch { /* not kept */ }
 }
 
 function savePinned(set) {
@@ -297,7 +345,7 @@ const legendItem = (it) => h('li', {}, it.marker(), h('span', it.raw ? { transla
 
 /** The "Options" button (0.59.7; "Legend" in 0.59.5) with its popup: the actions (Lines, Job types) and the legend; plus
  *  the line of pinned items (returned separately, placed above the board). */
-function legend(data, actions = []) {
+function legend(data, actions = [], extra = null) {
   const pinned = pinnedKeys(data);
   const groups = legendGroups(data);
   const strip = wheelSideways(h('ul', { class: 'pl-legend-list pl-legend-strip' }));
@@ -312,6 +360,7 @@ function legend(data, actions = []) {
     actions.length ? h('div', { class: 'pl-pop-actions' }, actions.map(([label, fn]) => h('button', {
       class: 'btn', type: 'button', onClick: () => { close(); fn(); },
     }, label))) : null,
+    extra,
     h('h3', { class: 'pl-pop-title' }, 'Legend'),
     h('p', { class: 'muted small' }, 'Tick what should always be visible on the planner.'),
     groups.map((g) => [
@@ -350,6 +399,11 @@ function legend(data, actions = []) {
 // ---------------------------------------------------------------- the board
 
 const ordersOn = (data, r) => data.orders.filter((o) => (r.kind === 'place' ? o.place_id === r.place_id : o.assigned_to === r.staff_id));
+const bookingsOn = (data, r) => (data.bookings || []).filter((b) => (r.kind === 'place' ? b.place_id === r.place_id : b.staff_id === r.staff_id));
+/** A booking is changed by whoever can plan its team (0.73.0); a booking from another team's planner is read-only. */
+const canEditBooking = (data, b) => data.is_admin || (data.my_teams || []).includes(b.team_id);
+const bookingType = (data, b) => (data.booking_types || []).find((t) => t.id === b.type_id) || null;
+const carText = (b) => [b.registration_number, [b.make, b.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 /** What dropping a job on a line changes: the mechanic (a person's line) or the place. */
 const lineTarget = (lane) => (lane.dataset.kind === 'place' ? { place_id: Number(lane.dataset.id) } : { assigned_to: Number(lane.dataset.id) });
 
@@ -358,6 +412,7 @@ function board(data, rerender) {
   const [ws, we] = data.window;
   const dayW = (we - ws) * PX;
   const days = data.days.map(String);
+  const holidays = data.holidays || {};   // public holidays (0.71.0): drawn like weekends, the name in the day head
   const width = days.length * dayW + (days.length - 1) * GAP;
   const xOf = (local) => {
     const i = days.indexOf(local.slice(0, 10));
@@ -387,11 +442,13 @@ function board(data, rerender) {
       }
       const today = d === String(data.today);
       return h('div', { class: `pl-day-head${today ? ' today' : ''}`, style: `left:${left}px;width:${dayW}px` },
-        h('div', { class: 'pl-day-title' }, h('span', {}, DAY_NAMES[weekday(d)]), ` ${isoNo(d)}`),
+        h('div', { class: 'pl-day-title' }, h('span', {}, DAY_NAMES[weekday(d)]), ` ${isoNo(d)}`,
+          holidays[d] ? h('span', { class: 'pl-holiday', translate: 'no', title: holidayText(holidays[d]) },
+            ` · ${holidayText(holidays[d])}`) : null),
         h('div', { class: 'pl-ticks' }, ticks));
     }));
 
-  const breakStripes = () => days.flatMap((d, i) => (weekday(d) % 6 === 0 ? [h('div', {
+  const breakStripes = () => days.flatMap((d, i) => (offWeekend(d, data.weekend_work) || holidays[d] ? [h('div', {
     class: 'pl-weekend', style: `left:${i * (dayW + GAP)}px;width:${dayW}px`,
   })] : data.breaks.map((b) => {
     const [a, z] = b.split('-').map((t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)));
@@ -429,6 +486,19 @@ function board(data, rerender) {
         pieces.push({ o, x1, x2: Math.max(x2, x1 + 12), last: segs[segs.length - 1][1] === o.end_local, cont: k > 0 });
       });
     });
+    // Bookings (0.73.0): at their clock time, cut to the day shown (like absences).
+    bookingsOn(data, r).forEach((b) => {
+      days.forEach((d) => {
+        const dayEnd = `${d}T${hhmm(we)}`;
+        const s = b.start > `${d}T${hhmm(ws)}` ? b.start : `${d}T${hhmm(ws)}`;
+        const e = b.end < dayEnd ? b.end : dayEnd;
+        if (s >= e) return;
+        const x1 = xOf(s);
+        const x2 = xOf(e);
+        if (x1 == null || x2 == null) return;
+        pieces.push({ b, x1, x2: Math.max(x2, x1 + 12), last: b.end <= dayEnd, cont: s !== b.start });
+      });
+    });
     const absences = [];
     if (r.kind === 'staff') {
       data.absences.filter((a) => a.staff_id === r.staff_id).forEach((a) => {
@@ -457,7 +527,7 @@ function board(data, rerender) {
         class: `pl-absence abs-${a.kind}`, type: 'button', style: `left:${x1}px;width:${Math.max(x2 - x1, 8)}px`,
         title: a.note || '', onClick: (e) => { e.stopPropagation(); absenceDialog(a, data, rerender); },
       }, h('span', {}, ABSENCE[a.kind]), a.note ? h('span', { class: 'pl-abs-note', translate: 'no' }, ` · ${a.note}`) : null)),
-      pieces.map((p) => jobBar(p, data, rerender)),
+      pieces.map((p) => (p.b ? bookingBar(p, data, rerender) : jobBar(p, data, rerender))),
       nowX != null ? h('div', { class: 'pl-now', style: `left:${nowX}px` }) : null);
     lane.addEventListener('click', (e) => {
       if (e.target !== lane && !e.target.classList.contains('pl-break')) return;
@@ -560,6 +630,84 @@ function jobBar(p, data, rerender) {
   bar.addEventListener('pointercancel', () => { drag = null; reset(); bar.classList.remove('dragging'); });
   return bar;
 }
+
+/** A booking that isn't a work order (0.73.0): drag to move (time + line), drag the right edge to change its length,
+ *  tap to open. Bookings from another team's planner are only opened. */
+function bookingBar(p, data, rerender) {
+  const b = p.b;
+  const typeName = jobTypeName({ name: b.type_name, name_no: b.type_name_no });
+  const who = [carText(b), b.customer_name].filter(Boolean).join(' · ');
+  const what = [typeName, b.title].filter(Boolean).join(' · ');
+  const editable = canEditBooking(data, b);
+  const handle = p.last && editable ? h('span', { class: 'pl-resize', title: 'Drag to change the time it takes' }) : null;
+  const color = b.type_color || '#B0BEC5';
+  const bar = h('div', {
+    class: `pl-job pl-booking${p.cont ? ' cont' : ''}`,
+    style: `left:${p.x1}px;width:${p.x2 - p.x1}px;top:${6 + p.row * ROW_H}px;background:${color};color:${textOn(color)};`,
+    title: [`${b.start.slice(11, 16)}–${b.end.slice(11, 16)}`, who, what].filter(Boolean).join(' · '),
+  },
+  h('span', { class: 'pl-job-line' },
+    h('span', { class: 'pl-job-no' }, b.start.slice(11, 16)), ' ',
+    h('span', { class: 'pl-job-text', translate: 'no' }, who || what || '–'),
+    b.test_drive_id ? h('span', { class: 'pl-job-meta' }, h('span', { title: 'Test drive started' }, '🔑')) : null),
+  who && what ? h('span', { class: 'pl-job-line pl-job-what', translate: 'no' }, what) : null,
+  handle);
+
+  if (!editable) {
+    bar.addEventListener('click', () => bookingDialog(b, data, rerender));
+    return bar;
+  }
+  const PX = data.px;
+  let drag = null;
+  bar.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    bar.setPointerCapture(e.pointerId);
+    drag = { mode: e.target === handle ? 'resize' : 'move', x0: e.clientX, y0: e.clientY, moved: false, left: p.x1, width: p.x2 - p.x1 };
+  });
+  bar.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x0;
+    const dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    drag.moved = true;
+    bar.classList.add('dragging');
+    if (drag.mode === 'resize') bar.style.width = `${Math.max(24, drag.width + dx)}px`;
+    else bar.style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  const reset = () => { bar.style.transform = ''; bar.style.width = ''; };
+  bar.addEventListener('pointerup', async (e) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    bar.classList.remove('dragging');
+    if (!d.moved) { bookingDialog(b, data, rerender); return; }
+    const dx = e.clientX - d.x0;
+    try {
+      let r;
+      if (d.mode === 'resize') {
+        const minutes = Math.max(SNAP, Math.round((b.minutes + dx / PX) / SNAP) * SNAP);
+        r = await api.patch(`/planner/bookings/${b.id}`, { minutes });
+      } else {
+        bar.style.visibility = 'hidden';
+        const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pl-lane');
+        bar.style.visibility = '';
+        if (!under) { reset(); return; }
+        const t = data.timeAt(d.left + dx);
+        if (!t) { reset(); toast('Drop it inside a working day', 'error'); return; }
+        const line = under.dataset.kind === 'place' ? { place_id: Number(under.dataset.id) } : { staff_id: Number(under.dataset.id) };
+        r = await api.patch(`/planner/bookings/${b.id}`, { start: `${t.day}T${hhmm(t.min)}`, ...line });
+      }
+      showWarnings(r);
+      await rerender();
+    } catch (err) { reset(); showError(err); }
+  });
+  bar.addEventListener('pointercancel', () => { drag = null; reset(); bar.classList.remove('dragging'); });
+  return bar;
+}
+
+/** The server's car warnings after saving a booking (already booked, out on a test drive, not in stock). */
+const showWarnings = (r) => (r?.warnings || []).forEach((w) => toast(w, 'error'));  // one each, so each is translated
 
 // ---------------------------------------------------------------- not planned
 
@@ -664,15 +812,23 @@ function slotDialog(r, t, data, rerender) {
   const body = h('div', {},
     h('p', {}, h('strong', { translate: 'no' }, r.name), ` · ${isoNo(t.day)} ${hhmm(t.min)}`),
     h('div', { class: 'actions left' },
-      h('button', {
+      data.can_edit ? h('button', {
         class: 'btn primary', type: 'button',
         onClick: () => {
           close();
           newWorkOrderDialog(null, { planned: at, ...target, place_name: r.kind === 'place' ? r.name : null, onDone: rerender });
         },
-      }, '+ New work order here'),
+      }, '+ New work order here') : null,
+      // 0.73.0: a booking that isn't a work order (task, test drive, meeting …: the team's booking types).
+      h('button', {
+        class: data.can_edit ? 'btn' : 'btn primary', type: 'button',
+        onClick: () => {
+          close();
+          bookingDialog(null, data, rerender, { start: at, ...(r.kind === 'place' ? { place_id: r.place_id } : { staff_id: r.staff_id }) });
+        },
+      }, '+ Booking here'),
       r.kind === 'staff' ? h('button', { class: 'btn', type: 'button', onClick: () => { close(); absenceDialog({ staff_id: r.staff_id, start: at }, data, rerender); } }, '+ Absence') : null),
-    data.unplanned.length ? [h('h3', {}, 'Put a job from "Not planned" here'),
+    data.can_edit && data.unplanned.length ? [h('h3', {}, 'Put a job from "Not planned" here'),
       h('ul', { class: 'rows' }, data.unplanned.slice(0, 30).map((o) => h('li', {},
         h('button', {
           class: 'link pick', type: 'button',
@@ -699,6 +855,16 @@ function deliveryInfo(d) {
 
 /** Tap on a job: its details, change start / mechanic / place / type / time it takes, take it off the plan, open it. */
 function jobDialog(o, data, rerender) {
+  if (!data.wo_access) {   // 0.73.0: the planner without work order access: the block's details only
+    const type = data.job_types.find((t) => t.id === o.job_type_id);
+    openDialog(`Work order #${o.number}`, h('div', {},
+      h('p', {}, woBadge(o.status), ' ', h('span', { translate: 'no' }, [o.registration_number, [o.make, o.model].filter(Boolean).join(' ')].filter(Boolean).join(' · '))),
+      type || o.title ? h('p', { translate: 'no' }, [type ? jobTypeName(type) : null, o.title].filter(Boolean).join(' · ')) : null,
+      h('p', { class: 'muted small' }, `${isoNo(o.planned_local.slice(0, 10))} ${o.planned_local.slice(11, 16)} – `,
+        h('span', {}, 'Done about'), ` ${isoNo(o.end_local.slice(0, 10))} ${o.end_local.slice(11, 16)}`),
+      h('p', { class: 'muted small' }, 'Work orders are planned by the workshop.')));
+    return;
+  }
   const day = dateInput({ value: o.planned_local.slice(0, 10) });
   const time = timeInput({ value: o.planned_local.slice(11, 16) });
   const who = personSelect(data, o.assigned_to, true);
@@ -932,5 +1098,213 @@ async function jobTypesDialog(rerender) {
   }));
   const { close } = openDialog('Job types', h('div', {},
     h('p', { class: 'muted small' }, 'The colour fills the job on the planner. A job type that is not in use is kept on old work orders.'),
+    box, h('div', { class: 'actions spread' }, addBtn, ok)), { wide: true });
+}
+
+// ---------------------------------------------------------------- bookings that aren't work orders (0.73.0)
+
+const hoursText = (min) => String(Math.round((min / 60) * 100) / 100).replace('.', ',');
+
+/** Add or change a booking: type (the team's list), time + length, person / place, the car from stock and the
+ *  customer when the type asks for them, a title and a note. Test drives: car warnings and "Start test drive". */
+function bookingDialog(b, data, rerender, preset = {}) {
+  const editable = !b || canEditBooking(data, b);
+  const types = (data.booking_types || []).filter((t) => t.active || t.id === b?.type_id);
+  if (!b && !types.length) { toast('Add booking types first: Options → Booking types', 'error'); return; }
+  const startIso = b?.start || preset.start;
+
+  if (!editable) {   // a booking from another team's planner
+    openDialog('Booking', h('div', {},
+      h('p', { translate: 'no' }, h('strong', {}, jobTypeName({ name: b.type_name, name_no: b.type_name_no }) || '–'),
+        b.title ? ` · ${b.title}` : ''),
+      h('p', { class: 'muted small' }, `${isoNo(b.start.slice(0, 10))} ${b.start.slice(11, 16)}–${b.end.slice(11, 16)}`),
+      carText(b) ? h('p', { translate: 'no' }, carText(b)) : null,
+      b.customer_name ? h('p', { translate: 'no' }, [b.customer_name, b.customer_phone].filter(Boolean).join(' · ')) : null,
+      b.note ? h('p', { class: 'doc-body', translate: 'no' }, b.note) : null,
+      h('p', { class: 'muted small' }, 'Made on another team’s planner.')));
+    return;
+  }
+
+  const typeSel = h('select', {}, types.map((t) => h('option', { value: t.id, selected: t.id === b?.type_id, translate: 'no' }, jobTypeName(t))));
+  const title = h('input', { type: 'text', maxlength: 120, autocomplete: 'off', value: b?.title || null });
+  const day = dateInput({ value: startIso.slice(0, 10) });
+  const time = timeInput({ value: startIso.slice(11, 16) });
+  const len = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: hoursText(b?.minutes || 60) });
+  const who = personSelect(data, b ? b.staff_id : preset.staff_id ?? null, true);
+  const where = placeSelect(data, b ? b.place_id : preset.place_id ?? null);
+  const note = h('textarea', { rows: 3, maxlength: 1000 }, b?.note || '');
+  const cname = nameInput({ maxlength: 120, value: b?.customer_name || null });
+  const cphone = h('input', { type: 'tel', maxlength: 30, inputmode: 'tel', autocomplete: 'off', placeholder: 'e.g. 912 34 567', value: b?.customer_phone || null });
+  const warn = h('div');
+
+  // The car from stock: search by reg. no., VIN or make / model.
+  let car = b?.vehicle_id ? { id: b.vehicle_id, text: carText(b) || `#${b.vehicle_id}` } : null;
+  const carSlot = h('div');
+  const drawCar = () => {
+    if (car) {
+      carSlot.replaceChildren(h('div', { class: 'inline' }, h('strong', { translate: 'no' }, car.text), ' ',
+        h('button', { class: 'link small', type: 'button', onClick: () => { car = null; drawCar(); checkCar(); } }, 'change')));
+      return;
+    }
+    const q = h('input', { type: 'search', placeholder: 'Reg. no., VIN or make / model…', 'aria-label': 'Find the car', autocomplete: 'off' });
+    const res = h('div');
+    let seq = 0;
+    q.addEventListener('input', debounce(async () => {
+      const my = ++seq;
+      if (q.value.trim().length < 2) { res.replaceChildren(); return; }
+      try {
+        const list = await api.get(`/planner/cars?q=${encodeURIComponent(q.value.trim())}`);
+        if (my !== seq) return;
+        res.replaceChildren(list.length
+          ? h('ul', { class: 'rows pick-list', translate: 'no' }, list.map((v) => {
+            const text = carText(v) || v.vin;
+            return h('li', {}, h('button', { class: 'link pick', type: 'button', onClick: () => { car = { id: v.id, text }; drawCar(); checkCar(); } }, text));
+          }))
+          : h('p', { class: 'empty' }, 'No cars in stock match.'));
+      } catch (e) { showError(e); }
+    }, 250));
+    carSlot.replaceChildren(q, res);
+  };
+  drawCar();
+
+  const minutesOf = () => {
+    const s = len.value.trim().replace(',', '.');
+    const m = Math.round(Number(s) * 60);
+    return s && Number.isFinite(m) && m > 0 ? m : null;
+  };
+  // Live warnings for the car (already booked then, out on a test drive, not in stock): warn, never block.
+  let checkSeq = 0;
+  const checkCar = debounce(async () => {
+    const my = ++checkSeq;
+    warn.replaceChildren();
+    if (!car || !day.value || !time.value) return;
+    try {
+      const q = new URLSearchParams({ vehicle_id: car.id, start: `${day.value}T${time.value}`, minutes: minutesOf() || 60 });
+      if (b) q.set('exclude', b.id);
+      const r = await api.get(`/planner/bookings/check?${q}`);
+      if (my !== checkSeq || !r.warnings.length) return;
+      warn.replaceChildren(h('div', { class: 'notice warn' }, h('ul', { class: 'plain' }, r.warnings.map((w) => h('li', {}, w)))));
+    } catch { /* only a warning */ }
+  }, 300);
+  [day, time].forEach((x) => x.addEventListener('change', checkCar));
+  len.addEventListener('input', checkCar);
+
+  const chosenType = () => types.find((t) => String(t.id) === typeSel.value) || null;
+  const carField = h('div', { class: 'field' }, h('label', {}, 'Car from stock *'), carSlot, warn);
+  const custBox = h('div', { class: 'grid' }, field('Customer’s name *', cname), field('Customer’s phone', cphone));
+  const custNote = h('p', { class: 'muted small' }, 'The customer’s name and phone are deleted automatically a while after the booking.');
+  const showFor = () => {
+    const t = chosenType();
+    const needCar = !!(t && (t.needs_car || t.test_drive));
+    const needCust = !!(t && (t.needs_customer || t.test_drive));
+    carField.hidden = !needCar;
+    custBox.hidden = !needCust;
+    custNote.hidden = !needCust;
+    if (needCar) checkCar();
+  };
+  typeSel.addEventListener('change', showFor);
+  showFor();
+
+  const ok = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+  const del = b ? h('button', { class: 'link danger', type: 'button' }, 'Delete booking') : null;
+  del?.addEventListener('click', () => busy(del, async () => {
+    if (!confirm('Delete this booking?')) return;
+    await api.del(`/planner/bookings/${b.id}`);
+    close();
+    await rerender();
+  }));
+  // On the day: start the test drive with the car and the customer filled in (licence photo + privacy as usual).
+  const startDrive = b && b.type_test_drive && b.vehicle_id && !b.test_drive_id && canOpen('#/test-drive')
+    ? h('a', { class: 'btn', href: `#/test-drive/new/${b.vehicle_id}?booking=${b.id}`, onClick: () => close() }, '🔑 Start test drive')
+    : null;
+
+  const form = h('form', { class: 'pl-job-dialog' },
+    h('div', { class: 'grid' }, field('Type *', typeSel), field('Title', title)),
+    h('div', { class: 'grid' }, field('Date', day), field('Start', time), field('Hours', len)),
+    h('div', { class: 'grid' }, field('Person', who), placeRows(data).length ? field('Place', where) : null),
+    carField, custBox, custNote,
+    field('Note', note),
+    b?.test_drive_id ? h('p', { class: 'small' }, h('span', { class: 'badge good' }, 'Test drive started'), ' ',
+      canOpen('#/test-drive') ? h('a', { href: '#/test-drive', onClick: () => close() }, 'Test drive page') : null) : null,
+    h('div', { class: 'actions spread' }, del || h('span'), h('span', { class: 'row' }, startDrive, ok)));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const t = chosenType();
+    const minutes = minutesOf();
+    if (!t) { toast('Choose the booking type', 'error'); return; }
+    if (!day.value || !time.value) { toast('Enter the date and time', 'error'); return; }
+    if (!minutes) { toast('Check the hours', 'error'); len.focus(); return; }
+    if (!who.value && !where.value) { toast('Choose the person or the place', 'error'); return; }
+    const needCar = t.needs_car || t.test_drive;
+    const needCust = t.needs_customer || t.test_drive;
+    if (needCar && !car) { toast('Choose the car', 'error'); return; }
+    if (needCust && !cname.value.trim()) { toast('Enter the customer’s name', 'error'); cname.focus(); return; }
+    const body = {
+      type_id: t.id, title: title.value.trim() || null, note: note.value.trim() || null,
+      start: `${day.value}T${time.value}`, minutes, staff_id: numOrNull(who), place_id: numOrNull(where),
+      vehicle_id: needCar ? car.id : null,
+      customer_name: needCust ? cname.value.trim() : null, customer_phone: needCust ? cphone.value.trim() || null : null,
+    };
+    busy(ok, async () => {
+      const r = b ? await api.patch(`/planner/bookings/${b.id}`, body)
+        : await api.post('/planner/bookings', { ...body, team_id: data.team.id });
+      close();
+      showWarnings(r);
+      await rerender();
+    });
+  });
+  const { close } = openDialog(b ? 'Booking' : 'New booking', form, { wide: true });
+}
+
+/** The team's own booking types (0.73.0, the user's choice: a separate list per team): name EN + NO, colour, and what
+ *  a booking of the type asks for. Anyone who can plan the team changes them. */
+function bookingTypesDialog(data, rerender) {
+  const types = (data.booking_types || []).map((t) => ({ ...t }));
+  const box = h('div');
+  const check = (t, key, label) => {
+    const c = h('input', { type: 'checkbox', checked: !!t[key], 'aria-label': label });
+    c.addEventListener('change', () => { t[key] = c.checked; });
+    return c;
+  };
+  const draw = () => {
+    box.replaceChildren(types.length ? h('div', { class: 'pl-types' },
+      h('div', { class: 'pl-types-row pl-btypes-row head' }, h('span', {}, 'Colour'), h('span', {}, 'Name (English)'), h('span', {}, 'Name (Norwegian)'),
+        h('span', {}, 'Car from stock'), h('span', {}, 'Customer'), h('span', { title: 'A car and a customer, double-booking warnings and "Start test drive"' }, 'Test drive'),
+        h('span', {}, 'In use'), h('span')),
+      types.map((t, i) => {
+        const color = h('input', { type: 'color', value: t.color, 'aria-label': 'Colour' });
+        color.addEventListener('input', () => { t.color = color.value; });
+        const en = h('input', { type: 'text', maxlength: 60, value: t.name || '', 'aria-label': 'Name (English)' });
+        en.addEventListener('input', () => { t.name = en.value; });
+        const no = h('input', { type: 'text', maxlength: 60, value: t.name_no || '', 'aria-label': 'Name (Norwegian)' });
+        no.addEventListener('input', () => { t.name_no = no.value; });
+        return h('div', { class: 'pl-types-row pl-btypes-row' }, color, en, no,
+          check(t, 'needs_car', 'Car from stock'), check(t, 'needs_customer', 'Customer'), check(t, 'test_drive', 'Test drive'),
+          check(t, 'active', 'In use'),
+          h('span', { class: 'nowrap' },
+            h('button', { class: 'link small', type: 'button', disabled: i === 0, 'aria-label': 'Up', onClick: () => { [types[i - 1], types[i]] = [types[i], types[i - 1]]; draw(); } }, '↑'), ' ',
+            h('button', { class: 'link small', type: 'button', disabled: i === types.length - 1, 'aria-label': 'Down', onClick: () => { [types[i + 1], types[i]] = [types[i], types[i + 1]]; draw(); } }, '↓')));
+      })) : h('p', { class: 'empty' }, 'No booking types yet.'));
+  };
+  draw();
+  const addBtn = h('button', {
+    class: 'btn', type: 'button',
+    onClick: () => { types.push({ id: null, name: '', name_no: '', color: '#B0BEC5', active: true, needs_car: false, needs_customer: false, test_drive: false }); draw(); },
+  }, '+ Add booking type');
+  const ok = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+  ok.addEventListener('click', () => busy(ok, async () => {
+    if (types.some((t) => !String(t.name || '').trim())) { toast('Give the booking type a name', 'error'); return; }
+    await api.put(`/planner/${data.team.id}/booking-types`, {
+      types: types.map((t) => ({
+        id: t.id, name: t.name.trim(), name_no: (t.name_no || '').trim() || null, color: t.color, active: !!t.active,
+        needs_car: !!t.needs_car, needs_customer: !!t.needs_customer, test_drive: !!t.test_drive,
+      })),
+    });
+    close();
+    toast('Saved', 'success');
+    await rerender();
+  }));
+  const { close } = openDialog(`Booking types · ${data.team.name}`, h('div', {},
+    h('p', { class: 'muted small' }, 'Bookings that are not work orders, e.g. everyday tasks, test drives and meetings. The list belongs to this team; the colour fills the booking on the planner.'),
     box, h('div', { class: 'actions spread' }, addBtn, ok)), { wide: true });
 }

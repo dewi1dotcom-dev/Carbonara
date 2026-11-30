@@ -346,6 +346,41 @@ def staff_list(conn=Depends(get_conn), _staff=Depends(require_work_orders)):
     return conn.execute("SELECT id, name FROM staff WHERE deleted_at IS NULL AND active ORDER BY lower(name)").fetchall()
 
 
+def open_on_car(conn, vehicle_id: Optional[int], customer_car_id: Optional[int],
+                exclude_id: Optional[int] = None) -> list[dict]:
+    """Open / in progress work orders on the same car, so nothing is forgotten or booked twice (0.70.8)."""
+    if not vehicle_id and not customer_car_id:
+        return []
+    col = "w.vehicle_id" if vehicle_id else "w.customer_car_id"   # a fixed column name, never user input
+    rows = conn.execute(
+        f"""SELECT w.id, w.number, w.status, w.title, w.planned_at, s.name AS assigned_name
+              FROM work_orders w LEFT JOIN staff s ON s.id = w.assigned_to
+             WHERE {col} = %s AND w.status IN ('open', 'in_progress') AND w.id <> coalesce(%s, 0)
+             ORDER BY w.planned_at NULLS LAST, w.number""",
+        (vehicle_id or customer_car_id, exclude_id)).fetchall()
+    return [{**r, "planned_at": local(r["planned_at"])} for r in rows]
+
+
+@router.get("/work-orders/car-context")
+def car_context(vehicle_id: Optional[int] = None, customer_car_id: Optional[int] = None,
+                conn=Depends(get_conn), _staff=Depends(require_work_orders)):
+    """For the New work order dialog: the mechanic to suggest (whoever last logged time on one of this car's work
+    orders, still an active user; name + work order no. only, never the times: hours are admin-only) and the car's
+    open work orders."""
+    if not vehicle_id and not customer_car_id:
+        return {"last_mechanic": None, "open": []}
+    col = "w.vehicle_id" if vehicle_id else "w.customer_car_id"
+    last = conn.execute(
+        f"""SELECT s.id AS staff_id, s.name, w.id AS work_order_id, w.number
+              FROM work_time t
+              JOIN work_orders w ON w.id = t.work_order_id
+              JOIN staff s ON s.id = t.staff_id AND s.deleted_at IS NULL AND s.active
+             WHERE {col} = %s
+             ORDER BY coalesce(t.ended_at, now()) DESC, t.id DESC LIMIT 1""",
+        (vehicle_id or customer_car_id,)).fetchone()
+    return {"last_mechanic": last, "open": open_on_car(conn, vehicle_id, customer_car_id)}
+
+
 class WorkOrderIn(BaseModel):
     vehicle_id: Optional[int] = None
     customer_car_id: Optional[int] = None
@@ -442,7 +477,9 @@ def get_order(wo_id: int, conn=Depends(get_conn), staff=Depends(require_work_ord
             "parts_total_ex": parts_total, "events": events, "hours_enabled": hours_enabled(),
             "km": o["km"], "extra_lines": o["extra_lines"], "billing": invoices.billing(conn, o),
             "invoices": invoices.work_order_invoices(conn, wo_id),
-            "recall": recall_info(conn, wo_id), "approval": _approval_status(conn, wo_id)}
+            "recall": recall_info(conn, wo_id), "approval": _approval_status(conn, wo_id),
+            "other_open": open_on_car(conn, o["vehicle_id"], o["customer_car_id"], wo_id)
+            if o["status"] in ACTIVE else []}
 
 
 def _approval_status(conn, wo_id: int) -> dict:
