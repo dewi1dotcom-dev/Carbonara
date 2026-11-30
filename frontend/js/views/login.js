@@ -30,6 +30,7 @@ export function loginView(el, state, onDone) {
     ['module_cars', 'Car sales and stock', 'Arrivals, vehicles, PDI orders, storage, test drives'],
     ['module_workshop', 'Workshop customers and parts', 'Customer register, work orders, parts store and parts orders, customer car deliveries'],
     ['module_rental', 'Rental cars', 'Your own rental / loan cars'],
+    ['module_hms', 'HSE (health, safety and environment)', 'Duties under Norwegian law, roles, deviation reports, risk assessment'],
   ].map(([key, label, help]) => ({ key, box: h('input', { type: 'checkbox', checked: true }), label, help })) : [];
 
   const form = h('form', { class: 'card login-card' },

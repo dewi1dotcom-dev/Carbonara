@@ -53,6 +53,7 @@ KIND_MENU: dict[str, Optional[tuple[str, ...]]] = {
     "late_return": ("testdrive", "rental"),      # test drive / rental car not back (to whoever handed it out)
     "daily_due": ("vehicles", "storage"),        # storage checks + 12V charging due (one in the morning)
     "work_orders": ("work_orders",),             # work orders that need a look (0.61.0; one in the morning)
+    "hms": ("hms",),                             # HSE: new deviation report (editors), my report closed (0.68.0)
     "system": ("system",),                       # background worker stopped, disk almost full
 }
 KINDS = tuple(KIND_MENU)

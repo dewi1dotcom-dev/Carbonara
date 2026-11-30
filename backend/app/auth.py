@@ -41,6 +41,7 @@ MODULE_ITEMS = {
     "module_cars": ("arrivals", "vehicles", "pdi_orders", "storage", "testdrive"),
     "module_workshop": ("customers", "work_orders", "planner", "parts", "deliveries"),
     "module_rental": ("rental",),
+    "module_hms": ("hms",),
 }
 
 
@@ -51,7 +52,11 @@ def modules_off() -> set[str]:
 
 # Items a system admin can move into the "More" dropdown of the top menu (System page → Top menu).
 # Saved in app_settings under MORE_KEY as a comma-separated list; the same for everyone.
-MORE_ITEMS = (*MENU_ITEMS, "system")
+MORE_ITEMS = (*MENU_ITEMS, "hms", "system")
+
+# Menu items everyone has while their module is on, whatever the team (HSE, 0.68.0: anyone must be able to report a
+# deviation).
+EVERYONE_ITEMS = ("hms",)
 MORE_KEY = "menu_more"
 
 
@@ -67,11 +72,11 @@ def menu_for(staff: dict) -> list[str]:
     The frontend hides the rest and blocks their pages (not a server lock)."""
     off = modules_off()
     if staff.get("is_superadmin"):
-        return ["today", *[m for m in MENU_ITEMS if m not in off], "system"]
+        return ["today", *[m for m in MENU_ITEMS if m not in off], *[m for m in EVERYONE_ITEMS if m not in off], "system"]
     items = set(staff.get("team_menu") or [])
     if staff.get("planner_teams"):  # a line on another team's planner (0.56.2): that planner and its work orders
         items |= {"planner", "work_orders"}
-    return ["today", *[m for m in MENU_ITEMS if m in items and m not in off]]
+    return ["today", *[m for m in MENU_ITEMS if m in items and m not in off], *[m for m in EVERYONE_ITEMS if m not in off]]
 
 
 def valid_pin(pin: str) -> bool:

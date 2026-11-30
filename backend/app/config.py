@@ -153,6 +153,9 @@ SETTINGS: tuple[Setting, ...] = (
                  "Deliveries."),
     Setting("module_rental", "Rental cars", "Modules", default="on", choices=("on", "off"),
             help="The Rental cars page."),
+    Setting("module_hms", "HSE (health, safety and environment)", "Modules", default="off", choices=("on", "off"),
+            help="The HSE page: the duties for your number of employees, roles, documents, deviation reports and the "
+                 "risk assessment with its action plan. Everyone can report a deviation."),
     # Customer register (routers/customers.py, 0.48.0). Can belong to another company than the car stock (e.g. the
     # workshop next door): its name is shown on the register and in the consent when a car is copied into it.
     Setting("customers_company", "Company name", "Customer register",

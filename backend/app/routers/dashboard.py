@@ -1,14 +1,14 @@
 """The start page ("Today board"): what needs doing today and tomorrow,
 what needs attention, and a few numbers. One request, small queries."""
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from .. import vegvesen
 from ..common import READY_SQL, service_due, tyre_season, tyre_warning
 from ..db import get_conn
 from .pdi import ORDER_SELECT, THIS_WEEK_SQL
 from .storage_care import charging_due_list, storage_check_due_list
-from . import recalls, work_orders
+from . import hms, recalls, work_orders
 
 router = APIRouter(tags=["dashboard"])
 
@@ -17,7 +17,7 @@ LOCAL_DAY = "(o.pdi_at AT TIME ZONE 'Europe/Oslo')::date"
 
 
 @router.get("/dashboard")
-def dashboard(conn=Depends(get_conn)):
+def dashboard(request: Request, conn=Depends(get_conn)):
     pdi_open = conn.execute(ORDER_SELECT + f""" WHERE o.status NOT IN ('done', 'cancelled') AND v.deleted_at IS NULL
                                                 ORDER BY o.pdi_at NULLS LAST, o.created_at""").fetchall()
     days = {r["id"]: r for r in conn.execute(
@@ -125,6 +125,7 @@ def dashboard(conn=Depends(get_conn)):
         "recall_due": recalls.due_list(conn),    # recall checks due (routers/recalls.py)
         "recalls_open": recalls.open_list(conn),  # open recalls on cars still here
         "work_orders": work_orders.attention_list(conn),   # follow-ups due, quiet, not invoiced (0.61.0)
+        "hms": hms.attention(conn, request.state.staff),  # HSE editors: open deviation reports, overdue measures (0.68.0)
         "rental_eu_control": rental_eu,
         "rentals_late": rentals_late,
         "tyres_summer": sorted((t for t in tyres if t["kind"] != "winter_after_season"),

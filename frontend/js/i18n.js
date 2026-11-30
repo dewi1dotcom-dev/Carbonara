@@ -1556,6 +1556,127 @@ const NO = {
   'Test sent. It should arrive within a few seconds.': 'Test sendt. Den skal komme innen noen sekunder.',
   'This browser\'s notification service is not supported': 'Varseltjenesten til denne nettleseren støttes ikke',
   'Notifications are not turned on on any of your devices': 'Varsler er ikke slått på på noen av enhetene dine',
+  // HSE / HMS (0.68.0)
+  'HSE': 'HMS', 'Health, safety and environment': 'Helse, miljø og sikkerhet', 'Report deviation': 'Meld avvik',
+  'HSE (health, safety and environment)': 'HMS (helse, miljø og sikkerhet)',
+  'The HSE page: the duties for your number of employees, roles, documents, deviation reports and the risk assessment with its action plan. Everyone can report a deviation.':
+    'HMS-siden: pliktene for antallet ansatte, roller, dokumenter, avviksmeldinger og risikovurderingen med handlingsplan. Alle kan melde avvik.',
+  'Duties under Norwegian law, roles, deviation reports, risk assessment': 'Plikter etter norsk lov, roller, avviksmeldinger, risikovurdering',
+  'HSE: new deviation reports (HSE editors) and your own reports when they are closed':
+    'HMS: nye avvik (for dem som redigerer HMS) og dine egne avvik når de er lukket',
+  'HSE: deviation reports to handle': 'HMS: avvik som skal behandles', 'HSE: measures past their deadline': 'HMS: tiltak over fristen',
+  'past the deadline': 'over fristen', 'Past the deadline': 'Over fristen',
+  'Overview': 'Oversikt', 'Deviations': 'Avvik', 'Risk assessment': 'Risikovurdering', 'Roles': 'Roller', 'Documents': 'Dokumenter',
+  'Safety representative': 'Verneombud', 'Senior safety representative': 'Hovedverneombud', 'AMU member': 'AMU-medlem',
+  'HSE manager': 'HMS-ansvarlig', 'Occupational health service': 'Bedriftshelsetjeneste', 'Other role': 'Annen rolle',
+  'HSE goals': 'HMS-mål', 'Whistleblowing routine': 'Varslingsrutine', 'Routine': 'Rutine',
+  'Agreement on another arrangement than a safety representative': 'Avtale om annen ordning enn verneombud',
+  'Injury': 'Personskade', 'Near miss': 'Nestenulykke', 'Hazard': 'Farlig forhold', 'Environment': 'Miljø',
+  'New': 'Ny', 'Being handled': 'Under behandling', 'Closed': 'Lukket', 'Low': 'Lav', 'Medium': 'Middels', 'High': 'Høy',
+  'Check': 'Sjekk', 'Good to know': 'Greit å vite', 'Not required now': 'Ikke påkrevd nå', 'Go there': 'Gå dit',
+  'Very unlikely': 'Svært lite sannsynlig', 'Unlikely': 'Lite sannsynlig', 'Likely': 'Sannsynlig', 'Very likely': 'Svært sannsynlig',
+  'Insignificant': 'Ubetydelig', 'Serious': 'Alvorlig', 'Critical': 'Kritisk',
+  'Duties for your company': 'Plikter for virksomheten', 'Nothing missing': 'Ingenting mangler',
+  'Type in the number of employees under Company facts: the duties depend on it.':
+    'Skriv inn antall ansatte under Virksomhetsopplysninger: pliktene avhenger av det.',
+  'A guide from what is recorded here, not legal advice. Arbeidstilsynet has the full rules.':
+    'En veiledning ut fra det som er registrert her, ikke juridisk rådgivning. Arbeidstilsynet har de fullstendige reglene.',
+  'Risk': 'Risiko', 'No deadline': 'Ingen frist', 'No open measures.': 'Ingen åpne tiltak.',
+  'Measures from the risk assessment and from deviation reports that are not done yet.':
+    'Tiltak fra risikovurderingen og fra avviksmeldinger som ikke er utført ennå.',
+  'Company facts': 'Virksomhetsopplysninger', 'Number of employees': 'Antall ansatte',
+  'The employer or the employees have demanded a working environment committee (AMU)':
+    'Arbeidsgiver eller arbeidstakerne har krevd arbeidsmiljøutvalg (AMU)',
+  'Our industry must have an occupational health service': 'Bransjen vår skal ha bedriftshelsetjeneste',
+  'The employer’s HSE training completed': 'Arbeidsgivers HMS-opplæring fullført',
+  'Last yearly review of the HSE work': 'Siste årlige gjennomgang av HMS-arbeidet',
+  'Go through goals, risks, deviations and the action plan at least once a year.':
+    'Gå gjennom mål, risikoer, avvik og handlingsplanen minst én gang i året.',
+  'Notes from the review': 'Notater fra gjennomgangen', 'Only HSE editors can change this.': 'Bare de som kan redigere HMS, kan endre dette.',
+  'HSE editors': 'Hvem kan redigere HMS',
+  'Administrators can always edit HSE. Tick others who may too, e.g. the safety representative and the HSE manager: they edit roles, documents and risks and handle deviation reports.':
+    'Administratorer kan alltid redigere HMS. Kryss av for andre som også skal kunne det, f.eks. verneombudet og HMS-ansvarlig: de endrer roller, dokumenter og risikoer og behandler avvik.',
+  'Open reports': 'Åpne avvik', 'Closed reports': 'Lukkede avvik', 'All reports': 'Alle avvik',
+  'You see the reports you made. HSE editors see and handle all of them.':
+    'Du ser avvikene du har meldt. De som redigerer HMS, ser og behandler alle.',
+  'No deviation reports here.': 'Ingen avvik her.',
+  'Report injuries, near misses, dangerous conditions and environmental problems, so they can be followed up (Internal Control Regulations § 5 no. 7).':
+    'Meld personskader, nestenulykker, farlige forhold og miljøproblemer, så de kan følges opp (internkontrollforskriften § 5 nr. 7).',
+  'e.g. lift 2, the yard, the wash bay': 'f.eks. løfter 2, tunet, vaskehallen',
+  'What happened or what is dangerous?': 'Hva skjedde, eller hva er farlig?',
+  'e.g. cordoned off, cleaned up (optional)': 'f.eks. sperret av, ryddet opp (valgfritt)',
+  'Send report': 'Send avviket', 'Where': 'Hvor', 'When': 'Når', 'What happened *': 'Hva skjedde *', 'What happened': 'Hva skjedde',
+  'Done right away': 'Gjort med en gang', 'File': 'Fil',
+  'Don’t write health details or diagnoses about anyone. Describe what happened and where.':
+    'Ikke skriv helseopplysninger eller diagnoser om noen. Beskriv hva som skjedde og hvor.',
+  'The report': 'Avviket', 'Reported': 'Meldt', 'All deviations': 'Alle avvik', 'Follow-up': 'Oppfølging',
+  'Not handled yet. The HSE editors have been told.': 'Ikke behandlet ennå. De som redigerer HMS, har fått beskjed.',
+  'Measure': 'Tiltak', 'Deadline': 'Frist', 'Cause': 'Årsak', 'Why did it happen?': 'Hvorfor skjedde det?',
+  'What will be done so it doesn’t happen again? Shown in the action plan until closed.':
+    'Hva skal gjøres så det ikke skjer igjen? Vises i handlingsplanen til avviket er lukket.',
+  'Responsible': 'Ansvarlig', 'Closing note': 'Merknad ved lukking', 'Nobody chosen': 'Ingen valgt',
+  'Risk = likelihood × consequence (1–5 each): 1–4 low, 5–9 medium, 10–25 high. Go through it at least once a year and when something changes.':
+    'Risiko = sannsynlighet × konsekvens (1–5 hver): 1–4 lav, 5–9 middels, 10–25 høy. Gå gjennom den minst én gang i året og når noe endres.',
+  'Add risk': 'Legg til risiko', 'Edit risk': 'Endre risiko', 'No risks assessed yet.': 'Ingen risikoer vurdert ennå.',
+  'No risks assessed yet. Start with the work that can hurt someone, e.g. car lifts, chemicals and high-voltage cars.':
+    'Ingen risikoer vurdert ennå. Begynn med arbeid som kan skade noen, f.eks. billøfter, kjemikalier og høyspente biler.',
+  'Review due': 'Bør gjennomgås', 'In place': 'På plass', 'Reviewed, no change': 'Gjennomgått, ingen endring',
+  'Measure done': 'Tiltak utført', 'Undo done': 'Angre utført', 'Delete this risk?': 'Slette denne risikoen?',
+  'e.g. car lifts, chemicals': 'f.eks. billøfter, kjemikalier', 'What can go wrong?': 'Hva kan gå galt?',
+  'What is already done to prevent it': 'Det som allerede gjøres for å hindre det',
+  'What more will be done (optional)': 'Hva mer som skal gjøres (valgfritt)',
+  'Area or job *': 'Område eller arbeidsoppgave *', 'Hazard *': 'Fare *', 'Likelihood': 'Sannsynlighet', 'Consequence': 'Konsekvens',
+  'Measures in place': 'Tiltak som er på plass', 'New measure': 'Nytt tiltak',
+  'Likelihood after the measure': 'Sannsynlighet etter tiltaket', 'Consequence after the measure': 'Konsekvens etter tiltaket',
+  'Saving counts as reviewing it today.': 'Lagring teller som gjennomgang i dag.',
+  'A safety representative is elected by the employees for two years and needs at least 40 hours of training (Working Environment Act §§ 6-1, 6-5).':
+    'Verneombudet velges av arbeidstakerne for to år og skal ha minst 40 timers opplæring (arbeidsmiljøloven §§ 6-1, 6-5).',
+  'Add role': 'Legg til rolle', 'Edit role': 'Endre rolle', 'No roles recorded yet.': 'Ingen roller registrert ennå.',
+  'Ended': 'Avsluttet', 'Not started': 'Ikke startet', 'Training not recorded': 'Opplæring ikke registrert',
+  'Delete this role? (To keep it in the history, set an end date instead.)':
+    'Slette denne rollen? (For å beholde den i historikken, sett heller en sluttdato.)',
+  'Role': 'Rolle', 'Someone else (type the name)': 'Noen andre (skriv navnet)',
+  'Name, or the company for a health service': 'Navn, eller firmaet for en bedriftshelsetjeneste',
+  'e.g. the workshop, sales and office': 'f.eks. verkstedet, salg og kontor', 'Area': 'Område',
+  'The safety area or what the role covers (optional)': 'Verneområdet eller hva rollen dekker (valgfritt)',
+  'Until': 'Til', 'Training completed': 'Opplæring fullført',
+  'The written HSE documents: goals, whistleblowing routine, routines, and the signed agreement when a company under 5 employees has another arrangement than a safety representative.':
+    'De skriftlige HMS-dokumentene: mål, varslingsrutine, rutiner, og den signerte avtalen når en virksomhet med under 5 ansatte har en annen ordning enn verneombud.',
+  'No documents yet.': 'Ingen dokumenter ennå.', 'Show text': 'Vis tekst', 'Valid from': 'Gyldig fra', 'Text': 'Tekst',
+  'Remove this document? It is kept in the history.': 'Fjerne dette dokumentet? Det beholdes i historikken.',
+  'A file and / or a text. For a signed agreement, upload a photo or scan of it.':
+    'En fil og / eller en tekst. For en signert avtale, last opp et bilde eller en skanning av den.',
+  // HSE: requirements and messages from the server (routers/hms.py)
+  'HSE goals written down': 'HMS-mål skrevet ned', 'Risk assessment with an action plan': 'Risikovurdering med handlingsplan',
+  'Routine for deviations': 'Rutine for avvik', 'Yearly review of the HSE work': 'Årlig gjennomgang av HMS-arbeidet',
+  'The employer\'s HSE training': 'Arbeidsgivers HMS-opplæring', 'Training for the safety representative': 'Opplæring for verneombud',
+  'Several safety representatives?': 'Flere verneombud?', 'Written whistleblowing routine': 'Skriftlig varslingsrutine',
+  'Working environment committee (AMU)': 'Arbeidsmiljøutvalg (AMU)',
+  'Type in the number of employees: it decides which duties apply.': 'Skriv inn antall ansatte: det avgjør hvilke plikter som gjelder.',
+  'Add a document of the kind “HSE goals”.': 'Legg til et dokument av typen «HMS-mål».',
+  'Reported and handled under Deviations.': 'Meldes og behandles under Avvik.', 'Not done yet.': 'Ikke gjort ennå.',
+  'The employer (general manager) must complete HSE training.': 'Arbeidsgiver (daglig leder) skal gjennomføre HMS-opplæring.',
+  'Type in the number of employees first.': 'Skriv inn antall ansatte først.',
+  'Another arrangement is agreed in writing (allowed under 5 employees).': 'Annen ordning er avtalt skriftlig (tillatt under 5 ansatte).',
+  'Under 5 employees: a safety representative, or a written agreement on another arrangement signed by everyone.':
+    'Under 5 ansatte: verneombud, eller en skriftlig avtale om annen ordning signert av alle.',
+  'Required from 5 employees (can\'t be agreed away).': 'Påkrevd fra 5 ansatte (kan ikke avtales bort).',
+  'More than one safety representative: choose a senior one.': 'Mer enn ett verneombud: velg et hovedverneombud.',
+  'Consider more than one when the size, departments or risks call for it.':
+    'Vurder flere når størrelsen, avdelingene eller risikoen tilsier det.',
+  'Required from 5 employees.': 'Påkrevd fra 5 ansatte.', 'Not required under 5 employees, but recommended.': 'Ikke påkrevd under 5 ansatte, men anbefalt.',
+  'Required from 30 employees.': 'Påkrevd fra 30 ansatte.',
+  'Demanded by the employer or the employees: set it up.': 'Krevd av arbeidsgiver eller arbeidstakerne: opprett det.',
+  'Only when the employer or the employees demand it (10–29 employees).': 'Bare når arbeidsgiver eller arbeidstakerne krever det (10–29 ansatte).',
+  'Add the approved occupational health service under Roles.': 'Legg til den godkjente bedriftshelsetjenesten under Roller.',
+  'Check whether your industry must have one (Arbeidstilsynet\'s list; car workshops are usually on it).':
+    'Sjekk om bransjen deres skal ha det (Arbeidstilsynets liste; bilverksteder er vanligvis med).',
+  'The HSE module is switched off': 'HMS-modulen er slått av', 'Only HSE editors can do this': 'Bare de som kan redigere HMS, kan gjøre dette',
+  'Choose a person or type a name': 'Velg en person eller skriv et navn',
+  'The end date must be after the start date': 'Sluttdatoen må være etter startdatoen',
+  'Give the document a title': 'Gi dokumentet en tittel', 'Valid from: not a valid date': 'Gyldig fra: ikke en gyldig dato',
+  'Describe what happened': 'Beskriv hva som skjedde', 'When: not a valid date and time': 'Når: ikke en gyldig dato og tid',
+  'Fill in the area and the hazard': 'Fyll inn område og fare',
 };
 
 // Texts with numbers, names or dates in them. {} = any text, {n} = a number.
@@ -1844,6 +1965,24 @@ const NO_PATTERNS = [
   ['Winter wheels – studded tyre season ended {}', 'Vinterhjul – piggdekksesongen sluttet {1}'],
   ['studded tyre season since {}', 'piggdekksesongen startet {1}'], ['studded tyre season starts {}', 'piggdekksesongen starter {1}'],
   ['studded tyre season ended {}', 'piggdekksesongen sluttet {1}'],
+  // HSE / HMS (0.68.0)
+  ['Internal Control Regulations § 5 no. {n}', 'Internkontrollforskriften § 5 nr. {1}'],
+  ['Working Environment Act § {}', 'Arbeidsmiljøloven § {1}'],
+  ['Based on {n} employee(s).', 'Basert på {1} ansatt(e).'], ['{n} missing', '{1} mangler'],
+  ['Action plan ({n})', 'Handlingsplan ({1})'], ['Deviation #{n} · {}', 'Avvik #{1} · {2t}'], ['#{n} · {}', '#{1} · {2t}'],
+  ['Deadline {}', 'Frist {1}'], ['deadline {}', 'frist {1}'], ['Reported {}', 'Meldt {1}'], ['reported {}', 'meldt {1}'],
+  ['Carbonara users now: {n}. Count everyone employed, also those without a login and part-time staff.',
+    'Brukere i Carbonara nå: {1}. Tell med alle ansatte, også de uten innlogging og deltidsansatte.'],
+  ['Deviation #{n} reported. Thank you!', 'Avvik #{1} er meldt. Takk!'], ['Deviation #{n}', 'Avvik #{1}'],
+  ['Severity: {}', 'Alvorlighet: {1t}'], ['Closed {}', 'Lukket {1}'], ['{n} – {}', '{1} – {2t}'],
+  ['Risk {n} · {}', 'Risiko {1} · {2t}'], ['After the measure {n} · {}', 'Etter tiltaket {1} · {2t}'],
+  ['Reviewed {}', 'Gjennomgått {1}'], ['Training {}', 'Opplæring {1}'], ['Ends {}', 'Slutter {1}'], ['Valid from {}', 'Gyldig fra {1}'],
+  ['Not reviewed for over a year (last {}).', 'Ikke gjennomgått på over et år (sist {1}).'],
+  ['{n} risk(s), last reviewed {}.', '{1} risiko(er), sist gjennomgått {2}.'], ['Last review {}.', 'Siste gjennomgang {1}.'],
+  ['Completed {}.', 'Fullført {1}.'], ['The period ends {}: hold a new election.', 'Perioden slutter {1}: hold nytt valg.'],
+  ['{n} chosen.', '{1} valgt.'], ['{n} member(s).', '{1} medlem(mer).'],
+  ['Training not recorded for {n} safety representative(s) (at least 40 hours).',
+    'Opplæring er ikke registrert for {1} verneombud (minst 40 timer).'],
 ];
 
 // Norwegian texts Carbonara itself uses (outside documents) -> English.

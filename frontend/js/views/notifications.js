@@ -14,6 +14,7 @@ const KIND_LABEL = {
   late_return: 'Test drive or rental car not back (cars you handed out)',
   daily_due: 'Storage checks, 12V charging and recall checks due (when my work period starts)',
   work_orders: 'Work orders that need a look: follow-ups, quiet, not invoiced (when my work period starts)',
+  hms: 'HSE: new deviation reports (HSE editors) and your own reports when they are closed',
   system: 'Background worker or disk space problems',
 };
 

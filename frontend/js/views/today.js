@@ -5,6 +5,7 @@ import { api, append, boardBlock as block, boardRow as row, canOpen, canSee, car
 import { optText } from './deliveries.js';
 import { messageBoard } from './messages.js';
 import { WAITING } from './workorders.js';
+import { DEV } from './hms.js';
 import { diskNotice, workerStatusNotice } from './system.js';
 
 // Summer / winter wheels against the studded tyre season: cars here, plus rental cars for users
@@ -45,6 +46,18 @@ function woBlocks(wo) {
     { cls: wo.quiet.some((w) => w.quiet === 'bad') ? 'bad' : 'warn', more: wo.quiet.length && !wo.follow_up.length ? more : null }),
     block('🧾', 'Work done – not invoiced yet', wo.not_invoiced.map((w) => row(`#/work-orders/${w.id}`, woText(w),
       [woWho(w), ' · ', h('span', {}, `done ${fmtDate(w.done_at, false)}`)])), { cls: 'warn' }),
+  ];
+}
+
+// HSE rows (0.68.0): the deviation number and kind only (the text may describe an injury).
+function hmsBlocks(x) {
+  return [
+    block('⚠', 'HSE: deviation reports to handle', x.deviations.map((v) => row(`#/hms/deviations/${v.id}`, `#${v.number} · ${DEV[v.kind]}`,
+      [h('span', {}, `reported ${fmtDate(v.reported_at, false)}`), v.overdue ? [' · ', h('span', {}, 'past the deadline')] : null],
+      v.status === 'new' || v.overdue ? 'bad' : '')), { cls: x.deviations.some((v) => v.status === 'new') ? 'bad' : 'warn' }),
+    block('⏰', 'HSE: measures past their deadline', x.overdue.map((a) => row(a.source === 'risk' ? '#/hms?tab=risks' : `#/hms/deviations/${a.id}`,
+      h('span', { translate: 'no' }, a.measure), [h('span', {}, `deadline ${fmtDate(a.deadline_on, false)}`),
+        a.responsible_name ? [' · ', h('span', { translate: 'no' }, a.responsible_name)] : null], 'bad')), { cls: 'bad' }),
   ];
 }
 
@@ -106,6 +119,8 @@ export async function todayView(el) {
     h('h2', { class: 'today-heading' }, 'Needs attention'),
     // Work orders that aren't forgotten (0.61.0): follow-up due, quiet for the System page's days, not invoiced.
     ...(canSee('work_orders') && d.work_orders ? woBlocks(d.work_orders) : []),
+    // HSE (0.68.0; the server sends it to HSE editors only): deviation reports to handle, measures past the deadline.
+    ...(d.hms ? hmsBlocks(d.hms) : []),
     block('✉', 'PDI orders waiting for the workshop’s reply', d.pdi_waiting.map((o) =>
       row(pdiCarHref(o.vehicle_id), carText(o), o.sent_via === 'print'
         ? `printed / PDF ${fmtDate(o.sent_at, false)} · enter the date when they reply`
@@ -132,6 +147,7 @@ export async function todayView(el) {
       || (canSee('work_orders') && d.work_orders && (d.work_orders.follow_up.length || d.work_orders.quiet.length
         || d.work_orders.not_invoiced.length))
       || (canSee('rental') && d.rental_eu_control.length)
+      || (d.hms && (d.hms.deviations.length || d.hms.overdue.length))
       || tyreRows(d.tyres_summer).length || tyreRows(d.tyres_winter).length)
       ? h('p', { class: 'empty' }, 'Nothing needs attention. 👍') : null,
 

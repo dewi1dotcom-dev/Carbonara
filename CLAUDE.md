@@ -251,8 +251,9 @@ backend/
                         customers (customer register, cars, owners, transfer from Vehicles), parts_orders,
                         work_orders (work orders), hours (work hours: start / end of day, clock, admin list),
                         invoices (invoices + credit notes from work orders), planner (team calendar),
-                        approvals (customer approval of work orders: texts, kiosk signing, signed documents)
-  migrations/           001…065
+                        approvals (customer approval of work orders: texts, kiosk signing, signed documents),
+                        hms (HSE: duties per number of employees, roles, documents, deviations, risks)
+  migrations/           001…066
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -275,7 +276,8 @@ frontend/               no build step; plain ES modules
                         recalls (car page card, check dialog, Settings → Recall sources),
                         market (#/market Market prices + car page card; market data test), parts (#/parts parts store),
                         customers (#/customers, customer cars, transfer dialog), partsorders (#/parts-orders),
-                        workorders (#/work-orders), hours (⏱ panel + #/hours), invoices (#/invoices), planner (#/planner)
+                        workorders (#/work-orders), hours (⏱ panel + #/hours), invoices (#/invoices), planner (#/planner),
+                        hms (#/hms HSE page + #/hms/deviations/:id)
 ```
 
 **Migrations:**
@@ -347,6 +349,7 @@ frontend/               no build step; plain ES modules
 | 063 | `discounts` | `customers.discount_parts / discount_labour`, `parts_order_lines.discount`, `work_orders.labour_discount`, `total_discount` + `total_discount_kind` (percent / amount) on `work_orders` and `parts_orders` |
 | 064 | `parts_popular` | `parts.looked_up_at` (opened / added to an order); index on part movements out of the stock |
 | 065 | `work_order_approvals` | `job_types.warranty` (Warranty + Recall / campaign set), `work_orders.approval_required / price_estimate / approval_requested_at / _by`, `work_order_approvals` (kiosk signature or uploaded signed document, text + estimate as shown) |
+| 066 | `hms` | HSE: `hms_profile` (one row: employees, `amu_demanded`, `bht_required`, employer training, last yearly review, `editor_ids`), `hms_roles` (verneombud / hovedverneombud / amu / hms_manager / bht / other; staff or a name, period, training), `hms_documents` (goals / whistleblowing / other_arrangement / routine / other; text and / or file; hidden, not deleted), `hms_deviations` (number, kind, when, where, text, file, reporter; status new / in_progress / closed, severity, cause, measure, responsible, deadline), `hms_risks` (area, hazard, likelihood × consequence 1–5, measures, responsible, deadline, done, after-scores, `reviewed_on`), `hms_events` |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -376,6 +379,8 @@ frontend/               no build step; plain ES modules
   user whatever the team (`canSee` always allows `messages`).
 - **My notes:** the 📝 panel (any page) · `#/notes` (the same as a page; reminder notifications open it); `canSee` always
   allows `notes`.
+- **HSE:** `#/hms?tab=overview|deviations|risks|roles|documents` · `#/hms/deviations/:id` (nav `hms`, everyone while the
+  module is on).
 - **Admin:** `#/settings` · `#/system` (system admins only).
 
 ---
@@ -807,7 +812,8 @@ the server is LAN-only, so no customer phones / public internet).
   - **HTTPS (0.39.0):** server address (`carbonara_host`), shown inside the HTTPS card, not as its own card
   - **Recalls (0.41.0):** `recall_check_days` (default 30): how often a car in storage is due for a recall check
   - **Market data (0.46.0):** `market_data` off / on (choice labels Off / On); `/auth/state` sends `me.market_data`
-  - **Modules (0.48.0):** `module_cars` / `module_workshop` / `module_rental` (on / off; see *Customer register + parts orders*)
+  - **Modules (0.48.0):** `module_cars` / `module_workshop` / `module_rental` (on / off; see *Customer register + parts orders*),
+    `module_hms` (0.68.0, default **off**; see *HSE / HMS*)
   - **Customer register (0.48.0):** company name, phone, e-mail, postal address (empty company = Company), first customer number
   - **Wheels (0.29.0):** studded tyre region (`tyre_region` south / north; readable names via `CHOICE_LABEL` in `system.js`)
   - **Data retention**
@@ -1599,6 +1605,49 @@ orders need it; if it isn't there before the job, the kiosk gathers it"):
   documents under `PHOTO_DIR/approvals/yyyy/mm/`; served only to work order access, `no-store`. Events carry ids only.
 - Not yet: deleting approvals when a customer is removed by retention (they stay with the work order).
 
+**HSE / HMS (0.68.0)** (migration 066; `routers/hms.py`, `views/hms.js`; the user's request: "a new module that keeps health,
+environment and safety, HMS in Norwegian, based on Norwegian law", with a table of duties per number of employees; the user's
+choices: all four parts (requirements overview, roles, deviation reports, risk assessment + action plan), editors = admins +
+chosen people, the number of employees typed in with the staff count as a hint):
+- **Module:** System → Modules → `module_hms` (default off; also on the first-time setup screen). Off = `/api/hms*` answer
+  404 (`module_on`) and the menu item is gone. On = **everyone** has the top menu item "HSE" / "HMS" whatever the team
+  (`auth.EVERYONE_ITEMS`, added in `menu_for`; it can go under "More"), since anyone must be able to report a deviation.
+- **Editors** (`hms.is_editor`): admins + `hms_profile.editor_ids` (Overview → "HSE editors", admins tick people, e.g. the
+  safety representative and HSE manager). They change the company facts, roles, documents and risks and handle deviations.
+  Everyone reads the overview, roles, documents and risk assessment.
+- **Overview → Duties for your company** (`hms.requirements`, computed from what is recorded; status ok / missing / warn /
+  info / na; the law reference under each; "A guide …, not legal advice"):
+  - From the first employee: HSE goals (a document of kind `goals`, ikf. § 5 nr. 3), risk assessment (≥ 1 risk, reviewed
+    within a year, nr. 6), routine for deviations (always ok: Deviations), yearly review (`last_review_on` within a year,
+    nr. 8), the employer's HSE training (aml. § 3-5).
+  - Verneombud (§ 6-1): under 5 a current verneombud **or** a document `other_arrangement` (signed by all); from 5 a
+    verneombud (another arrangement no longer counts). Warn when every verneombud's period ends within 60 days, and when
+    training (§ 6-5, 40 hours) isn't recorded. Two or more verneombud → a hovedverneombud is required. 10–29: a note to
+    consider several.
+  - Varslingsrutine (§ 2 A-3): a `whistleblowing` document, required from 5 (a note under 5).
+  - AMU (§ 7-1): from 30 required; 10–29 only when `amu_demanded` is ticked; ok with ≥ 2 current AMU members.
+  - BHT (§ 3-3): required when `bht_required` is ticked (a current `bht` role); otherwise a note to check Arbeidstilsynet's
+    list ("car workshops are usually on it").
+  - Without a number of employees, the size-based duties show "Type in the number of employees first".
+- **Company facts** (`PUT /hms/profile`): employees (hint: active Carbonara users), AMU demanded, BHT required, the employer's
+  training date, last yearly review + notes. **Action plan**: open measures from risks and deviations, by deadline (red past it).
+- **Deviations** (avvik): "⚠ Report deviation" on every tab (kind injury / near miss / hazard / environment / other, date +
+  time, where, what happened, done right away, one photo or file; a warning not to write health details). Number = max + 1
+  (advisory lock). Non-editors see only their own reports (someone else's answers 404). `#/hms/deviations/:id`: editors set
+  status (new → being handled, automatic when something is filled in → closed), severity, cause, measure, responsible,
+  deadline, closing note. Files under `PHOTO_DIR/hms/deviations/…` (documents under `hms/docs/`), served `no-store`.
+- **Risk assessment:** per area (suggested workshop areas in the user's language, datalist): hazard, likelihood ×
+  consequence (1–5 each; 1–4 low, 5–9 medium, 10–25 high), measures in place, new measure (responsible, deadline, ✓ done),
+  score after the measure. Saving or "✓ Reviewed, no change" sets `reviewed_on`; "Review due" after a year. Delete = hidden.
+- **Roles:** person (staff) or a typed name (e.g. the BHT provider), area, from / until (a verneombud's end date suggested
+  two years after the start), training date. **Documents:** kind, title, valid from, text and / or file; removed = hidden.
+- **Today** (editors only, `hms.attention` in `/api/dashboard`): "HSE: deviation reports to handle" and "HSE: measures past
+  their deadline". **Notification** kind `hms`: a new deviation to the editors (number + kind only), and "your report was
+  closed" to the reporter.
+- **Personal data:** deviation texts may describe an injury: never logged (`hms_events` = ids, kinds, field names), never in
+  notifications or Today rows. Not yet: retention / deletion of old deviation reports, chemical register (stoffkartotek),
+  templates for the whistleblowing routine.
+
 **Invoices (0.50.0)** (migration 048; `routers/invoices.py`, `views/invoices.js`; the user's request: "labour (+ labour
 price) and parts should be in the same work order and finish with a bill / faktura with the Norwegian requirements"; the
 user's choices: Carbonara issues the invoice; labour = clocked time rounded up to a quarter hour, editable, one hourly rate
@@ -2086,6 +2135,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.67.0 | **Customer approval of work orders:** editable approval + warranty texts (Settings), needed for job types marked "Customer must sign" (warranty / recall) or when ticked; estimated price; sign on the kiosk (sent from the work order, or asked by the kiosk right after a booked car is delivered), or a document to sign (PDF) uploaded when returned; "Approval missing" on the work order, list and planner (✍) (migration 065) |
 | 0.67.1 | Kiosk: how early booked cars are listed is set by admins on the Customer deliveries page ("Booked cars on the kiosk": 0–14 working days before the appointment, default 1; `app_settings` `kiosk_booked_days`, `deliveries.booked_sql`); evenings and weekends in between always count |
 | 0.67.2 | Recalls: Sidekick 1.7.0 also checks cars in MG's warranty portal (GWS, Vehicle Query → Service Campaign): open campaigns added, settled / repaired ones closed |
+| 0.68.0 | **HSE / HMS module** (System → Modules, default off): HSE page for everyone with the duties for the number of employees under Norwegian law (internal control, verneombud or other arrangement, varslingsrutine, AMU, BHT, yearly review), roles, documents, deviation reports (anyone reports, editors handle; notification + Today), risk assessment with action plan; editors = admins + chosen people (migration 066) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

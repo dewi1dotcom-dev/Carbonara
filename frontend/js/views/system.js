@@ -215,6 +215,7 @@ function httpsCard(s, rows, done) {
 const MENU_LABEL = {
   arrivals: 'Arrivals', vehicles: 'Vehicles', pdi_orders: 'PDI orders', storage: 'Storage', testdrive: 'Test drive', rental: 'Rental cars',
   deliveries: 'Deliveries', customers: 'Customers', work_orders: 'Work orders', planner: 'Planner', parts: 'Parts', settings: 'Settings',
+  hms: 'HSE',
 };
 
 /** Teams: name, which menu items they see, and who is in them. One team per user. */
