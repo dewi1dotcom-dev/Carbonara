@@ -1187,3 +1187,8 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .scan-frame { position: absolute; inset: 28% 10%; border: 3px solid var(--primary); border-radius: 10px; pointer-events: none;
   box-shadow: 0 0 0 999px rgba(0, 0, 0, .25); }
 .scan-typed { margin-top: .5rem; }
+/* Supplier search results in the scan dialog (0.70.5): stacked, so they fit a phone */
+.portal-results { padding-left: 0; margin-left: 0; list-style: none; }
+.portal-results li { flex-direction: column; align-items: stretch; gap: .5rem; padding: .7rem 0; }
+.portal-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.portal-actions .btn { flex: 1 1 12rem; }

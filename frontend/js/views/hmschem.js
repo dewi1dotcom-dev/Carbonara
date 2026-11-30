@@ -56,9 +56,6 @@ export async function drawChemicals(slot) {
   slot.replaceChildren(...[
     h('div', { class: 'toolbar' }, search,
       h('button', { class: 'btn', type: 'button', onClick: () => scanDialog(editor, first.sources) }, '📷 Scan label'),
-      editor ? first.sources.filter((s) => s.portal).map((s) => h('button', {
-        class: 'btn', type: 'button', onClick: () => portalDialog(s),
-      }, `⬇ Get from ${s.name}`)) : null,
       editor ? h('button', { class: 'btn primary', type: 'button', onClick: () => chemicalDialog(null, first.sources) }, '+ Add chemical') : null),
     listSlot,
     h('section', { class: 'card' },
@@ -151,7 +148,7 @@ function portalResults(portal, { editor, labelFile = null, barcode = null, onDon
   }
   if (!portal.results.length) return h('p', { class: 'muted small' }, `${portal.source_name}: `, h('span', {}, 'not found there.'));
   return h('section', {}, h('h3', {}, `Found at ${portal.source_name}`),
-    h('ul', { class: 'rows' }, portal.results.map((x) => {
+    h('ul', { class: 'rows portal-results' }, portal.results.map((x) => {
       const add = editor ? h('button', { class: 'btn primary', type: 'button' }, 'Add with data sheet') : null;
       add?.addEventListener('click', () => busy(add, async () => {
         const r = await api.post('/hms/chemical-portal/add', {
@@ -173,26 +170,8 @@ function portalResults(portal, { editor, labelFile = null, barcode = null, onDon
           h('div', { class: 'muted small' }, text([x.article, x.company_name].filter(Boolean).join(' · ')),
             x.valid_on ? [' · ', h('span', {}, `valid from ${fmtDate(x.valid_on, false)}`)] : null,
             x.norwegian ? null : [' · ', h('span', {}, 'not in Norwegian')])),
-        h('span', { class: 'row-actions' }, ext(x.url, '📄 Data sheet'), add));
+        h('div', { class: 'portal-actions' }, add, ext(x.url, '📄 Data sheet')));
     })));
-}
-
-/** "⬇ Get from …": type the article number, pick the product, add it with its data sheet. */
-function portalDialog(source) {
-  const article = h('input', { type: 'text', maxlength: 60, required: true, spellcheck: 'false', placeholder: 'e.g. 0893 106 3' });
-  const out = h('div');
-  const find = h('button', { class: 'btn primary', type: 'submit' }, 'Search');
-  const form = h('form', {}, field('Article number', article, 'As printed on the label.'), h('div', { class: 'actions' }, find), out);
-  const { close } = openDialog(`Get from ${source.name}`, form);
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (!article.value.trim()) { article.focus(); return; }
-    busy(find, async () => {
-      const r = await api.post('/hms/chemical-portal/lookup', { source_id: source.id, article: article.value.trim() });
-      out.replaceChildren(portalResults(r, { editor: true, onDone: close }));
-    });
-  });
-  article.focus();
 }
 
 // ---------------------------------------------------------------- scan a label

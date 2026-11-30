@@ -1726,8 +1726,10 @@ number) to identify them … if there are Norwegian laws, inform and add feature
   - **Scan label:** when the register has no match, `identify` asks the portal sources with the numbers read →
     "Found at {source}" (name, article, company, valid from) with "Add with data sheet" (`POST /hms/chemical-portal/add`:
     product + source + article no., the PDF fetched from the source's own portal only (`_check_url`) and read; the scan
-    photo becomes the label). **"⬇ Get from {source}"** on the Chemicals toolbar does the same by typed article number
-    (`POST /hms/chemical-portal/lookup`, exact, then loose).
+    photo becomes the label). A typed art. no. in the scan dialog does the same (`find {text}`). The toolbar button
+    "⬇ Get from {source}" (0.70.0–0.70.4) was removed in 0.70.5 at the user's request (the scan covers it);
+    `POST /hms/chemical-portal/lookup` (exact, then loose) is still there, unused. The results are stacked (name and
+    details, then "Add with data sheet" + the data sheet link) so they fit a phone (`.portal-results`).
   - **Newer data sheets:** the product page's data sheet card (product from a portal source) has "↻ Check for a newer data
     sheet" (`…/portal-check`) and, when one is found, "Use the newer data sheet" (`…/portal-update`; also "Get the data
     sheet from …" when it has none). The worker's `housekeeping()` checks each such product every 30 days (at most 40 a
@@ -2234,6 +2236,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.70.2 | Fix: a Würth label "Art. 0893 106 3 086" was read as one number with "Art." and the packaging code glued on, so Würth's search found nothing; the scan now tries the parts of the number (the art. no. first), and a product saved with such a number gets its data sheet, number and name from Würth with "Get the data sheet from …" |
 | 0.70.3 | Chemical register: "Delete for good" on products no longer in use (with their data sheet and label photo); not for products with people in the exposure register |
 | 0.70.4 | Fix: an art. no. read without its spaces ("Art.08931063086") is also tried cut shorter, so the supplier's search finds "0893 106 3" |
+| 0.70.5 | Scan results from the supplier stacked for phones (name and details on top, the buttons under them); the "Get from …" toolbar button removed (the scan, or a typed art. no. in it, does the same) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
