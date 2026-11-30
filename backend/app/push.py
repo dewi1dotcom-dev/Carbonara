@@ -321,13 +321,13 @@ def scheduled(conn, *, system_checks: bool = True) -> None:
 
 
 def _pdi_prep(conn, today: dt.date, working: list[int]) -> None:
-    """Booked PDIs up to the next working day whose car isn't prepared (the 🔔 bar), once per order a day and
+    """Booked PDIs within `pdi_prep_days` working days whose car isn't prepared (the 🔔 bar), once per order a day and
     person (people at work now)."""
-    from .routers.pdi import ORDER_SELECT, _next_workday
+    from .routers.pdi import ORDER_SELECT, prep_until
     rows = conn.execute(
         ORDER_SELECT + """ WHERE o.status = 'booked' AND o.prepared_at IS NULL AND v.deleted_at IS NULL
                              AND (o.pdi_at AT TIME ZONE 'Europe/Oslo')::date BETWEEN %s AND %s
-                           ORDER BY o.pdi_at""", (today, _next_workday(today))).fetchall()
+                           ORDER BY o.pdi_at""", (today, prep_until(today))).fetchall()
     if not rows:
         return
     keys = {f"pdi_prep:{r['id']}:{today}:{sid}": (r["id"], sid) for r in rows for sid in working}

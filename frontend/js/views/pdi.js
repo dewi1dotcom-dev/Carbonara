@@ -105,6 +105,7 @@ export function pdiCard(v, data, opts, rerender) {
         h('strong', {}, `✓ Prepared for the PDI ${fmtDate(o.prepared_at)}${o.prepared_by_name ? ` by ${o.prepared_by_name}` : ''}`),
         [o.prep_plate_name && `Trade plates: ${o.prep_plate_name}`, o.location_code && `Spot ${o.location_code}`, o.prep_note,
           o.prep_wheels_location && `Winter wheels: ${o.prep_wheels_location}`].filter(Boolean).map((t) => h('div', {}, t))) : null,
+      prepPlannerLine(o, rerender),   // 0.74.0: the preparation on a planner
       lines.length ? h('ul', {}, lines.map((l) => h('li', {}, l))) : h('p', { class: 'muted' }, 'Nothing ordered yet.'),
       o.other ? h('p', {}, h('strong', {}, 'Other: '), o.other) : null,
       o.note ? h('p', { class: 'muted' }, `Note: ${o.note}`) : null,
@@ -267,6 +268,85 @@ function pdiSheet(o, opts) {
 
 /** Get the car ready the day before the PDI: trade plates, where the car is
  *  (spot + short message), and where the winter wheels are if the dealer has them. */
+/** The preparation on a planner (0.74.0, the user's request): any team, a person or a place, the day suggested from
+ *  System → Work hours "Prepare the car: working days before the PDI". */
+export async function prepPlannerDialog(o, done) {
+  let opts;
+  try { opts = await api.get(`/pdi/${o.id}/prep-planner`); } catch (e) { showError(e); return; }
+  if (!opts.teams.length) { toast('There are no teams yet. A system admin makes them on the System page.', 'error'); return; }
+  const b = opts.booking;
+  const start = b?.start || opts.start || '';
+  const team = h('select', { id: 'prep-team' }, opts.teams.map((t) => h('option', { value: t.id, selected: t.id === b?.team_id, translate: 'no' }, t.name)));
+  const line = h('select', { id: 'prep-line' });
+  const drawLines = () => {
+    const t = opts.teams.find((x) => String(x.id) === team.value);
+    const sel = b ? (b.staff_id ? `s${b.staff_id}` : `p${b.place_id}`) : (session.me ? `s${session.me.id}` : '');
+    const options = [
+      ...(t?.rows || []).map((r) => h('option', { value: `s${r.staff_id}`, translate: 'no' }, r.name)),
+      ...(t?.places || []).map((p) => h('option', { value: `p${p.place_id}`, translate: 'no' }, `🔧 ${p.name}`)),
+    ];
+    line.replaceChildren(...(options.length ? options : [h('option', { value: '' }, 'No lines on this planner')]));
+    if (options.some((x) => x.value === sel)) line.value = sel;
+  };
+  team.addEventListener('change', drawLines);
+  drawLines();
+  const date = dateInput({ id: 'prep-date', value: start.slice(0, 10) });
+  const time = timeInput({ id: 'prep-time', value: start.slice(11, 16) || '08:00' });
+  const hours = h('input', { type: 'text', id: 'prep-hours', inputmode: 'decimal', autocomplete: 'off',
+    value: String(Math.round(((b?.minutes || opts.minutes) / 60) * 100) / 100).replace('.', ',') });
+  const save = h('button', { class: 'btn primary', type: 'submit' }, b ? 'Save' : '📅 Put on the planner');
+  const remove = b ? h('button', { class: 'link danger', type: 'button' }, 'Take off the planner') : null;
+  remove?.addEventListener('click', () => busy(remove, async () => {
+    await api.del(`/pdi/${o.id}/prep-planner`);
+    close();
+    toast('Taken off the planner', 'success');
+    await done();
+  }));
+  const form = h('form', {},
+    h('p', {}, h('strong', {}, carText(o)), o.pdi_at ? ` · PDI ${fmtDate(o.pdi_at)}` : ''),
+    h('div', { class: 'grid' },
+      h('div', { class: 'field' }, h('label', { for: 'prep-team' }, 'Team'), team),
+      h('div', { class: 'field' }, h('label', { for: 'prep-line' }, 'Person or place'), line)),
+    h('div', { class: 'grid' },
+      h('div', { class: 'field' }, h('label', { for: 'prep-date' }, 'Date'), date),
+      h('div', { class: 'field' }, h('label', { for: 'prep-time' }, 'Start'), time),
+      h('div', { class: 'field' }, h('label', { for: 'prep-hours' }, 'Hours'), hours)),
+    h('p', { class: 'muted small' }, 'The day is suggested from the PDI date and the “working days before” setting on the System page.'),
+    h('div', { class: 'actions spread' }, remove || h('span'), save));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const s = hours.value.trim().replace(',', '.');
+    const minutes = Math.round(Number(s) * 60);
+    if (!line.value) { toast('Choose the person or the place', 'error'); return; }
+    if (!date.value || !time.value) { toast('Enter the date and time', 'error'); return; }
+    if (!s || !Number.isFinite(minutes) || minutes <= 0) { toast('Check the hours', 'error'); return; }
+    const id = Number(line.value.slice(1));
+    busy(save, async () => {
+      await api.put(`/pdi/${o.id}/prep-planner`, {
+        team_id: Number(team.value), start: `${date.value}T${time.value}`, minutes,
+        ...(line.value[0] === 's' ? { staff_id: id } : { place_id: id }),
+      });
+      close();
+      toast('The preparation is on the planner', 'success');
+      await done();
+    });
+  });
+  const { close } = openDialog('Preparation in the planner', form);
+}
+
+/** "📅 Preparation in the planner: dd.mm.yyyy HH:MM · Name (Team) · Change", or the button to put it there. */
+export function prepPlannerLine(o, done) {
+  if (!['draft', 'sent', 'booked'].includes(o.status) || (!o.pdi_at && !o.prep_booking)) return null;
+  const pb = o.prep_booking;
+  if (!pb) {
+    return h('button', { class: 'btn', type: 'button', onClick: () => prepPlannerDialog(o, done) }, '📅 Preparation to the planner');
+  }
+  return h('div', { class: 'small' },
+    h('span', {}, '📅 Preparation in the planner:'), ` ${pb.start.slice(0, 10).split('-').reverse().join('.')} ${pb.start.slice(11, 16)} · `,
+    h('span', { translate: 'no' }, `${pb.staff_name || pb.place_name || ''} (${pb.team_name})`), ' ',
+    h('button', { class: 'link small', type: 'button', onClick: () => prepPlannerDialog(o, done) }, 'Change'));
+}
+
 export async function prepDialog(o, done) {
   let plates, spots;
   try {
@@ -364,6 +444,8 @@ export function bookingDialog(o, done) {
   expected.addEventListener('change', () => { followDate = false; });
   // First time a date is entered: also ask for the workshop's work order no. (later: "Change" on the order).
   const wo = o.pdi_at ? null : workOrderInput(o, 'pdi-wo');
+  // 0.74.0 (the user's request): put the preparation on a planner (any team) right after saving the date.
+  const toPlanner = o.prep_booking ? null : h('input', { type: 'checkbox', id: 'pdi-to-planner' });
   const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save PDI date');
   const form = h('form', {},
     h('p', { class: 'muted' }, 'Enter the date and time the workshop replied with. Everyone sees it on the Today page, with a reminder the day before.'),
@@ -373,6 +455,7 @@ export function bookingDialog(o, done) {
     h('div', { class: 'field' }, h('label', { for: 'pdi-expected-done' }, 'Expected completion date'), expected,
       h('div', { class: 'muted small' }, 'The day after the PDI date unless you change it.')),
     wo ? workOrderField(wo) : null,
+    toPlanner ? h('label', { class: 'check', for: 'pdi-to-planner' }, toPlanner, h('span', {}, 'Add the preparation to the planner next')) : null,
     o.pdi_confirmed_at ? h('p', { class: 'muted small' }, 'A new date or time must be confirmed again.') : null,
     h('div', { class: 'actions spread' },
       o.pdi_at ? h('button', {
@@ -385,13 +468,14 @@ export function bookingDialog(o, done) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(save, async () => {
-      await api.post(`/pdi/${o.id}/booking`, {
+      const saved = await api.post(`/pdi/${o.id}/booking`, {
         date: date.value, time: time.value, expected_done: expected.value || null, work_order: wo?.value.trim() || null,
       });
       close();
       toast('PDI date saved', 'success');
       window.dispatchEvent(new Event('carbonara:pdi-changed'));
       await done();
+      if (toPlanner?.checked) await prepPlannerDialog(saved && saved.id ? saved : { ...o, pdi_at: `${date.value}T${time.value}` }, done);
     });
   });
   const { close } = openDialog('PDI date and time', form);

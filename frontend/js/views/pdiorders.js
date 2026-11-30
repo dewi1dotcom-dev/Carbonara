@@ -5,7 +5,7 @@
 import {
   api, append, busy, canSee, CONDITION, fmtDate, fmtKm, h, openDialog, photoUrl, pill, session, showError, toast, tyreBadge, vehicleTitle, viewPhoto, WHEELS,
 } from '../ui.js';
-import { bookingDialog, confirmDate, confirmedText, itemsList, STATUS_CLS, STATUS_TEXT, workOrderLine } from './pdi.js';
+import { bookingDialog, confirmDate, confirmedText, itemsList, prepPlannerLine, STATUS_CLS, STATUS_TEXT, workOrderLine } from './pdi.js';
 import { doneDialog, sheetActions } from './pdisheet.js';
 import { EVENT_LABELS, eventDetail } from './vehicles.js';
 
@@ -137,6 +137,7 @@ function orderCard(o, opts, rerender) {
       h('strong', {}, `✓ Prepared for the PDI ${fmtDate(o.prepared_at)}${o.prepared_by_name ? ` by ${o.prepared_by_name}` : ''}`),
       [o.prep_plate_name && `Trade plates: ${o.prep_plate_name}`, o.prep_note,
         o.prep_wheels_location && `Winter wheels: ${o.prep_wheels_location}`].filter(Boolean).map((t) => h('div', {}, t))) : null,
+    prepPlannerLine(o, rerender),   // 0.74.0: the preparation on a planner
     lines.length ? h('ul', {}, lines.map((l) => h('li', {}, l))) : h('p', { class: 'muted' }, 'Nothing ordered.'),
     (o.open_recalls || []).length ? h('div', { class: 'notice warn small' },
       h('strong', {}, 'Open recalls – to be done during the PDI'),

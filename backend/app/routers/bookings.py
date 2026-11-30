@@ -12,14 +12,14 @@ sales, plan "customizable pre-set job types like everyday tasks, book test drive
 from datetime import datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from .. import worktime
 from ..common import bad_request, cap_name, clean_phone, not_found
 from ..config import settings
 from ..db import get_conn
-from .planner import BOOKING_SELECT, _check_team, booking_out, booking_types, require_planner
+from .planner import BOOKING_SELECT, _check_team, booking_out, booking_types, places, require_planner, rows
 
 router = APIRouter(tags=["planner"])
 
@@ -155,8 +155,9 @@ def _get(conn, booking_id: int) -> dict:
 def _clean(conn, team_id: int, v: dict) -> dict:
     """Check a booking's values (all fields, after a change merged in)."""
     t = _types(conn, team_id).get(v["type_id"]) if v.get("type_id") else None
-    if not t:
+    if not t and not v.get("pdi_order_id"):   # a PDI preparation (0.74.0) has no booking type
         raise bad_request("Choose the booking type")
+    t = t or {"needs_car": False, "needs_customer": False, "test_drive": False}
     if not v.get("staff_id") and not v.get("place_id"):
         raise bad_request("Choose the person or the place")
     if v.get("staff_id") and not conn.execute("SELECT 1 FROM staff WHERE id = %s AND deleted_at IS NULL",
@@ -234,6 +235,80 @@ def delete_booking(booking_id: int, conn=Depends(get_conn), staff=Depends(requir
     old = _get(conn, booking_id)
     _check_team(conn, staff, old["team_id"])
     conn.execute("DELETE FROM planner_bookings WHERE id = %s", (booking_id,))
+
+
+# --------------------------------------------------------------------------- #
+# The preparation of a booked PDI on a planner (0.74.0, migration 070; the user's request: "when a PDI is booked, make
+# it possible to add the preparation to the Planner for all teams"): any team's planner, whoever books the PDI.
+# --------------------------------------------------------------------------- #
+
+def _pdi(conn, order_id: int) -> dict:
+    o = conn.execute("SELECT id, vehicle_id, status, pdi_at FROM pdi_orders WHERE id = %s", (order_id,)).fetchone()
+    if not o:
+        raise not_found("PDI order")
+    return o
+
+
+@router.get("/pdi/{order_id}/prep-planner")
+def prep_planner_options(order_id: int, conn=Depends(get_conn)):
+    """Every team with its lines (people + places), the suggested start (the PDI date minus `pdi_prep_days` working
+    days, at the start of the working day) and the preparation already on a planner."""
+    o = _pdi(conn, order_id)
+    teams = conn.execute("SELECT id, name FROM teams ORDER BY lower(name)").fetchall()
+    for t in teams:
+        t["rows"], t["places"] = rows(conn, t["id"]), places(conn, t["id"])
+    start = None
+    if o["pdi_at"]:
+        day = worktime.sub_working_days(o["pdi_at"].astimezone(worktime.OSLO).date(), settings.pdi_prep_days)
+        w0 = worktime.day_window()[0]
+        start = f"{day.isoformat()}T{w0 // 60:02d}:{w0 % 60:02d}"
+    b = conn.execute("SELECT id, team_id, staff_id, place_id, starts_at, minutes FROM planner_bookings "
+                     "WHERE pdi_order_id = %s", (order_id,)).fetchone()
+    if b:
+        s = b.pop("starts_at").astimezone(worktime.OSLO)
+        b["start"] = s.strftime("%Y-%m-%dT%H:%M")
+    return {"teams": teams, "start": start, "minutes": 60, "booking": b}
+
+
+class PrepPlannerIn(BaseModel):
+    team_id: int
+    staff_id: Optional[int] = None
+    place_id: Optional[int] = None
+    start: str
+    minutes: int = Field(60, gt=0, le=MAX_MINUTES)
+
+
+@router.put("/pdi/{order_id}/prep-planner")
+def save_prep_planner(order_id: int, body: PrepPlannerIn, request: Request, conn=Depends(get_conn)):
+    """Put the preparation on a team's planner, or move it (one per PDI order)."""
+    o = _pdi(conn, order_id)
+    if o["status"] not in ("draft", "sent", "booked"):
+        raise bad_request("The PDI order is no longer open")
+    if not conn.execute("SELECT 1 FROM teams WHERE id = %s", (body.team_id,)).fetchone():
+        raise not_found("Team")
+    start = _parse_start(body.start)
+    v = _clean(conn, body.team_id, {"pdi_order_id": order_id, "staff_id": body.staff_id, "place_id": body.place_id,
+                                    "vehicle_id": o["vehicle_id"]})
+    me = request.state.staff["id"]
+    old = conn.execute("SELECT id FROM planner_bookings WHERE pdi_order_id = %s FOR UPDATE", (order_id,)).fetchone()
+    if old:
+        conn.execute("""UPDATE planner_bookings SET team_id = %s, staff_id = %s, place_id = %s, starts_at = %s,
+                               minutes = %s, updated_at = now(), updated_by = %s WHERE id = %s""",
+                     (body.team_id, v.get("staff_id"), v.get("place_id"), start, body.minutes, me, old["id"]))
+        return {"id": old["id"]}
+    row = conn.execute(
+        """INSERT INTO planner_bookings (team_id, staff_id, place_id, starts_at, minutes, vehicle_id, pdi_order_id,
+                                         created_by)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+        (body.team_id, v.get("staff_id"), v.get("place_id"), start, body.minutes, o["vehicle_id"], order_id, me)
+    ).fetchone()
+    return {"id": row["id"]}
+
+
+@router.delete("/pdi/{order_id}/prep-planner", status_code=204)
+def delete_prep_planner(order_id: int, conn=Depends(get_conn)):
+    _pdi(conn, order_id)
+    conn.execute("DELETE FROM planner_bookings WHERE pdi_order_id = %s", (order_id,))
 
 
 def link_test_drive(conn, booking_id: Optional[int], vehicle_id: int, drive_id: int) -> None:

@@ -186,6 +186,11 @@ SETTINGS: tuple[Setting, ...] = (
                  "working day (Monday to Friday, plus Saturday / Sunday when they are turned on below)."),
     Setting("planner_day_end", "Working day ends", "Work hours", default="15:30", pattern=TIME_PATTERN,
             pattern_error="write the time as 15:30"),
+    # PDI preparation (0.74.0): how early the reminder to prepare the car comes, in working days.
+    Setting("pdi_prep_days", "Prepare the car: working days before the PDI", "Work hours", int, 1, min=0, max=10,
+            help="The reminder to prepare the car for its PDI (the 🔔 bar, the phone notification) comes this many "
+                 "working days before the PDI date, and the preparation is suggested for that day in the Planner. 0 = on "
+                 "the day. Weekends, public holidays and weekend work follow the settings above and below."),
     # Weekend work (0.72.0, worktime.free_intervals): Saturday / Sunday as working days in the Planner, same hours.
     Setting("work_saturday", "Saturday is a working day", "Work hours", default="off", choices=("on", "off"),
             help="On: work can be booked on Saturdays in the Planner, with the same working day and breaks."),

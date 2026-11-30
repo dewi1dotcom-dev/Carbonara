@@ -402,6 +402,7 @@ const ordersOn = (data, r) => data.orders.filter((o) => (r.kind === 'place' ? o.
 const bookingsOn = (data, r) => (data.bookings || []).filter((b) => (r.kind === 'place' ? b.place_id === r.place_id : b.staff_id === r.staff_id));
 /** A booking is changed by whoever can plan its team (0.73.0); a booking from another team's planner is read-only. */
 const canEditBooking = (data, b) => data.is_admin || (data.my_teams || []).includes(b.team_id);
+const PDI_PREP_COLOR = '#F8BBD0';   // a PDI preparation (no booking type): pink like PDI work orders
 const bookingType = (data, b) => (data.booking_types || []).find((t) => t.id === b.type_id) || null;
 const carText = (b) => [b.registration_number, [b.make, b.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
 /** What dropping a job on a line changes: the mechanic (a person's line) or the place. */
@@ -640,7 +641,7 @@ function bookingBar(p, data, rerender) {
   const what = [typeName, b.title].filter(Boolean).join(' · ');
   const editable = canEditBooking(data, b);
   const handle = p.last && editable ? h('span', { class: 'pl-resize', title: 'Drag to change the time it takes' }) : null;
-  const color = b.type_color || '#B0BEC5';
+  const color = b.type_color || (b.pdi_order_id ? PDI_PREP_COLOR : '#B0BEC5');
   const bar = h('div', {
     class: `pl-job pl-booking${p.cont ? ' cont' : ''}`,
     style: `left:${p.x1}px;width:${p.x2 - p.x1}px;top:${6 + p.row * ROW_H}px;background:${color};color:${textOn(color)};`,
@@ -649,8 +650,11 @@ function bookingBar(p, data, rerender) {
   h('span', { class: 'pl-job-line' },
     h('span', { class: 'pl-job-no' }, b.start.slice(11, 16)), ' ',
     h('span', { class: 'pl-job-text', translate: 'no' }, who || what || '–'),
-    b.test_drive_id ? h('span', { class: 'pl-job-meta' }, h('span', { title: 'Test drive started' }, '🔑')) : null),
-  who && what ? h('span', { class: 'pl-job-line pl-job-what', translate: 'no' }, what) : null,
+    b.test_drive_id ? h('span', { class: 'pl-job-meta' }, h('span', { title: 'Test drive started' }, '🔑')) : null,
+    b.pdi_prepared ? h('span', { class: 'pl-job-meta' }, h('span', { title: 'Prepared for the PDI' }, '✅')) : null),
+  // A PDI preparation (0.74.0) has no type: its own (translated) line.
+  b.pdi_order_id ? h('span', { class: 'pl-job-line pl-job-what' }, 'Prepare for PDI')
+    : who && what ? h('span', { class: 'pl-job-line pl-job-what', translate: 'no' }, what) : null,
   handle);
 
   if (!editable) {
@@ -1108,6 +1112,7 @@ const hoursText = (min) => String(Math.round((min / 60) * 100) / 100).replace('.
 /** Add or change a booking: type (the team's list), time + length, person / place, the car from stock and the
  *  customer when the type asks for them, a title and a note. Test drives: car warnings and "Start test drive". */
 function bookingDialog(b, data, rerender, preset = {}) {
+  if (b?.pdi_order_id) { prepBookingDialog(b, data, rerender); return; }
   const editable = !b || canEditBooking(data, b);
   const types = (data.booking_types || []).filter((t) => t.active || t.id === b?.type_id);
   if (!b && !types.length) { toast('Add booking types first: Options → Booking types', 'error'); return; }
@@ -1307,4 +1312,54 @@ function bookingTypesDialog(data, rerender) {
   const { close } = openDialog(`Booking types · ${data.team.name}`, h('div', {},
     h('p', { class: 'muted small' }, 'Bookings that are not work orders, e.g. everyday tasks, test drives and meetings. The list belongs to this team; the colour fills the booking on the planner.'),
     box, h('div', { class: 'actions spread' }, addBtn, ok)), { wide: true });
+}
+
+/** A PDI preparation on the planner (0.74.0): time, length, person / place; the car and the order come from the PDI.
+ *  Removed here or on the PDI order; it goes away with the order (cancelled, date removed). */
+function prepBookingDialog(b, data, rerender) {
+  let close = () => {};
+  const editable = canEditBooking(data, b);
+  const orderLink = canOpen('#/pdi-orders') ? h('a', { href: `#/pdi-orders?car=${b.vehicle_id}`, onClick: () => close() }, 'Open the PDI order')
+    : canOpen(`#/vehicles/${b.vehicle_id}`) ? h('a', { href: `#/vehicles/${b.vehicle_id}`, onClick: () => close() }, 'Open the car') : null;
+  const head = [
+    h('p', {}, h('strong', {}, 'Prepare for PDI'), ' ', h('span', { translate: 'no' }, carText(b))),
+    b.pdi_prepared ? h('p', {}, h('span', { class: 'badge good' }, '✓ Prepared for the PDI')) : null,
+  ];
+  if (!editable) {
+    ({ close } = openDialog('Prepare for PDI', h('div', {}, head,
+      h('p', { class: 'muted small' }, `${isoNo(b.start.slice(0, 10))} ${b.start.slice(11, 16)}–${b.end.slice(11, 16)}`),
+      orderLink ? h('p', {}, orderLink) : null)));
+    return;
+  }
+  const day = dateInput({ value: b.start.slice(0, 10) });
+  const time = timeInput({ value: b.start.slice(11, 16) });
+  const len = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: hoursText(b.minutes) });
+  const who = personSelect(data, b.staff_id, true);
+  const where = placeSelect(data, b.place_id);
+  const ok = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+  const del = h('button', { class: 'link danger', type: 'button' }, 'Take off the planner');
+  del.addEventListener('click', () => busy(del, async () => {
+    await api.del(`/planner/bookings/${b.id}`);
+    close();
+    await rerender();
+  }));
+  const form = h('form', { class: 'pl-job-dialog' }, head,
+    h('div', { class: 'grid' }, field('Date', day), field('Start', time), field('Hours', len)),
+    h('div', { class: 'grid' }, field('Person', who), placeRows(data).length ? field('Place', where) : null),
+    orderLink ? h('p', {}, orderLink) : null,
+    h('div', { class: 'actions spread' }, del, ok));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const s = len.value.trim().replace(',', '.');
+    const minutes = Math.round(Number(s) * 60);
+    if (!day.value || !time.value) { toast('Enter the date and time', 'error'); return; }
+    if (!s || !Number.isFinite(minutes) || minutes <= 0) { toast('Check the hours', 'error'); return; }
+    if (!who.value && !where.value) { toast('Choose the person or the place', 'error'); return; }
+    busy(ok, async () => {
+      await api.patch(`/planner/bookings/${b.id}`, { start: `${day.value}T${time.value}`, minutes, staff_id: numOrNull(who), place_id: numOrNull(where) });
+      close();
+      await rerender();
+    });
+  });
+  ({ close } = openDialog('Prepare for PDI', form));
 }

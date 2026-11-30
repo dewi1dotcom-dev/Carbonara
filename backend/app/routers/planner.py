@@ -121,7 +121,8 @@ ORDER_SELECT = """SELECT w.id, w.number, w.status, w.title, w.assigned_to, w.pla
 
 # Bookings that aren't work orders (0.73.0; routers/bookings.py changes them).
 BOOKING_SELECT = """SELECT b.id, b.team_id, b.type_id, b.staff_id, b.place_id, b.starts_at, b.minutes, b.title, b.note,
-                           b.vehicle_id, b.customer_name, b.customer_phone, b.test_drive_id,
+                           b.vehicle_id, b.customer_name, b.customer_phone, b.test_drive_id, b.pdi_order_id,
+                           po.prepared_at IS NOT NULL AS pdi_prepared,
                            v.registration_number, v.make, v.model, v.status AS vehicle_status, v.deleted_at AS vehicle_deleted,
                            t.status AS test_drive_status,
                            bt.name AS type_name, bt.name_no AS type_name_no, bt.color AS type_color,
@@ -129,7 +130,8 @@ BOOKING_SELECT = """SELECT b.id, b.team_id, b.type_id, b.staff_id, b.place_id, b
                       FROM planner_bookings b
                       LEFT JOIN booking_types bt ON bt.id = b.type_id
                       LEFT JOIN vehicles v ON v.id = b.vehicle_id
-                      LEFT JOIN test_drives t ON t.id = b.test_drive_id"""
+                      LEFT JOIN test_drives t ON t.id = b.test_drive_id
+                      LEFT JOIN pdi_orders po ON po.id = b.pdi_order_id"""
 
 
 def booking_out(b: dict) -> dict:

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field, field_validator
 
-from .. import mailer, pdisheet, push
+from .. import mailer, pdisheet, push, worktime
 from ..auth import require_admin
 from ..common import (RIGHT_PHOTO_SQL, bad_request, conflict, log_event, not_found, place_in_location, tyre_season,
                       tyre_warning)
@@ -101,6 +101,12 @@ ORDER_SELECT = """
            v.fuel_type, v.wheels, v.registered_marked_at,
            loc.id AS location_id, loc.code AS location_code,
            pp.name AS prep_plate_name, pb.name AS prepared_by_name,
+           (SELECT json_build_object('id', b.id, 'team_id', b.team_id, 'team_name', t.name, 'minutes', b.minutes,
+                                     'start', to_char(b.starts_at AT TIME ZONE 'Europe/Oslo', 'YYYY-MM-DD"T"HH24:MI'),
+                                     'staff_name', s.name, 'place_name', wp.name)
+              FROM planner_bookings b JOIN teams t ON t.id = b.team_id
+              LEFT JOIN staff s ON s.id = b.staff_id LEFT JOIN workshop_places wp ON wp.id = b.place_id
+             WHERE b.pdi_order_id = o.id) AS prep_booking,   -- the preparation on a planner (0.74.0)
            """ + recalls.OPEN_RECALLS_JSON + """
       FROM pdi_orders o
       JOIN vehicles v ON v.id = o.vehicle_id
@@ -340,6 +346,7 @@ def set_booking(order_id: int, body: BookingIn, request: Request, conn=Depends(g
                      "pdi_confirmed_at = NULL, pdi_confirmed_by = NULL, "
                      "status = CASE WHEN sent_at IS NULL THEN 'draft' ELSE 'sent' END WHERE id = %s", (order_id,))
         log_event(conn, row["vehicle_id"], "pdi_booking_cleared", staff_id=_me(request))
+        conn.execute("DELETE FROM planner_bookings WHERE pdi_order_id = %s", (order_id,))  # its preparation (0.74.0)
         _move_work_order(conn, row, _me(request))
         return _order(conn, order_id)
     expected = body.expected_done or body.date + dt.timedelta(days=1)
@@ -578,23 +585,23 @@ class PrepareIn(BaseModel):
 WHEELS_AT_DEALER = ("in_stock", "sales_ordered")  # the dealer has the winter wheels
 
 
-def _next_workday(d: dt.date) -> dt.date:
-    d += dt.timedelta(days=1)
-    while d.weekday() >= 5:  # Saturday, Sunday
-        d += dt.timedelta(days=1)
-    return d
+def prep_until(today: dt.date) -> dt.date:
+    """The last PDI date whose car should be prepared by now: System → Work hours "Prepare the car: working days
+    before the PDI" (`pdi_prep_days`, default 1 = the next working day; a Friday includes Monday). 0.74.0: real working
+    days (weekend work, public holidays), before only Monday–Friday and always 1."""
+    return worktime.add_working_days(today, settings.pdi_prep_days)
 
 
 @router.get("/pdi/prepare-due")
 def prepare_due(conn=Depends(get_conn)):
-    """Booked PDIs up to the next working day whose car isn't prepared yet
-    (on a Friday that includes Monday). Shown as a notification on every page."""
+    """Booked PDIs coming up within `pdi_prep_days` working days whose car isn't prepared yet. Shown as a notification
+    on every page."""
     today = conn.execute("SELECT (now() AT TIME ZONE 'Europe/Oslo')::date AS d").fetchone()["d"]
     return conn.execute(
         ORDER_SELECT + """ WHERE o.status = 'booked' AND o.prepared_at IS NULL AND v.deleted_at IS NULL
                              AND (o.pdi_at AT TIME ZONE 'Europe/Oslo')::date BETWEEN %s AND %s
                            ORDER BY o.pdi_at""",
-        (today, _next_workday(today)),
+        (today, prep_until(today)),
     ).fetchall()
 
 
@@ -649,6 +656,7 @@ def cancel(order_id: int, request: Request, conn=Depends(get_conn)):
     conn.execute("UPDATE pdi_orders SET status = 'cancelled', cancelled_at = now() WHERE id = %s", (order_id,))
     if row["sent_at"]:
         log_event(conn, row["vehicle_id"], "pdi_cancelled", staff_id=_me(request))
+    conn.execute("DELETE FROM planner_bookings WHERE pdi_order_id = %s", (order_id,))  # its preparation (0.74.0)
     if row.get("work_order_id"):  # its work order leaves the planner too, unless work has started on it
         wo = conn.execute("UPDATE work_orders SET status = 'cancelled', updated_at = now(), updated_by = %s "
                           "WHERE id = %s AND status = 'open' RETURNING id", (_me(request), row["work_order_id"])).fetchone()

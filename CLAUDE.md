@@ -256,7 +256,7 @@ backend/
                         hms_chemicals (stoffkartotek: products, data sheets, label scan, sources, exposure register),
                         hms_portal (data sheets from a supplier's EHS portal: lookup, add, newer-sheet check),
                         bookings (planner bookings that aren't work orders: booking types per team, car warnings)
-  migrations/           001…069
+  migrations/           001…070
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -356,6 +356,7 @@ frontend/               no build step; plain ES modules
 | 067 | `hms_chemicals` | `hms_chem_sources` (name, url with {q}, note), `hms_chemicals` (product, barcode, source, hazards: signal word + `h_codes[]`, data sheet file + revision + Norwegian, label photo, risk / substitution dates, amount; `deleted_at` = no longer in use), `hms_exposures` (exposure register: person, period, work, frequency, measures), `hms_profile.chem_printed_on` |
 | 068 | `hms_chem_portal` | `hms_chemicals.portal_file / portal_valid_on / portal_checked_at / portal_error` (the data sheet from a supplier's portal in use) and `newer_file / newer_url / newer_valid_on` (a newer one found) |
 | 069 | `planner_bookings` | `booking_types` (per team: name EN + NO, colour, sort, active, `needs_car`, `needs_customer`, `test_drive`), `planner_bookings` (team, type, person or place, `starts_at` + `minutes`, title, note, car, customer name + phone (wiped after `trash_days`, `customer_wiped_at`), `test_drive_id`) |
+| 070 | `pdi_prep_planner` | `planner_bookings.pdi_order_id` (a PDI preparation on a planner, one per order, ON DELETE CASCADE) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -899,6 +900,19 @@ the server is LAN-only, so no customer phones / public internet).
     Friday includes Monday) that aren't prepared. Refreshed on every navigation, every 15 min
     and on the `carbonara:pdi-changed` event. Also sent to phones from 0.38.0 (`pdi_prep`, see *Phone / PC
     notifications*).
+  - **How early (0.74.0, the user's request):** System → Work hours → "Prepare the car: working days before the PDI"
+    (`pdi_prep_days`, default 1, 0–10). `pdi.prep_until(today)` = `worktime.add_working_days(today, n)` (real working days:
+    `is_working_day` = Monday–Friday + weekend work, not a public holiday of the ticked countries); used by
+    `GET /pdi/prepare-due` and the `pdi_prep` notification. The Today "PDI tomorrow" block is unchanged.
+  - **On a planner (0.74.0, migration 070; the user's request: "add the preparation to the Planner for all teams"):**
+    "📅 Preparation to the planner" on an open PDI with a date (PDI card + PDI orders page, `prepPlannerLine`), and the tick
+    "Add the preparation to the planner next" in "Enter / Change PDI date" (`prepPlannerDialog`). Any team (not only
+    one's own), a person or place line, date / start / hours; the day suggested = the PDI date minus `pdi_prep_days` working
+    days at the start of the working day (`GET /pdi/{id}/prep-planner`). Saved as a planner booking with `pdi_order_id`
+    (one per order, no booking type; `PUT` / `DELETE /pdi/{id}/prep-planner`, any staff). On the planner: pink, "Prepare for
+    PDI", ✅ once the car is prepared (`pdi_prepared` in `BOOKING_SELECT`), its own dialog (`prepBookingDialog`: time,
+    line, "Open the PDI order", "Take off the planner"). Deleted when the PDI date is removed or the order cancelled
+    (and with the order: ON DELETE CASCADE); a new PDI date doesn't move it.
   - **The form:** trade plates (from Settings → Trade plates; it warns if the set is out on a
     test drive, but doesn't block); where the car is (storage spot dropdown, and **choosing
     another spot moves the car**, logged as `moved`) plus a short message; and where the
@@ -2320,6 +2334,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.73.0 | **Planner without work orders + bookings:** teams with Planner but not Work orders can use the planner (workshop jobs shown as blocks without customer details); every team gets its own booking types (e.g. everyday tasks, test drives with a car from stock, meetings) and books them on the planner, with double-booking warnings for cars and "Start test drive" from the booking; customer name + phone deleted automatically (migration 069) |
 | 0.73.1 | New arrival: the inspector is the logged-in user (shown as text, no dropdown; `POST /intake` takes it from the session, `IntakeIn.inspector_id` ignored), like "Moved by" (0.32.2) and "Received by" (0.22.4) |
 | 0.73.2 | Every "who did it" is the logged-in user: test drive / rental "Handed out by", damage repaired, mark as registered and Statens vegvesen "Checked by" show the name instead of a dropdown; completing an inspection, its photos, delete / restore a car, undo repaired and unmark registered also take the person from the session |
+| 0.74.0 | **PDI preparation:** how many working days before the PDI the "prepare the car" reminder comes is set on System → Work hours (weekend work and public holidays counted); a booked PDI's preparation can be put on any team's planner (from the PDI date dialog, the PDI card or the PDI orders page) and shows there with ✅ once prepared (migration 070) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

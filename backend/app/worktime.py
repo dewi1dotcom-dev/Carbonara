@@ -223,6 +223,33 @@ def is_work_weekday(day: date) -> bool:
     return weekend_work()["sat" if wd == 5 else "sun"]
 
 
+def is_working_day(day: date) -> bool:
+    """Monday–Friday (+ Saturday / Sunday when turned on), not a public holiday of the ticked countries (0.74.0)."""
+    return is_work_weekday(day) and not holidays_on(day)
+
+
+def add_working_days(day: date, n: int) -> date:
+    """`n` working days after `day` (0 = `day` itself)."""
+    for _ in range(400):
+        if n <= 0:
+            break
+        day += timedelta(days=1)
+        if is_working_day(day):
+            n -= 1
+    return day
+
+
+def sub_working_days(day: date, n: int) -> date:
+    """`n` working days before `day` (0 = `day` itself)."""
+    for _ in range(400):
+        if n <= 0:
+            break
+        day -= timedelta(days=1)
+        if is_working_day(day):
+            n -= 1
+    return day
+
+
 def free_intervals(day: date, breaks: list[str], window: tuple[int, int],
                    countries: Optional[list[str]] = None) -> list[tuple[datetime, datetime]]:
     """Working time of a day: the window minus the breaks; nothing on Saturdays and Sundays (unless turned on as working
