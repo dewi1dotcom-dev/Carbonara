@@ -339,10 +339,10 @@ def cancel_inspection(inspection_id: int, request: Request, conn=Depends(get_con
 
 @router.post("/inspections/{inspection_id}/photos", status_code=201)
 def upload_photo(
+    request: Request,   # first: it has no default (0.74.1 fix)
     inspection_id: int,
     kind: str = Form(...),
     file: UploadFile = File(...),
-    request: Request,
     conn=Depends(get_conn),
 ):
     if kind not in PHOTO_KINDS:

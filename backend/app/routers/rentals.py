@@ -321,11 +321,11 @@ def remove_rental_car(car_id: int, request: Request, conn=Depends(get_conn)):
 
 @router.post("/rentals", status_code=201)
 def start_rental(
+    request: Request,   # first: it has no default (0.74.1 fix)
     rental_car_id: int = Form(...),
     customer_name: str = Form(...),
     customer_phone: str = Form(...),
     license: UploadFile = File(...),
-    request: Request,
     expected_return: Optional[str] = Form(None),  # "2026-11-20T16:00", Norwegian local time
     odometer_out: Optional[int] = Form(None),
     removed_items: Optional[str] = Form(None),

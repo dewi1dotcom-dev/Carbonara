@@ -187,11 +187,11 @@ def patch_plate(plate_id: int, body: PlatePatch, conn=Depends(get_conn), _admin=
 
 @router.post("/test-drives", status_code=201)
 def start_test_drive(
+    request: Request,   # first: it has no default (0.74.1 fix)
     vehicle_id: int = Form(...),
     customer_name: str = Form(...),
     customer_phone: str = Form(...),
     license: UploadFile = File(...),
-    request: Request,
     odometer_out: Optional[int] = Form(None),
     removed_items: Optional[str] = Form(None),
     added_items: Optional[str] = Form(None),

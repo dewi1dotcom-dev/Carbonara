@@ -169,6 +169,12 @@ There is no automated test suite. Verification has two parts:
      --dump-dom file:///…/check.html 2>log.txt` and look for `FAIL` in the log (`app.js` alone fails at run time on
      the empty page; that is fine). A module loaded with `<script type="module" src>` gives the line number
      (`CONSOLE:<line>`). 0.48.0 shipped with an extra `)` in two files and showed only the top menu.
+   - **Python check (0.74.1): Inkscape ships Python 3.12** (`C:\Program Files\Inkscape\bin\python.exe`, run with `-I`).
+     Before handing over backend changes, `compile()` every file under `backend/app` (syntax) and check that names
+     imported between Carbonara's own modules exist (an `ast` script; the modules are never imported or run, since
+     FastAPI etc. aren't installed). 0.73.2–0.74.0 put `request: Request` after parameters with defaults in three
+     routers (`SyntaxError: non-default argument follows default argument`): the app never started, Caddy answered 502.
+     A new parameter without a default goes **first** in a FastAPI function that has `Form(...)` / `File(...)` parameters.
 2. **Live checks after the user redeploys.**
    - Every `/api` route except `/api/health`, `/api/version` and `/api/auth/*` needs a login
      cookie.
@@ -2335,6 +2341,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.73.1 | New arrival: the inspector is the logged-in user (shown as text, no dropdown; `POST /intake` takes it from the session, `IntakeIn.inspector_id` ignored), like "Moved by" (0.32.2) and "Received by" (0.22.4) |
 | 0.73.2 | Every "who did it" is the logged-in user: test drive / rental "Handed out by", damage repaired, mark as registered and Statens vegvesen "Checked by" show the name instead of a dropdown; completing an inspection, its photos, delete / restore a car, undo repaired and unmark registered also take the person from the session |
 | 0.74.0 | **PDI preparation:** how many working days before the PDI the "prepare the car" reminder comes is set on System → Work hours (weekend work and public holidays counted); a booked PDI's preparation can be put on any team's planner (from the PDI date dialog, the PDI card or the PDI orders page) and shows there with ✅ once prepared (migration 070) |
+| 0.74.1 | Fix: the app didn't start after 0.73.2 / 0.74.0 (HTTP 502): `request: Request` came after parameters with defaults in the test drive, rental and inspection photo routes; backend files are now syntax-checked with Inkscape's Python before handing over |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
