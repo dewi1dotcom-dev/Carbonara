@@ -5,8 +5,8 @@
 // taken out / put in, return check; customer details go to the trash on return
 // and are deleted for good after TRASH_DAYS.
 import {
-  FUEL_TYPES, api, append, busy, cameraPicker, dateInput, euStatus, fmtDate, fmtKm, getInspectorId, h,
-  openDialog, osloTodayIso, session, setInspectorId, showError, timeInput, toast, tyreBadge, WHEELS, wheelsSelect,
+  FUEL_TYPES, api, append, busy, cameraPicker, dateInput, euStatus, fmtDate, fmtKm, h,
+  openDialog, osloTodayIso, session, showError, timeInput, toast, tyreBadge, WHEELS, wheelsSelect,
 } from '../ui.js';
 import { duration, telLink } from './testdrive.js';
 
@@ -318,9 +318,8 @@ function rentForm(c, staff, data, done, cancel) {
   const backTime = timeInput({ id: 'rt-back-time' });
   const odo = h('input', { type: 'number', id: 'rt-odo', min: 0, inputmode: 'numeric', placeholder: 'km' });
   const note = h('input', { type: 'text', id: 'rt-note', maxlength: 500 });
-  const staffSel = h('select', { id: 'rt-staff' }, h('option', { value: '' }, 'Select staff…'),
-    staff.map((s) => h('option', { value: s.id }, s.name)));
-  staffSel.value = staff.some((s) => String(s.id) === getInspectorId()) ? getInspectorId() : '';
+  // 0.73.2 (the user's rule): handed out by = the logged-in user (the server takes it from the session).
+  const staffSel = h('div', { class: 'readonly-value', translate: 'no' }, session.me?.name ?? '');
 
   // EU-kontroll: warn when it has passed, or runs out before the car is due back.
   const euWarn = h('div');
@@ -392,7 +391,7 @@ function rentForm(c, staff, data, done, cancel) {
       h('div', { class: 'field' }, h('label', { for: 'rt-back-time' }, 'Time'), backTime)),
     h('div', { class: 'grid' },
       h('div', { class: 'field' }, h('label', { for: 'rt-odo' }, 'Odometer out (optional)'), odo),
-      h('div', { class: 'field' }, h('label', { for: 'rt-staff' }, 'Handed out by'), staffSel)),
+      h('div', { class: 'field' }, h('label', {}, 'Handed out by'), staffSel)),
     h('div', { class: 'field' }, h('label', { for: 'rt-note' }, 'Note (optional)'), note),
     h('label', { class: 'check', for: 'rt-informed' }, informed,
       h('span', {}, 'The customer has been given the privacy information ',
@@ -416,7 +415,6 @@ function rentForm(c, staff, data, done, cancel) {
       fd.append('customer_phone', phone.value);
       fd.append('license', licenseFile);
       if (backDate.value) fd.append('expected_return', `${backDate.value}T${backTime.value || '16:00'}`);
-      if (staffSel.value) { fd.append('staff_id', staffSel.value); setInspectorId(staffSel.value); }
       if (odo.value) fd.append('odometer_out', odo.value);
       if (note.value.trim()) fd.append('items_note', note.value);
       fd.append('customer_informed', 'true');

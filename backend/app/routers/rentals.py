@@ -20,7 +20,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
 from .. import photostore, vegvesen
-from ..common import (add_tyre_warnings, bad_request, check_staff, clean_phone, conflict, insert_row, not_found,
+from ..common import (add_tyre_warnings, bad_request, clean_phone, conflict, insert_row, not_found,
                       org_no)
 from ..config import settings
 from ..db import get_conn
@@ -325,7 +325,7 @@ def start_rental(
     customer_name: str = Form(...),
     customer_phone: str = Form(...),
     license: UploadFile = File(...),
-    staff_id: Optional[int] = Form(None),
+    request: Request,
     expected_return: Optional[str] = Form(None),  # "2026-11-20T16:00", Norwegian local time
     odometer_out: Optional[int] = Form(None),
     removed_items: Optional[str] = Form(None),
@@ -351,7 +351,7 @@ def start_rental(
             back = dt.datetime.fromisoformat(expected_return.strip()).replace(tzinfo=None, second=0, microsecond=0)
         except ValueError:
             raise bad_request("Expected return: not a valid date and time")
-    check_staff(conn, staff_id)
+    staff_id = _me(request)   # 0.73.2: handed out by = the logged-in user (a sent staff_id is ignored)
     if not conn.execute("SELECT id FROM rental_cars WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
                         (rental_car_id,)).fetchone():
         raise not_found("Rental car")

@@ -3,8 +3,8 @@
 // Customer details go to the trash on return and are deleted for good after
 // TRASH_DAYS.
 import {
-  api, append, busy, cameraPicker, debounce, fmtDate, fmtKm, getInspectorId, h, openDialog, pill,
-  session, setInspectorId, showError, toast, vehicleTitle,
+  api, append, busy, cameraPicker, debounce, fmtDate, fmtKm, h, openDialog, pill,
+  session, showError, toast, vehicleTitle,
 } from '../ui.js';
 
 // Most common by far: the spare set of wheels kept in the car is taken out.
@@ -186,9 +186,8 @@ function startForm(v, staff, data, done, cancel, prefill = null) {
   const phone = h('input', { type: 'tel', id: 'td-phone', required: true, maxlength: 20, inputmode: 'tel', autocomplete: 'off', placeholder: 'e.g. 912 34 567', value: prefill?.customer_phone || null });
   const odo = h('input', { type: 'number', id: 'td-odo', min: 0, inputmode: 'numeric', placeholder: 'km' });
   const note = h('input', { type: 'text', id: 'td-note', maxlength: 500 });
-  const staffSel = h('select', { id: 'td-staff' }, h('option', { value: '' }, 'Select staff…'),
-    staff.map((s) => h('option', { value: s.id }, s.name)));
-  staffSel.value = staff.some((s) => String(s.id) === getInspectorId()) ? getInspectorId() : '';
+  // 0.73.2 (the user's rule): handed out by = the logged-in user (the server takes it from the session).
+  const staffSel = h('div', { class: 'readonly-value', translate: 'no' }, session.me?.name ?? '');
   const removed = itemPicker(REMOVED_PRESETS, 'Taken out of the car for the test drive');
   const added = itemPicker(ADDED_PRESETS, 'Put into the car for the test drive');
 
@@ -269,7 +268,7 @@ function startForm(v, staff, data, done, cancel, prefill = null) {
     added.el,
     h('div', { class: 'grid' },
       h('div', { class: 'field' }, h('label', { for: 'td-odo' }, 'Odometer out (optional)'), odo),
-      h('div', { class: 'field' }, h('label', { for: 'td-staff' }, 'Handed out by'), staffSel)),
+      h('div', { class: 'field' }, h('label', {}, 'Handed out by'), staffSel)),
     h('div', { class: 'field' }, h('label', { for: 'td-note' }, 'Note (optional)'), note),
     h('label', { class: 'check', for: 'td-informed' }, informed,
       h('span', {}, 'The customer has been given the privacy information ',
@@ -291,7 +290,6 @@ function startForm(v, staff, data, done, cancel, prefill = null) {
       fd.append('customer_name', name.value);
       fd.append('customer_phone', phone.value);
       fd.append('license', licenseFile);
-      if (staffSel.value) { fd.append('staff_id', staffSel.value); setInspectorId(staffSel.value); }
       if (odo.value) fd.append('odometer_out', odo.value);
       fd.append('removed_items', JSON.stringify(removed.value()));
       fd.append('added_items', JSON.stringify(added.value()));

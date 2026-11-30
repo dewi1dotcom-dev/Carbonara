@@ -279,14 +279,14 @@ def patch_inspection(inspection_id: int, body: InspectionPatch, conn=Depends(get
 
 
 @router.post("/inspections/{inspection_id}/complete")
-def complete_inspection(inspection_id: int, body: CompleteIn, conn=Depends(get_conn)):
+def complete_inspection(inspection_id: int, body: CompleteIn, request: Request, conn=Depends(get_conn)):
     insp = _open_inspection(conn, inspection_id)
     detail = load_inspection(conn, inspection_id)
     if not detail["ready_to_complete"]:
         todo = ", ".join(c["label"].lower() for c in detail["checklist"] if not c["done"])
         raise conflict(f"Inspection is not complete yet: {todo}")
 
-    staff_id = body.staff_id or insp["inspector_id"]
+    staff_id = request.state.staff["id"]   # 0.73.2: whoever completes it (body.staff_id is ignored)
     vehicle_id = insp["vehicle_id"]
     location = place_in_location(conn, vehicle_id, body.location_id, staff_id)
 
@@ -342,13 +342,13 @@ def upload_photo(
     inspection_id: int,
     kind: str = Form(...),
     file: UploadFile = File(...),
-    uploaded_by: Optional[int] = Form(None),
+    request: Request,
     conn=Depends(get_conn),
 ):
     if kind not in PHOTO_KINDS:
         raise bad_request(f"kind must be one of {', '.join(PHOTO_KINDS)}")
     insp = _open_inspection(conn, inspection_id)
-    _check_staff(conn, uploaded_by)
+    uploaded_by = request.state.staff["id"]   # 0.73.2: the logged-in user (a sent uploaded_by is ignored)
 
     data = file.file.read(settings.max_upload_bytes + 1)
     if len(data) > settings.max_upload_bytes:

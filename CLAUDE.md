@@ -738,7 +738,12 @@ the server is LAN-only, so no customer phones / public internet).
   account and logs out that person's devices.
 - **PIN hashes never leave the server:** use `STAFF_PUBLIC`; never `SELECT * FROM staff` in a
   response.
-- Staff pickers default to the logged-in user (`setInspectorId(me.id)`).
+- **Who did it = the logged-in user (0.73.1–0.73.2, the user's rule):** actions that record a person take it from the
+  session on the server (`request.state.staff`; `me(request)` in `routers/vehicles.py`), never from a staff id the browser
+  sends: arrival (inspector), inspection photos + completing it, test drive / rental "Handed out by" and "Received by",
+  Move car, damage repaired / undone, mark / unmark registered, Statens vegvesen differences, delete / restore a car,
+  storage checks, 12V charging. The screens show the name as text (`.readonly-value`). Dropdowns stay only where
+  choosing someone else is the point (work order mechanic, planner people, HSE responsible, #/hours, reminder staff).
 - **Cookies and HTTPS (0.37.0):** the session and kiosk cookies are `secure` when the request came through
   caddy (`auth.cookie_secure`: `X-Forwarded-Proto: https`), not over plain HTTP on `APP_PORT` (still open while
   devices move over).
@@ -2314,6 +2319,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.72.0 | **Weekend work:** Saturday and Sunday can each be turned on as working days on System → Work hours (same hours and breaks); the Planner then books work on them like any other working day |
 | 0.73.0 | **Planner without work orders + bookings:** teams with Planner but not Work orders can use the planner (workshop jobs shown as blocks without customer details); every team gets its own booking types (e.g. everyday tasks, test drives with a car from stock, meetings) and books them on the planner, with double-booking warnings for cars and "Start test drive" from the booking; customer name + phone deleted automatically (migration 069) |
 | 0.73.1 | New arrival: the inspector is the logged-in user (shown as text, no dropdown; `POST /intake` takes it from the session, `IntakeIn.inspector_id` ignored), like "Moved by" (0.32.2) and "Received by" (0.22.4) |
+| 0.73.2 | Every "who did it" is the logged-in user: test drive / rental "Handed out by", damage repaired, mark as registered and Statens vegvesen "Checked by" show the name instead of a dropdown; completing an inspection, its photos, delete / restore a car, undo repaired and unmark registered also take the person from the session |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

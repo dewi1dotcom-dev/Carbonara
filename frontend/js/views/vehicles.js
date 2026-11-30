@@ -10,7 +10,7 @@ import { recallBadge, recallsCard } from './recalls.js';
 import { batteryCard, storageCard } from './storagecare.js';
 import { newWorkOrderDialog, workOrdersCard } from './workorders.js';
 import {
-  api, append, badge, busy, canOpen, canSee, CONDITION, session, dateInput, osloTodayIso, duplicateNotice, finnLink, finnUrl, serviceStatus, debounce, euStatus, fmtDate, fmtKm, FUEL_TYPES, getInspectorId, h, openDialog, photoUrl, pill,
+  api, append, badge, busy, canOpen, canSee, CONDITION, session, dateInput, osloTodayIso, duplicateNotice, finnLink, finnUrl, serviceStatus, debounce, euStatus, fmtDate, fmtKm, FUEL_TYPES, h, openDialog, photoUrl, pill,
   readyBadge, regStatus, showError, spotLabel, STATUS,
   toast, tyreBadge, vehicleTitle, viewPhoto, WHEELS, wheelsSelect,
 } from '../ui.js';
@@ -256,17 +256,8 @@ const SYNC_TEXT = {
 };
 
 
-/** Staff picker, preselecting the person last chosen on this device. */
-function staffSelect(id) {
-  const sel = h('select', { id }, h('option', { value: '' }, 'Loading…'));
-  api.get('/staff').then((staff) => {
-    // replaceChildren() does not accept arrays, so spread the options.
-    sel.replaceChildren(h('option', { value: '' }, 'Select…'), ...staff.map((s) => h('option', { value: s.id }, s.name)));
-    if (staff.some((s) => String(s.id) === getInspectorId())) sel.value = getInspectorId();
-  }).catch(showError);
-  return sel;
-}
-const staffId = (sel) => (sel.value ? Number(sel.value) : null);
+/** Who did it: always the logged-in user (0.73.2, the user's rule; the server takes it from the session). */
+const staffSelect = () => h('div', { class: 'readonly-value', translate: 'no' }, session.me?.name ?? '');
 
 /** Edit vehicle details. Where Statens vegvesen has a different value, it is
  *  shown under the field with a one-tap "use" link. */
@@ -447,8 +438,7 @@ async function deleteVehicle(v) {
   if (!confirm(`Delete this car?\n\n${name}\n\nIt moves to "Recently deleted" and can be restored from there. `
     + 'After that period it is removed for good, with its inspections, photos and history.')) return;
   try {
-    const me = getInspectorId();
-    await api.del(`/vehicles/${v.id}${me ? `?staff_id=${me}` : ''}`);
+    await api.del(`/vehicles/${v.id}`);
     toast(`${vehicleTitle(v)} moved to Recently deleted`, 'success');
     location.hash = '#/vehicles';
   } catch (e) { showError(e); }
@@ -461,8 +451,7 @@ export async function deletedView(el) {
   const render = (items) => list.replaceChildren(...(items.length ? items.map((v) => {
     const restoreBtn = h('button', { class: 'btn', type: 'button' }, 'Restore');
     restoreBtn.addEventListener('click', () => busy(restoreBtn, async () => {
-      const me = getInspectorId();
-      const res = await api.post(`/vehicles/${v.id}/restore${me ? `?staff_id=${me}` : ''}`);
+      const res = await api.post(`/vehicles/${v.id}/restore`);
       toast(res.current_location ? `Restored to ${res.current_location.code}` : 'Restored (off site — use Move to place it)', 'success');
       location.hash = `#/vehicles/${v.id}`;
     }));
@@ -495,18 +484,18 @@ export async function deletedView(el) {
 
 function repairDialog(d, done) {
   const note = h('textarea', { id: 'repair-note', rows: 3, maxlength: 1000, placeholder: 'Optional, e.g. "Repainted by workshop"' });
-  const staffSel = staffSelect('repair-staff');
+  const staffSel = staffSelect();
   const okBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Mark repaired');
   const form = h('form', { class: 'form' },
     h('p', {}, h('strong', {}, PANEL_LABELS[d.panel] ?? d.panel), ` — ${d.damage_type}, ${d.severity}`,
       d.description ? ` — ${d.description}` : ''),
     h('label', { for: 'repair-note' }, 'Repair note'), note,
-    h('label', { for: 'repair-staff' }, 'Marked by'), staffSel,
+    h('label', {}, 'Marked by'), staffSel,
     h('div', { class: 'actions' }, okBtn));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(okBtn, async () => {
-      await api.post(`/damages/${d.id}/repaired`, { note: note.value.trim() || null, staff_id: staffId(staffSel) });
+      await api.post(`/damages/${d.id}/repaired`, { note: note.value.trim() || null });
       close();
       toast('Damage marked as repaired', 'success');
       done();
@@ -516,18 +505,18 @@ function repairDialog(d, done) {
 }
 
 function markDialog(v, done) {
-  const staffSel = staffSelect('reg-staff');
+  const staffSel = staffSelect();
   const okBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Mark as registered');
   const form = h('form', { class: 'form' },
     h('p', {}, `Confirm that ${vehicleTitle(v)} (${v.vin}) has been registered in Norway.`),
     h('p', { class: 'muted small' },
       'Technical data, registration number and EU-kontroll dates will then be fetched from Statens vegvesen and kept up to date automatically.'),
-    h('label', { for: 'reg-staff' }, 'Marked by'), staffSel,
+    h('label', {}, 'Marked by'), staffSel,
     h('div', { class: 'actions' }, okBtn));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(okBtn, async () => {
-      const res = await api.post(`/vehicles/${v.id}/registered`, { staff_id: staffId(staffSel) });
+      const res = await api.post(`/vehicles/${v.id}/registered`, {});
       close();
       const st = res.registry?.sync_status;
       if (!res.registry_configured) toast('Marked as registered. Registry sync starts once the API key is configured.');
@@ -558,14 +547,14 @@ function mismatchCard(v, rerender) {
   const list = v.registry_mismatches || [];
   if (!list.length) return null;
   const checks = {};
-  const staffSel = staffSelect('mm-staff');
+  const staffSel = staffSelect();
   const useBtn = h('button', { class: 'btn primary', type: 'button' }, 'Use Statens vegvesen');
   const keepBtn = h('button', { class: 'btn', type: 'button' }, 'Keep ours');
   const send = (btn, mode) => {
     const chosen = list.filter((m) => checks[m.field].checked).map((m) => m.field);
     if (!chosen.length) { toast('Tick at least one field', 'error'); return; }
     busy(btn, async () => {
-      await api.post(`/vehicles/${v.id}/registry/resolve`, { [mode]: chosen, staff_id: staffId(staffSel) });
+      await api.post(`/vehicles/${v.id}/registry/resolve`, { [mode]: chosen });
       toast(mode === 'use' ? 'Updated from Statens vegvesen' : 'Kept our values', 'success');
       rerender();
     });
@@ -590,7 +579,7 @@ function mismatchCard(v, rerender) {
           h('td', { class: 'old' }, m.current ?? '–'),
           h('td', { class: 'strong' }, m.registry));
       })))),
-    h('div', { class: 'inline mm-staff' }, h('label', { for: 'mm-staff' }, 'Checked by'), staffSel),
+    h('div', { class: 'inline mm-staff' }, h('label', {}, 'Checked by'), staffSel),
     h('div', { class: 'actions' }, keepBtn, useBtn));
 }
 
@@ -609,8 +598,7 @@ function repairedList(v, rerender) {
         onClick: async () => {
           if (!confirm('Undo "repaired"? The damage will be listed as known damage again.')) return;
           try {
-            const me = getInspectorId();
-            await api.del(`/damages/${d.id}/repaired${me ? `?staff_id=${me}` : ''}`);
+            await api.del(`/damages/${d.id}/repaired`);
             toast('Repair undone', 'success');
             rerender();
           } catch (e) { showError(e); }
@@ -774,8 +762,7 @@ function registryCard(v, rerender) {
       onClick: async () => {
         if (!confirm('Remove the "registered" mark? Registry data already fetched is kept, but syncing stops.')) return;
         try {
-          const me = getInspectorId();
-          await api.del(`/vehicles/${v.id}/registered${me ? `?staff_id=${me}` : ''}`);
+          await api.del(`/vehicles/${v.id}/registered`);
           rerender();
         } catch (e) { showError(e); }
       },
@@ -803,7 +790,7 @@ function topActions(v, pdiData, pdiOpts, rerender) {
 async function startArrival(v, btn) {
   await busy(btn, async () => {
     const res = await api.post('/intake', {
-      vin: v.vin, inspector_id: session.me?.id || Number(getInspectorId()),
+      vin: v.vin,
       vin_source: 'manual', use_registry: true,
     });
     location.hash = `#/inspections/${res.inspection_id}`;

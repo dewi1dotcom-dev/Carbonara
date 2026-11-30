@@ -18,6 +18,12 @@ from ..schemas import MarkRegisteredIn, MoveIn, RepairIn, ResolveMismatchIn, Veh
 log = logging.getLogger("carbonara.vehicles")
 router = APIRouter(tags=["vehicles"])
 
+
+def me(request: Request) -> int:
+    """The logged-in staff member: who did it is always the session user (0.73.2, the user's rule), never a staff id
+    sent by the browser."""
+    return request.state.staff["id"]
+
 # The latest recorded mileage, from wherever it was entered: arrival inspection, service, test drive
 # (out and back) or PDI done. Newest date wins (a service has a date only: midnight that day).
 LATEST_KM_SQL = """
@@ -271,9 +277,10 @@ def finn_search_url(vehicle: dict) -> Optional[str]:
 # --------------------------------------------------------------------------- #
 
 @router.delete("/vehicles/{vehicle_id}", status_code=204)
-def delete_vehicle(vehicle_id: int, staff_id: Optional[int] = None, conn=Depends(get_conn)):
+def delete_vehicle(vehicle_id: int, request: Request, conn=Depends(get_conn)):
     """Move a car to Recently deleted. It is removed for good, with photos,
     after TRASH_DAYS unless it is restored."""
+    staff_id = me(request)
     vehicle = conn.execute(
         "SELECT * FROM vehicles WHERE id = %s AND deleted_at IS NULL FOR UPDATE", (vehicle_id,)
     ).fetchone()
@@ -301,8 +308,9 @@ def list_deleted(conn=Depends(get_conn)):
 
 
 @router.post("/vehicles/{vehicle_id}/restore")
-def restore_vehicle(vehicle_id: int, staff_id: Optional[int] = None, conn=Depends(get_conn)):
+def restore_vehicle(vehicle_id: int, request: Request, conn=Depends(get_conn)):
     """Bring a car back from Recently deleted, into its old spot if there is room."""
+    staff_id = me(request)
     vehicle = conn.execute(
         "SELECT * FROM vehicles WHERE id = %s AND deleted_at IS NOT NULL FOR UPDATE", (vehicle_id,)
     ).fetchone()
@@ -369,9 +377,10 @@ def retention_info(conn=Depends(get_conn)):
 # --------------------------------------------------------------------------- #
 
 @router.post("/vehicles/{vehicle_id}/registered")
-def mark_registered(vehicle_id: int, body: MarkRegisteredIn, conn=Depends(get_conn)):
+def mark_registered(vehicle_id: int, body: MarkRegisteredIn, request: Request, conn=Depends(get_conn)):
     """Sales marks the car as registered in Norway. This enables registry sync
     and runs a first sync immediately when an API key is configured."""
+    body.staff_id = me(request)
     vehicle = conn.execute("SELECT * FROM vehicles WHERE id = %s FOR UPDATE", (vehicle_id,)).fetchone()
     if not vehicle:
         raise not_found("Vehicle")
@@ -394,8 +403,9 @@ def mark_registered(vehicle_id: int, body: MarkRegisteredIn, conn=Depends(get_co
 
 
 @router.delete("/vehicles/{vehicle_id}/registered")
-def unmark_registered(vehicle_id: int, staff_id: Optional[int] = None, conn=Depends(get_conn)):
+def unmark_registered(vehicle_id: int, request: Request, conn=Depends(get_conn)):
     """Undo a mistaken 'registered' mark. Registry data already fetched is kept."""
+    staff_id = me(request)
     vehicle = conn.execute("SELECT * FROM vehicles WHERE id = %s FOR UPDATE", (vehicle_id,)).fetchone()
     if not vehicle:
         raise not_found("Vehicle")
@@ -476,7 +486,8 @@ def move_vehicle(vehicle_id: int, body: MoveIn, request: Request, conn=Depends(g
 
 
 @router.post("/damages/{damage_id}/repaired")
-def mark_damage_repaired(damage_id: int, body: RepairIn, conn=Depends(get_conn)):
+def mark_damage_repaired(damage_id: int, body: RepairIn, request: Request, conn=Depends(get_conn)):
+    body.staff_id = me(request)
     damage = conn.execute("SELECT * FROM damages WHERE id = %s FOR UPDATE", (damage_id,)).fetchone()
     if not damage:
         raise not_found("Damage")
@@ -493,8 +504,9 @@ def mark_damage_repaired(damage_id: int, body: RepairIn, conn=Depends(get_conn))
 
 
 @router.delete("/damages/{damage_id}/repaired")
-def undo_damage_repaired(damage_id: int, staff_id: Optional[int] = None, conn=Depends(get_conn)):
+def undo_damage_repaired(damage_id: int, request: Request, conn=Depends(get_conn)):
     """Undo a repair marked by mistake: the damage is open again."""
+    staff_id = me(request)
     damage = conn.execute("SELECT * FROM damages WHERE id = %s FOR UPDATE", (damage_id,)).fetchone()
     if not damage:
         raise not_found("Damage")
@@ -510,8 +522,9 @@ def undo_damage_repaired(damage_id: int, staff_id: Optional[int] = None, conn=De
 
 
 @router.post("/vehicles/{vehicle_id}/registry/resolve")
-def resolve_registry_mismatch(vehicle_id: int, body: ResolveMismatchIn, conn=Depends(get_conn)):
+def resolve_registry_mismatch(vehicle_id: int, body: ResolveMismatchIn, request: Request, conn=Depends(get_conn)):
     """Staff confirm differences from Statens vegvesen: use theirs or keep ours."""
+    body.staff_id = me(request)
     if not conn.execute("SELECT 1 FROM vehicles WHERE id = %s", (vehicle_id,)).fetchone():
         raise not_found("Vehicle")
     check_staff(conn, body.staff_id)

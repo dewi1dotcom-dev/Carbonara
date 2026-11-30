@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 from .. import licenselib, photostore
 from ..auth import require_admin
-from ..common import (bad_request, check_staff, clean_phone, conflict, insert_row, log_event, not_found,
+from ..common import (bad_request, clean_phone, conflict, insert_row, log_event, not_found,
                       purge_test_drive_customer)
 from ..common import org_no
 from ..config import settings
@@ -191,7 +191,7 @@ def start_test_drive(
     customer_name: str = Form(...),
     customer_phone: str = Form(...),
     license: UploadFile = File(...),
-    staff_id: Optional[int] = Form(None),
+    request: Request,
     odometer_out: Optional[int] = Form(None),
     removed_items: Optional[str] = Form(None),
     added_items: Optional[str] = Form(None),
@@ -213,7 +213,7 @@ def start_test_drive(
         raise bad_request("Odometer reading is not valid")
     removed, added = _items(removed_items, "Removed items"), _items(added_items, "Added items")
     note = (items_note or "").strip()[:500] or None
-    check_staff(conn, staff_id)
+    staff_id = request.state.staff["id"]   # 0.73.2: handed out by = the logged-in user (a sent staff_id is ignored)
     vehicle = conn.execute("SELECT id FROM vehicles WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
                            (vehicle_id,)).fetchone()
     if not vehicle:

@@ -25,7 +25,7 @@ export async function intakeView(el) {
     h('span', {}, 'This car is from before the 17-character VIN, so Carbonara can’t check the number itself. It is taken as Statens vegvesen has it. Compare it with the number on the car before you start.'),
     h('label', { class: 'check' }, chassisCheck, h('span', {}, 'I have checked the chassis number on the car')));
 
-  const inspectorName = h('p', { class: 'inspector-name', translate: 'no' }, h('strong', {}, me?.name || ''));
+  const inspectorName = h('div', { class: 'readonly-value', translate: 'no' }, me?.name ?? '');
 
   const vinInput = h('input', {
     id: 'vin', class: 'vin-input mono', maxlength: 24, autocomplete: 'off', spellcheck: 'false',

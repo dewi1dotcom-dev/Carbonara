@@ -3,7 +3,7 @@
 import { carDiagram, DIAGRAM_PANELS, EXTRA_PANELS, PANEL_LABELS } from '../diagram.js';
 import { checkDialog } from './storagecare.js';
 import {
-  api, busy, cameraPicker, CONDITION, dateInput, osloTodayIso, duplicateNotice, fmtDate, fmtKm, FUEL_TYPES, getInspectorId, h, openDialog, photoUrl, pill,
+  api, busy, cameraPicker, CONDITION, dateInput, osloTodayIso, duplicateNotice, fmtDate, fmtKm, FUEL_TYPES, h, openDialog, photoUrl, pill,
   showError, spotLabel, toast, vehicleTitle, viewPhoto, wheelsSelect,
 } from '../ui.js';
 
@@ -170,8 +170,6 @@ export async function inspectionView(el, [id]) {
       const fd = new FormData();
       fd.append('kind', kind);
       fd.append('file', file);
-      const me = getInspectorId();
-      if (me) fd.append('uploaded_by', me);
       const photo = await api.postForm(`/inspections/${id}/photos`, fd);
       await reload();
       return photo;
@@ -409,7 +407,6 @@ export async function inspectionView(el, [id]) {
       busy(completeBtn, async () => {
         data = await api.post(`/inspections/${id}/complete`, {
           location_id: Number(locSel.value),
-          staff_id: getInspectorId() ? Number(getInspectorId()) : null,
         });
         toast(`Stored at ${data.current_location?.code}`, 'success');
         rerenderAll();
