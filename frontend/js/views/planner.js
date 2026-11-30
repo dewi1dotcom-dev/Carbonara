@@ -15,6 +15,7 @@ import { fmtDuration } from './hours.js';
 import { jobTypeName, jobTypes, newWorkOrderDialog, partsReadyBar, woBadge } from './workorders.js';
 import { mapWithPin, optText } from './deliveries.js';
 import { lookupUrl } from './recalls.js';
+import { prepTooLate } from './pdi.js';
 
 const GAP = 14;          // between days
 const SNAP = 15;         // minutes
@@ -714,7 +715,7 @@ function bookingBar(p, data, rerender) {
 }
 
 /** The server's car warnings after saving a booking (already booked, out on a test drive, not in stock). */
-const showWarnings = (r) => (r?.warnings || []).forEach((w) => toast(w, 'error'));  // one each, so each is translated
+const showWarnings = (r) => { if (!prepTooLate(r)) (r?.warnings || []).forEach((w) => toast(w, 'error')); };  // one each, so each is translated
 
 // ---------------------------------------------------------------- not planned
 
@@ -762,10 +763,13 @@ function unplannedCard(data, rerender) {
 
 /** "PDI Prep · reg. no. (or VIN) · customer" (0.74.2): the car's preparation before its PDI, for any team. */
 const prepText = (p) => [p.registration_number || p.vin, p.customer_name].filter(Boolean).join(' · ');
-/** Put a PDI preparation on a line of this planner (the PDI order keeps one; 1 hour by default). */
-const putPrep = (p, data, at, line, minutes = 60) => api.put(`/pdi/${p.pdi_order_id}/prep-planner`, {
-  team_id: data.team.id, start: at, minutes, ...line,
-});
+/** Put a PDI preparation on a line of this planner (the PDI order keeps one; 1 hour by default). 0.74.4: placed so it
+ *  ends after the PDI = back in Not planned, with the warning (prepTooLate). */
+const putPrep = async (p, data, at, line, minutes = 60) => {
+  const r = await api.put(`/pdi/${p.pdi_order_id}/prep-planner`, { team_id: data.team.id, start: at, minutes, ...line });
+  prepTooLate(r);
+  return r;
+};
 const laneLine = (lane) => (lane.dataset.kind === 'place' ? { place_id: Number(lane.dataset.id) } : { staff_id: Number(lane.dataset.id) });
 
 function prepItem(p, data, rerender) {
@@ -1458,7 +1462,7 @@ function prepBookingDialog(b, data, rerender) {
     if (!s || !Number.isFinite(minutes) || minutes <= 0) { toast('Check the hours', 'error'); return; }
     if (!who.value && !where.value) { toast('Choose the person or the place', 'error'); return; }
     busy(ok, async () => {
-      await api.patch(`/planner/bookings/${b.id}`, { start: `${day.value}T${time.value}`, minutes, staff_id: numOrNull(who), place_id: numOrNull(where) });
+      showWarnings(await api.patch(`/planner/bookings/${b.id}`, { start: `${day.value}T${time.value}`, minutes, staff_id: numOrNull(who), place_id: numOrNull(where) }));
       close();
       await rerender();
     });

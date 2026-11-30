@@ -322,16 +322,31 @@ export async function prepPlannerDialog(o, done) {
     if (!s || !Number.isFinite(minutes) || minutes <= 0) { toast('Check the hours', 'error'); return; }
     const id = Number(line.value.slice(1));
     busy(save, async () => {
-      await api.put(`/pdi/${o.id}/prep-planner`, {
+      const r = await api.put(`/pdi/${o.id}/prep-planner`, {
         team_id: Number(team.value), start: `${date.value}T${time.value}`, minutes,
         ...(line.value[0] === 's' ? { staff_id: id } : { place_id: id }),
       });
       close();
-      toast('The preparation is on the planner', 'success');
+      if (!prepTooLate(r)) toast('The preparation is on the planner', 'success');
       await done();
     });
   });
   const { close } = openDialog('Preparation in the planner', form);
+}
+
+/** 0.74.4 (the user's rule): a PDI Prep placed so it ends after the PDI isn't kept; the server puts it back in "Not
+ *  planned" and answers `back_to_unplanned` + the PDI's time. Shows the warning; true when that happened. */
+export function prepTooLate(r) {
+  if (!r?.back_to_unplanned) return false;
+  const [d, t] = String(r.pdi_local || '').split('T');
+  const ok = h('button', { class: 'btn primary', type: 'button', onClick: () => close() }, 'OK');
+  const { close } = openDialog('PDI Prep after the PDI', h('div', {},
+    h('div', { class: 'notice warn' },
+      h('strong', {}, h('span', {}, 'PDI'), ` ${d ? d.split('-').reverse().join('.') : ''} ${(t || '').slice(0, 5)}`)),
+    h('p', {}, 'The car has to be prepared before the time of the PDI.'),
+    h('p', { class: 'muted' }, 'The PDI Prep has been put back in “Not planned”.'),
+    h('div', { class: 'actions' }, ok)));
+  return true;
 }
 
 /** "📅 Preparation in the planner: dd.mm.yyyy HH:MM · Name (Team) · Change", or the button to put it there. */

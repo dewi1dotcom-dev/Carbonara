@@ -927,6 +927,11 @@ the server is LAN-only, so no customer phones / public internet).
     planner's team), tap (`prepPlaceDialog`, day suggested from `pdi_prep_days`) or pick it in the empty-spot dialog. On
     the board: "PDI Prep", reg. no. / VIN, customer. "Take off the planner" puts it back in Not planned. The PDI card says
     "PDI Prep: waiting in Not planned" (+ "Plan it here" = the team dialog); the tick in the PDI date dialog is gone.
+    **Not after the PDI (0.74.4, the user's rule):** a PDI Prep placed so it ends after the PDI's time isn't kept
+    (`bookings.prep_too_late` in `PUT /pdi/{id}/prep-planner` and `PATCH /planner/bookings/{id}`): it is deleted, so it is
+    back in Not planned, and the answer `{back_to_unplanned, pdi_local}` opens the warning `prepTooLate` (pdi.js: PDI date +
+    time, "The car has to be prepared before the time of the PDI"). A PDI date moved earlier than its planned prep does the
+    same (`pdi._drop_late_prep` in `set_booking` and `follow_work_order`), without a warning.
     The 🔔 bar (0.18.0) is hidden on `#/planner` (0.74.3, the user's rule "for now": `refreshNotify` in `app.js`), shown on every
     other page.
   - **The form:** trade plates (from Settings → Trade plates; it warns if the set is out on a
@@ -2354,6 +2359,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.74.1 | Fix: the app didn't start after 0.73.2 / 0.74.0 (HTTP 502): `request: Request` came after parameters with defaults in the test drive, rental and inspection photo routes; backend files are now syntax-checked with Inkscape's Python before handing over |
 | 0.74.2 | PDI preparation as "PDI Prep · reg. no. (or VIN) · customer" in Not planned on every team's planner, dragged onto a line (instead of the dialog / tick from 0.74.0) |
 | 0.74.3 | The 🔔 "prepare the car" bar is hidden on the planner page (still on every other page) |
+| 0.74.4 | PDI Prep placed after the PDI: a warning with the PDI date and time ("the car has to be prepared before the time of the PDI") and the prep goes back to Not planned; also when the PDI date moves earlier than the prep |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

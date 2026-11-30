@@ -367,7 +367,16 @@ def set_booking(order_id: int, body: BookingIn, request: Request, conn=Depends(g
     recalls.request_check(conn, row["vehicle_id"], "pdi")  # a fresh recall check before the car goes to the workshop
     pdi_sheets.save_work_order(conn, order_id, _me(request), body.work_order)
     _move_work_order(conn, row, _me(request))
+    _drop_late_prep(conn, order_id)
     return _order(conn, order_id)
+
+
+def _drop_late_prep(conn, order_id: int) -> None:
+    """0.74.4 (the user's rule): the car must be prepared before the PDI. When the PDI date moves earlier than its PDI
+    Prep on a planner, the prep goes back to Not planned (planner.pdi_preps lists it again)."""
+    conn.execute("""DELETE FROM planner_bookings b USING pdi_orders o
+                     WHERE b.pdi_order_id = o.id AND o.id = %s AND o.pdi_at IS NOT NULL
+                       AND b.starts_at + make_interval(mins => b.minutes) > o.pdi_at""", (order_id,))
 
 
 def _move_work_order(conn, row: dict, staff_id: Optional[int]) -> None:
@@ -406,6 +415,7 @@ def follow_work_order(conn, pdi_order_id: int, planned_at, staff_id: Optional[in
     log_event(conn, row["vehicle_id"], "pdi_date_confirmed", staff_id=staff_id,
               data={"pdi_at": planned_at.isoformat(), "work_order": row["work_order"] or str(number),
                     "source": "planner"})
+    _drop_late_prep(conn, pdi_order_id)
     if row["pdi_at"] is None:
         recalls.request_check(conn, row["vehicle_id"], "pdi")
     o = _order(conn, pdi_order_id)

@@ -221,6 +221,10 @@ def edit_booking(booking_id: int, body: BookingIn, conn=Depends(get_conn), staff
     start = _parse_start(sent.pop("start")) if sent.get("start") else old["starts_at"]
     v = _clean(conn, old["team_id"], {**old, **sent})
     minutes = sent.get("minutes") or old["minutes"]
+    if old["pdi_order_id"] and (late := prep_too_late(conn, old["pdi_order_id"], start, minutes)):
+        # 0.74.4 (the user's rule): a PDI Prep must be done before the PDI: back to Not planned, with a warning
+        conn.execute("DELETE FROM planner_bookings WHERE id = %s", (booking_id,))
+        return late
     conn.execute(
         """UPDATE planner_bookings SET type_id = %s, staff_id = %s, place_id = %s, starts_at = %s, minutes = %s,
                   title = %s, note = %s, vehicle_id = %s, customer_name = %s, customer_phone = %s,
@@ -241,6 +245,16 @@ def delete_booking(booking_id: int, conn=Depends(get_conn), staff=Depends(requir
 # The preparation of a booked PDI on a planner (0.74.0, migration 070; the user's request: "when a PDI is booked, make
 # it possible to add the preparation to the Planner for all teams"): any team's planner, whoever books the PDI.
 # --------------------------------------------------------------------------- #
+
+def prep_too_late(conn, order_id: int, start: datetime, minutes: int) -> Optional[dict]:
+    """0.74.4 (the user's rule): the car must be prepared before the time of the PDI. A PDI Prep that would end after
+    it isn't kept on the planner (it goes back to Not planned); the answer says so, with the PDI's date and time."""
+    o = conn.execute("SELECT pdi_at FROM pdi_orders WHERE id = %s", (order_id,)).fetchone()
+    if not o or not o["pdi_at"] or start + timedelta(minutes=minutes) <= o["pdi_at"]:
+        return None
+    return {"id": None, "back_to_unplanned": True,
+            "pdi_local": o["pdi_at"].astimezone(worktime.OSLO).strftime("%Y-%m-%dT%H:%M")}
+
 
 def _pdi(conn, order_id: int) -> dict:
     o = conn.execute("SELECT id, vehicle_id, status, pdi_at FROM pdi_orders WHERE id = %s", (order_id,)).fetchone()
@@ -291,6 +305,10 @@ def save_prep_planner(order_id: int, body: PrepPlannerIn, request: Request, conn
                                     "vehicle_id": o["vehicle_id"]})
     me = request.state.staff["id"]
     old = conn.execute("SELECT id FROM planner_bookings WHERE pdi_order_id = %s FOR UPDATE", (order_id,)).fetchone()
+    if late := prep_too_late(conn, order_id, start, body.minutes):
+        # 0.74.4: not after the PDI: (back) in Not planned, with a warning
+        conn.execute("DELETE FROM planner_bookings WHERE pdi_order_id = %s", (order_id,))
+        return late
     if old:
         conn.execute("""UPDATE planner_bookings SET team_id = %s, staff_id = %s, place_id = %s, starts_at = %s,
                                minutes = %s, updated_at = now(), updated_by = %s WHERE id = %s""",
