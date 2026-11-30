@@ -2313,6 +2313,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.71.1 | Planner: "Show Saturday and Sunday" in Options (ticked by default, kept per browser, `localStorage` `carbonara.planner.noWeekends`); unticked, the board shows weekdays only (one / three day views = that many weekdays, a weekend start moves to Monday, ◀ ▶ skip weekends); the month calendar keeps every day |
 | 0.72.0 | **Weekend work:** Saturday and Sunday can each be turned on as working days on System → Work hours (same hours and breaks); the Planner then books work on them like any other working day |
 | 0.73.0 | **Planner without work orders + bookings:** teams with Planner but not Work orders can use the planner (workshop jobs shown as blocks without customer details); every team gets its own booking types (e.g. everyday tasks, test drives with a car from stock, meetings) and books them on the planner, with double-booking warnings for cars and "Start test drive" from the booking; customer name + phone deleted automatically (migration 069) |
+| 0.73.1 | New arrival: the inspector is the logged-in user (shown as text, no dropdown; `POST /intake` takes it from the session, `IntakeIn.inspector_id` ignored), like "Moved by" (0.32.2) and "Received by" (0.22.4) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

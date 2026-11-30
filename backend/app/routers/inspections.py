@@ -157,7 +157,9 @@ def _first_arrival(conn, vehicle_id: int, inspection_id: int) -> bool:
 # --------------------------------------------------------------------------- #
 
 @router.post("/intake", status_code=201)
-def start_intake(body: IntakeIn, conn=Depends(get_conn)):
+def start_intake(body: IntakeIn, request: Request, conn=Depends(get_conn)):
+    # 0.73.1 (the user's rule): the inspector is whoever is logged in, not a choice on the arrival screen.
+    body.inspector_id = request.state.staff["id"]
     vin = vinlib.normalize(body.vin)
     older = False
     if not vinlib.is_valid_format(vin):

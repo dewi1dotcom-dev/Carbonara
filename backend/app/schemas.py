@@ -116,7 +116,7 @@ class VehicleDetails(_Clean):
 
 class IntakeIn(BaseModel):
     vin: str
-    inspector_id: int
+    inspector_id: Optional[int] = None   # ignored since 0.73.1: the inspector is the logged-in user
     vin_source: Literal["manual", "barcode", "ocr", "registry"] = "manual"
     vehicle: Optional[VehicleDetails] = None
     # Fetch Statens vegvesen data when the inspection starts. accept_fields are

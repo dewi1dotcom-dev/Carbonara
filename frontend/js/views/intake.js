@@ -1,8 +1,8 @@
 // Step 0 of an arrival: identify the car by VIN (typed, read from a photo, or
 // found from the registration number) and pull its data from Statens vegvesen.
 import {
-  api, badge, busy, cameraPicker, debounce, duplicateNotice, euStatus, fmtDate, getInspectorId, h, normalizeVin, regStatus,
-  setInspectorId, showError, STATUS, vehicleTitle, vinCheckDigitOk, vinFormatOk,
+  api, badge, busy, cameraPicker, debounce, duplicateNotice, euStatus, fmtDate, h, normalizeVin, regStatus, session,
+  showError, STATUS, vehicleTitle, vinCheckDigitOk, vinFormatOk,
 } from '../ui.js';
 
 const FIELD_LABELS = {
@@ -10,15 +10,8 @@ const FIELD_LABELS = {
 };
 
 export async function intakeView(el) {
-  const staff = await api.get('/staff');
-  if (!staff.length) {
-    el.append(
-      h('h1', {}, 'New arrival'),
-      h('div', { class: 'card notice warn' },
-        'Add at least one staff member before starting inspections. ',
-        h('a', { href: '#/settings' }, 'Go to settings')));
-    return;
-  }
+  // 0.73.1 (the user's rule): the inspector is whoever is logged in (the server takes it from the session).
+  const me = session.me;
 
   // registry: Statens vegvesen lookup for the current VIN; accept: checkboxes
   // for differences the inspector confirms (take the registry value).
@@ -32,10 +25,7 @@ export async function intakeView(el) {
     h('span', {}, 'This car is from before the 17-character VIN, so Carbonara can’t check the number itself. It is taken as Statens vegvesen has it. Compare it with the number on the car before you start.'),
     h('label', { class: 'check' }, chassisCheck, h('span', {}, 'I have checked the chassis number on the car')));
 
-  const inspectorSel = h('select', { id: 'inspector', required: true },
-    h('option', { value: '' }, 'Select inspector…'),
-    staff.map((s) => h('option', { value: s.id }, s.name)));
-  inspectorSel.value = staff.some((s) => String(s.id) === getInspectorId()) ? getInspectorId() : '';
+  const inspectorName = h('p', { class: 'inspector-name', translate: 'no' }, h('strong', {}, me?.name || ''));
 
   const vinInput = h('input', {
     id: 'vin', class: 'vin-input mono', maxlength: 24, autocomplete: 'off', spellcheck: 'false',
@@ -96,7 +86,7 @@ export async function intakeView(el) {
     const lk = state.lookup;
     const blocked = lk?.existing_vehicle?.status === 'in_storage' && !lk.open_inspection_id;
     const vinOk = vinFormatOk(currentVin()) || (chassisCase() && state.chassisChecked);
-    startBtn.disabled = !(vinOk && inspectorSel.value && lk && lk.vin === currentVin() && !blocked);
+    startBtn.disabled = !(vinOk && lk && lk.vin === currentVin() && !blocked);
     startBtn.textContent = lk?.open_inspection_id ? 'Continue inspection' : 'Start inspection';
   }
 
@@ -274,7 +264,6 @@ export async function intakeView(el) {
     state.vinSource = 'manual';
     onVinChanged();
   });
-  inspectorSel.addEventListener('change', () => { setInspectorId(inspectorSel.value); updateStart(); });
   chassisCheck.addEventListener('change', () => { state.chassisChecked = chassisCheck.checked; updateStart(); });
 
   async function scanPhoto(file) {
@@ -346,7 +335,6 @@ export async function intakeView(el) {
     const reg = state.registry;
     const res = await api.post('/intake', {
       vin: currentVin(),
-      inspector_id: Number(inspectorSel.value),
       vin_source: state.vinSource,
       // Make and model year decoded from the VIN, used for new cars only; Statens
       // vegvesen data (if the car is registered) is checked against them later.
@@ -362,7 +350,6 @@ export async function intakeView(el) {
       const fd = new FormData();
       fd.append('kind', 'vin');
       fd.append('file', state.vinPhoto);
-      fd.append('uploaded_by', inspectorSel.value);
       await api.postForm(`/inspections/${res.inspection_id}/photos`, fd).catch(showError);
     }
     location.hash = `#/inspections/${res.inspection_id}`;
@@ -371,8 +358,8 @@ export async function intakeView(el) {
   el.append(
     h('div', { class: 'page-head' }, h('h1', {}, 'New arrival')),
     h('div', { class: 'card form' },
-      h('label', { for: 'inspector' }, 'Inspector'),
-      inspectorSel,
+      h('label', {}, 'Inspector'),
+      inspectorName,
       h('label', { for: 'regnr' }, 'Registration number (if the car has one)'),
       h('div', { class: 'inline-form' }, regInput, regBtn),
       regStatusLine,
