@@ -1793,6 +1793,8 @@ const NO = {
   'Mark it as no longer in use first': 'Merk det som ikke lenger i bruk først',
   'This product has people in the exposure register, which must be kept for 60 years: it can\'t be deleted':
     'Produktet har personer i eksponeringsregisteret, som skal oppbevares i 60 år: det kan ikke slettes',
+  'Only part of the art. no. was read: pick the right product, or take a new photo with the label straight and sharp.':
+    'Bare en del av art.nr. ble lest: velg riktig produkt, eller ta et nytt bilde med etiketten rett og skarp.',
   'Access for the employees': 'Tilgang for de ansatte',
   'The register may be electronic and / or on paper. Employees must have easy access to it, and the data sheets must be available where the chemicals are used: everyone can open them here, also by scanning a label. The safety representative must have access for their area (Regulations concerning the performance of work §§ 2-2, 2-4). A printout is optional, e.g. for a binder in the workshop.':
     'Stoffkartoteket kan være elektronisk og / eller på papir. De ansatte skal ha lett tilgang til det, og databladene skal være tilgjengelige der kjemikaliene brukes: alle kan åpne dem her, også ved å skanne en etikett. Verneombudet skal ha tilgang for sitt verneområde (forskrift om utførelse av arbeid §§ 2-2, 2-4). En utskrift er valgfri, f.eks. til en perm i verkstedet.',
@@ -2122,6 +2124,7 @@ const NO_PATTERNS = [
   ['Get the data sheet from {}', 'Hent databladet fra {1}'], ['Checked at {} every month', 'Sjekkes hos {1} hver måned'],
   ['Checked at {} {}', 'Sjekket hos {1} {2}'], ['valid from {}', 'gyldig fra {1}'], ['(valid from {})', '(gyldig fra {1})'],
   ['in use: valid from {}', 'i bruk: gyldig fra {1}'], ['Barcode read: {}', 'Strekkode lest: {1}'],
+  ['Possible matches at {}', 'Mulige treff hos {1}'],
 ];
 
 // Norwegian texts Carbonara itself uses (outside documents) -> English.

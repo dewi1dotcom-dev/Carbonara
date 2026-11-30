@@ -133,8 +133,10 @@ def lookup(source: dict, values: list[str], exact: bool = True) -> list[dict]:
     return results
 
 
-def identify_lookup(conn, numbers: list[str]) -> Optional[dict]:
-    """For the label scan: the first portal source that knows one of the numbers read (None = no portal source)."""
+def identify_lookup(conn, numbers: list[str], partial: Optional[str] = None) -> Optional[dict]:
+    """For the label scan: the first portal source that knows one of the numbers read (None = no portal source). When
+    none does, `partial` (the likeliest number, maybe missing its last digits, e.g. "0893106" of "0893 106 3") goes to
+    the portal's loose search, which lists the products whose number starts with it ("partial": the person picks)."""
     sources = portal_sources(conn)
     if not sources or not numbers:
         return None
@@ -145,6 +147,14 @@ def identify_lookup(conn, numbers: list[str]) -> Optional[dict]:
             return {"source_id": s["id"], "source_name": s["name"], "results": [], "error": str(exc)}
         if results:
             return {"source_id": s["id"], "source_name": s["name"], "results": results[:6]}
+    if partial:
+        for s in sources:
+            try:
+                results = lookup(s, [partial], exact=False)
+            except PortalError:
+                continue
+            if results:
+                return {"source_id": s["id"], "source_name": s["name"], "results": results[:12], "partial": partial}
     return {"source_id": sources[0]["id"], "source_name": sources[0]["name"], "results": []}
 
 

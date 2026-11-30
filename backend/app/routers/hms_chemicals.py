@@ -590,10 +590,15 @@ def _find(conn, codes: list[str], numbers: list[str], lines: list[str]) -> dict:
                OR regexp_replace(upper(coalesce(c.product_no, '')), '[^A-Z0-9]', '', 'g') = ANY(%s)
             ORDER BY c.deleted_at IS NOT NULL, c.name LIMIT 10""", (codes or [""], keys or [""])).fetchall()
     ean = next((c for c in codes if re.fullmatch(r"\d{8}|\d{12,14}", c)), codes[0] if codes else None)
+    # The supplier's search knows article numbers, not barcodes (0.70.6, the user's note): never send the scanned codes,
+    # nor barcode digits read as text (EAN / GTIN: 12–14 digits, or a scanned code's digits).
+    longs = {re.sub(r"[^A-Z0-9]", "", c.upper()) for c in codes} | {n for n in numbers if re.fullmatch(r"\d{12,14}", n)}
+    articles = [n for n in numbers if n not in longs and not any(x.startswith(n) for x in longs)]
     portal = None
-    if not matches and keys:
+    if not matches and articles:
         from .hms_portal import identify_lookup
-        portal = identify_lookup(conn, keys)
+        partial = next((n for n in articles if n.isdigit() and 7 <= len(n) <= 11), None)
+        portal = identify_lookup(conn, articles, partial=partial)
     return {"barcodes": codes, "lines": lines, "numbers": numbers[:8], "matches": matches, "portal": portal,
             "guess": {"barcode": ean, "name": lines[0] if lines else None,
                       "product_no": next((n for n in numbers if n != ean), None)}}
@@ -629,14 +634,53 @@ def identify(file: UploadFile = File(...), mode: str = Form("full"), conn=Depend
         if not codes:
             return {"barcodes": [], "lines": [], "numbers": [], "matches": [], "portal": None, "guess": {}}
         return _find(conn, codes, [], [])
+    items = _read_text(img)
+    texts = _texts(items)
+    # A label photographed at a slant (0.70.6, the user's test photos): the text reader splits the art. no. or drops a
+    # digit, and the barcode isn't found. Turn the picture so the "Art." line (else the tallest text) lies level and
+    # read it again; the level reading comes first.
+    angle = _line_angle(items)
+    if angle is not None and abs(angle) > 5:
+        turned = img.rotate(angle, expand=True, fillcolor=(255, 255, 255))
+        codes = _clean_codes(codes + vinlib._barcodes(turned) + vinlib._barcodes(turned.convert("L")))
+        level = _read_text(turned)
+        if level:
+            texts = _texts(level) + texts
+            items = level + items
+    lines = list(dict.fromkeys(i["text"].strip() for i in sorted(items, key=lambda i: -i["height"])))[:15]
+    return _find(conn, codes, _numbers(texts), lines)
+
+
+ART_WORD = re.compile(r"\b(ART|ARTNR|NR)\b")  # "Art.", "Art.-Nr.", "Nr." in a label's text
+
+
+def _read_text(img) -> list[dict]:
+    from .. import vinlib
     try:
         items = vinlib.scene_text(img, log_text=False)
     except Exception:
-        items = []
-    items = [i for i in items if i["score"] >= 0.6 and len(i["text"].strip()) >= 2]
-    lines = [i["text"].strip() for i in sorted(items, key=lambda i: -i["height"])][:15]
-    # Largest text first: the article no. is usually printed big and bold.
-    return _find(conn, codes, _numbers([i["text"] for i in sorted(items, key=lambda i: -i["height"])]), lines)
+        return []
+    return [i for i in items if i["score"] >= 0.6 and len(i["text"].strip()) >= 1]
+
+
+def _texts(items: list[dict]) -> list[str]:
+    """The texts to look for numbers in: largest first (the article no. is usually printed big and bold), then the
+    same line put together from its pieces ("Art." + "0893" + "106 3")."""
+    from .. import vinlib
+    big = [i for i in sorted(items, key=lambda i: -i["height"]) if len(i["text"].strip()) >= 2]
+    joined = sorted(vinlib.joined_lines([i for i in items if i["height"] > 0]), key=lambda i: (-i["height"], -len(i["text"])))
+    return [i["text"] for i in joined if ART_WORD.search(i["text"].upper())] + [i["text"] for i in big] + \
+        [i["text"] for i in joined]
+
+
+def _line_angle(items: list[dict]) -> Optional[float]:
+    """The reading direction (degrees in the picture, y down) of the "Art." text, else of the tallest text."""
+    import math
+    art = [i for i in items if ART_WORD.search(i["text"].upper())]
+    pick = max(art or items, key=lambda i: i["height"], default=None)
+    if not pick:
+        return None
+    return math.degrees(math.atan2(pick["uy"], pick["ux"]))
 
 
 class FindIn(BaseModel):

@@ -1695,8 +1695,10 @@ number) to identify them … if there are Norwegian laws, inform and add feature
     Barcodes are read live by the browser's own `BarcodeDetector` (Chrome / Edge; every 250 ms) → `POST
     /hms/chemicals/find {codes}`; without it a 1280 px frame goes to `identify` with `mode=barcode` (zbar / libdmtx only,
     no OCR) every 1.2 s. "📸 Read the art. no." sends a 2400 px frame to the full `identify` (OCR). A typed art. no. →
-    `find {text}`. `_find()` is shared: register match by barcode / product no., else the portal sources with the barcode
-    values + numbers. "↻ Scan again" restarts the camera; closing the dialog stops it.
+    `find {text}`. `_find()` is shared: register match by barcode / product no., else the portal sources with the
+    numbers read. **Never barcodes to the portal (0.70.6, the user's note: Würth doesn't know them):** the scanned codes,
+    12–14-digit numbers (EAN / GTIN read as text) and numbers they start with ("4045989") are left out; a barcode-only
+    scan asks no portal. "↻ Scan again" restarts the camera; closing the dialog stops it.
   - A barcode scanned when a product is added from the portal is saved on it (`FromPortalIn.barcode`), so the next scan
     of that can finds it in the register by its barcode alone (Würth's portal has no EAN).
   - **Reading the art. no. (0.70.2, the user's photo of a Würth can):** the label prints "Art. 0893 106 3 086" (the
@@ -1710,6 +1712,16 @@ number) to identify them … if there are Norwegian laws, inform and add feature
   - **A saved number with more in it** (`lookup_candidates`: also the digits cut shorter, down to 7): "Get the data sheet
     from …" / the check find the product, and `_correct_number` saves the portal's article no. (and its name when the
     name was only the number; event `chemical_number_corrected`).
+  - **Slanted photos (0.70.6, the user's 5 test photos of a Würth HHS 5000 can, 30.11.2026):** with 0.70.5 the two held
+    straight read "Art.08931063086" + barcode 4045989907434 → found at Würth; the three at ~30–40° split the line into
+    pieces ("Art." | "0893" | "106") or dropped the "3", and no barcode. Now `identify` turns the picture so the "Art."
+    text (`ART_WORD`, whole word; else the tallest text) lies level (`_line_angle` from the box's reading direction,
+    `img.rotate(angle, expand=True)`, when > 5°) and reads text + barcodes again; the level reading comes first. `_texts`
+    also feeds `vinlib.joined_lines` (pieces of one line put together, "Art." lines first). When no exact match:
+    `identify_lookup(partial=)` = the first all-digit number of 7–11 digits (e.g. "0893106") to the portal's **loose**
+    search (a prefix search: "0893106" → the 19 products 0893 106 …), shown as "Possible matches at …" with a note to
+    pick or take a new photo (`portal.partial`, up to 12). Re-test those photos against the live server after a change
+    (ask the user for them; they were in the session's images folder, not in the repo).
 - **Würth as a source:** `https://ehs.wuerth.com/ehs4customers/?company=3122&articlenumber={q}` (the portal reads
   `?articlenumber=`; found in its own script 30.11.2026, pages saved in `Z:\Serverprosjekt\Wurth`). Logged-in webshop
   portal: `https://nettbutikk.wuerth.no/ISI-handtering-av-farlige-stoffer/isi_hazardous_management.srvi/no/NO/NOK/`.
@@ -2237,6 +2249,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.70.3 | Chemical register: "Delete for good" on products no longer in use (with their data sheet and label photo); not for products with people in the exposure register |
 | 0.70.4 | Fix: an art. no. read without its spaces ("Art.08931063086") is also tried cut shorter, so the supplier's search finds "0893 106 3" |
 | 0.70.5 | Scan results from the supplier stacked for phones (name and details on top, the buttons under them); the "Get from …" toolbar button removed (the scan, or a typed art. no. in it, does the same) |
+| 0.70.6 | Label scan on slanted photos: the picture is turned level along the "Art." line and read again (text + barcode), pieces of one line are put together, and when only part of the art. no. is read the supplier's products starting with it are listed to pick from; barcode numbers are no longer sent to the supplier's search (it doesn't know them) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

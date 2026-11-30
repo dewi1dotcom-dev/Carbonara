@@ -147,7 +147,10 @@ function portalResults(portal, { editor, labelFile = null, barcode = null, onDon
     return h('p', { class: 'notice warn small' }, `${portal.source_name}: `, h('span', {}, 'the data sheet search did not answer. Use the link below.'));
   }
   if (!portal.results.length) return h('p', { class: 'muted small' }, `${portal.source_name}: `, h('span', {}, 'not found there.'));
-  return h('section', {}, h('h3', {}, `Found at ${portal.source_name}`),
+  return h('section', {}, h('h3', {}, portal.partial ? `Possible matches at ${portal.source_name}` : `Found at ${portal.source_name}`),
+    // Only part of the art. no. was read (0.70.6): the supplier's products starting with it, to pick from.
+    portal.partial ? h('p', { class: 'notice warn small' }, 'Only part of the art. no. was read: pick the right product, or take a '
+      + 'new photo with the label straight and sharp.') : null,
     h('ul', { class: 'rows portal-results' }, portal.results.map((x) => {
       const add = editor ? h('button', { class: 'btn primary', type: 'button' }, 'Add with data sheet') : null;
       add?.addEventListener('click', () => busy(add, async () => {
