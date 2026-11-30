@@ -134,6 +134,8 @@ const DAY_MS = 86400000;
 
 async function refreshNotify() {
   if (!session.me) { notifyEl.replaceChildren(); return; }
+  // 0.74.3 (the user's rule, "for now"): not on the planner, where the car's preparation is a "PDI Prep" in Not planned.
+  if (location.hash.startsWith('#/planner')) { notifyEl.replaceChildren(); return; }
   let due;
   try { due = await api.get('/pdi/prepare-due'); } catch { return; }
   const today = osloTodayIso();

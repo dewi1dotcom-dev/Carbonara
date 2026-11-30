@@ -190,7 +190,8 @@ export async function plannerView(el, _params, host = el) {
   const chart = loadChart(teamId, start, go, data.weekend_work);
   append(el,
     // 0.73.0: without work order access there is nothing to plan from "Not planned".
-    h('div', { class: data.wo_access ? 'pl-top' : 'pl-top no-unplanned' }, cal, data.wo_access ? unplannedCard(data, rerender) : null, chart),
+    // 0.74.2: every team gets "Not planned" (PDI preps); work orders in it only with work order access.
+    h('div', { class: 'pl-top' }, cal, unplannedCard(data, rerender), chart),
     // 0.59.9: Options first; the pinned legend in two rows right after the days dropdown.
     h('div', { class: 'toolbar planner-toolbar' },
       key.button,
@@ -637,7 +638,9 @@ function jobBar(p, data, rerender) {
 function bookingBar(p, data, rerender) {
   const b = p.b;
   const typeName = jobTypeName({ name: b.type_name, name_no: b.type_name_no });
-  const who = [carText(b), b.customer_name].filter(Boolean).join(' · ');
+  // A PDI preparation (0.74.2, the user's wording): "PDI Prep", reg. no. (or VIN) and the customer's name.
+  const who = b.pdi_order_id ? prepText({ registration_number: b.registration_number, vin: b.vin, customer_name: b.vehicle_customer })
+    : [carText(b), b.customer_name].filter(Boolean).join(' · ');
   const what = [typeName, b.title].filter(Boolean).join(' · ');
   const editable = canEditBooking(data, b);
   const handle = p.last && editable ? h('span', { class: 'pl-resize', title: 'Drag to change the time it takes' }) : null;
@@ -653,7 +656,7 @@ function bookingBar(p, data, rerender) {
     b.test_drive_id ? h('span', { class: 'pl-job-meta' }, h('span', { title: 'Test drive started' }, '🔑')) : null,
     b.pdi_prepared ? h('span', { class: 'pl-job-meta' }, h('span', { title: 'Prepared for the PDI' }, '✅')) : null),
   // A PDI preparation (0.74.0) has no type: its own (translated) line.
-  b.pdi_order_id ? h('span', { class: 'pl-job-line pl-job-what' }, 'Prepare for PDI')
+  b.pdi_order_id ? h('span', { class: 'pl-job-line pl-job-what' }, 'PDI Prep')
     : who && what ? h('span', { class: 'pl-job-line pl-job-what', translate: 'no' }, what) : null,
   handle);
 
@@ -722,14 +725,21 @@ const jobText = (o) => [o.registration_number, o.title || o.customer_name].filte
 let unplannedQuery = '';
 function unplannedCard(data, rerender) {
   const list = data.unplanned;
+  const preps = data.pdi_preps || [];   // 0.74.2: "PDI Prep" for booked PDIs whose car isn't prepared
   const items = list.map((o) => {
     const el = unplannedItem(o, data, rerender);
     el.dataset.find = [o.number, o.registration_number, (o.registration_number || '').replace(/\s/g, ''), o.title,
       o.customer_name, o.make, o.model].filter(Boolean).join(' ').toLowerCase();
     return el;
   });
+  items.unshift(...preps.map((p) => {   // first, by PDI date
+    const el = prepItem(p, data, rerender);
+    el.dataset.find = ['pdi prep', p.registration_number, p.vin, p.customer_name, p.make, p.model].filter(Boolean).join(' ').toLowerCase();
+    return el;
+  }));
+  const count = list.length + preps.length;
   const box = wheelSideways(h('div', { class: 'pl-unplanned' }, items));
-  const none = h('p', { class: 'muted small', hidden: true }, 'No work orders match the search.');
+  const none = h('p', { class: 'muted small', hidden: true }, 'Nothing matches the search.');
   const search = h('input', { type: 'search', class: 'pl-un-search', placeholder: 'Search: no., reg. no., title, customer',
     'aria-label': 'Search not planned work orders', value: unplannedQuery });
   const filter = () => {
@@ -745,9 +755,88 @@ function unplannedCard(data, rerender) {
   };
   search.addEventListener('input', filter);
   filter();
-  return h('section', { class: 'card pl-un-card', title: 'Work orders that are not done, without a time or a line on this planner. Drag one onto a line, or tap it.' },
-    h('div', { class: 'pl-un-head' }, h('h3', {}, `Not planned (${list.length})`), list.length ? search : null),
-    list.length ? [box, none] : h('p', { class: 'empty' }, 'Everything is planned.'));
+  return h('section', { class: 'card pl-un-card', title: 'Work orders and PDI preparations that are not on the planner yet. Drag one onto a line, or tap it.' },
+    h('div', { class: 'pl-un-head' }, h('h3', {}, `Not planned (${count})`), count ? search : null),
+    count ? [box, none] : h('p', { class: 'empty' }, 'Everything is planned.'));
+}
+
+/** "PDI Prep · reg. no. (or VIN) · customer" (0.74.2): the car's preparation before its PDI, for any team. */
+const prepText = (p) => [p.registration_number || p.vin, p.customer_name].filter(Boolean).join(' · ');
+/** Put a PDI preparation on a line of this planner (the PDI order keeps one; 1 hour by default). */
+const putPrep = (p, data, at, line, minutes = 60) => api.put(`/pdi/${p.pdi_order_id}/prep-planner`, {
+  team_id: data.team.id, start: at, minutes, ...line,
+});
+const laneLine = (lane) => (lane.dataset.kind === 'place' ? { place_id: Number(lane.dataset.id) } : { staff_id: Number(lane.dataset.id) });
+
+function prepItem(p, data, rerender) {
+  const item = h('div', { class: 'pl-un-item pl-un-prep', tabindex: '0' },
+    h('span', { class: 'pl-swatch', style: `background:${PDI_PREP_COLOR}` }),
+    h('strong', {}, 'PDI Prep'), ' ',
+    h('span', { translate: 'no' }, prepText(p)),
+    h('span', { class: 'muted small block' }, h('span', {}, 'PDI'), ` ${isoNo(p.pdi_local.slice(0, 10))} ${p.pdi_local.slice(11, 16)}`));
+  let drag = null;
+  item.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    item.setPointerCapture(e.pointerId);
+    drag = { x0: e.clientX, y0: e.clientY, ghost: null };
+  });
+  item.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    if (!drag.ghost && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 6) return;
+    if (!drag.ghost) {
+      drag.ghost = h('div', { class: 'pl-job pl-ghost', style: `background:${PDI_PREP_COLOR};color:${textOn(PDI_PREP_COLOR)}` }, 'PDI Prep');
+      document.body.append(drag.ghost);
+    }
+    drag.ghost.style.left = `${e.clientX + 8}px`;
+    drag.ghost.style.top = `${e.clientY + 8}px`;
+  });
+  item.addEventListener('pointerup', async (e) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.ghost) { prepPlaceDialog(p, data, rerender); return; }
+    d.ghost.remove();
+    const lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pl-lane');
+    if (!lane || !data.timeAt) return;
+    const t = data.timeAt(e.clientX - lane.getBoundingClientRect().left);
+    if (!t) { toast('Drop it inside a working day', 'error'); return; }
+    try {
+      await putPrep(p, data, `${t.day}T${hhmm(t.min)}`, laneLine(lane));
+      await rerender();
+    } catch (err) { showError(err); }
+  });
+  item.addEventListener('pointercancel', () => { drag?.ghost?.remove(); drag = null; });
+  return item;
+}
+
+/** Tap on a "PDI Prep": date (suggested from the PDI date and the "working days before" setting), start, hours, line. */
+function prepPlaceDialog(p, data, rerender) {
+  const day = dateInput({ value: p.suggest.slice(0, 10) });
+  const time = timeInput({ value: p.suggest.slice(11, 16) });
+  const len = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', value: '1' });
+  const who = personSelect(data, session.me?.id ?? null, true);
+  const where = placeSelect(data, null);
+  const ok = h('button', { class: 'btn primary', type: 'submit' }, 'Put on the planner');
+  const form = h('form', { class: 'pl-job-dialog' },
+    h('p', {}, h('strong', {}, 'PDI Prep'), ' ', h('span', { translate: 'no' }, prepText(p))),
+    h('p', { class: 'muted small' }, h('span', {}, 'PDI'), ` ${isoNo(p.pdi_local.slice(0, 10))} ${p.pdi_local.slice(11, 16)}`),
+    h('div', { class: 'grid' }, field('Date', day), field('Start', time), field('Hours', len)),
+    h('div', { class: 'grid' }, field('Person', who), placeRows(data).length ? field('Place', where) : null),
+    h('div', { class: 'actions' }, ok));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const s = len.value.trim().replace(',', '.');
+    const minutes = Math.round(Number(s) * 60);
+    if (!day.value || !time.value) { toast('Enter the date and time', 'error'); return; }
+    if (!s || !Number.isFinite(minutes) || minutes <= 0) { toast('Check the hours', 'error'); return; }
+    if (!who.value && !where.value) { toast('Choose the person or the place', 'error'); return; }
+    busy(ok, async () => {
+      await putPrep(p, data, `${day.value}T${time.value}`, { staff_id: numOrNull(who), place_id: numOrNull(where) }, minutes);
+      close();
+      await rerender();
+    });
+  });
+  const { close } = openDialog('PDI Prep', form);
 }
 
 function unplannedItem(o, data, rerender) {
@@ -843,7 +932,20 @@ function slotDialog(r, t, data, rerender) {
               await rerender();
             } catch (e) { showError(e); }
           },
-        }, `#${o.number} `, h('span', { translate: 'no' }, jobText(o))))))] : null);
+        }, `#${o.number} `, h('span', { translate: 'no' }, jobText(o))))))] : null,
+    // 0.74.2: the PDI preparations waiting in "Not planned", for every team.
+    (data.pdi_preps || []).length ? [h('h3', {}, 'Put a PDI Prep here'),
+      h('ul', { class: 'rows' }, data.pdi_preps.slice(0, 30).map((p) => h('li', {},
+        h('button', {
+          class: 'link pick', type: 'button',
+          onClick: async () => {
+            try {
+              await putPrep(p, data, at, r.kind === 'place' ? { place_id: r.place_id } : { staff_id: r.staff_id });
+              close();
+              await rerender();
+            } catch (e) { showError(e); }
+          },
+        }, h('span', {}, 'PDI Prep'), ' ', h('span', { translate: 'no' }, prepText(p))))))] : null);
   const { close } = openDialog('Plan', body);
 }
 
@@ -1322,11 +1424,11 @@ function prepBookingDialog(b, data, rerender) {
   const orderLink = canOpen('#/pdi-orders') ? h('a', { href: `#/pdi-orders?car=${b.vehicle_id}`, onClick: () => close() }, 'Open the PDI order')
     : canOpen(`#/vehicles/${b.vehicle_id}`) ? h('a', { href: `#/vehicles/${b.vehicle_id}`, onClick: () => close() }, 'Open the car') : null;
   const head = [
-    h('p', {}, h('strong', {}, 'Prepare for PDI'), ' ', h('span', { translate: 'no' }, carText(b))),
+    h('p', {}, h('strong', {}, 'PDI Prep'), ' ', h('span', { translate: 'no' }, [carText(b), b.vehicle_customer].filter(Boolean).join(' · '))),
     b.pdi_prepared ? h('p', {}, h('span', { class: 'badge good' }, '✓ Prepared for the PDI')) : null,
   ];
   if (!editable) {
-    ({ close } = openDialog('Prepare for PDI', h('div', {}, head,
+    ({ close } = openDialog('PDI Prep', h('div', {}, head,
       h('p', { class: 'muted small' }, `${isoNo(b.start.slice(0, 10))} ${b.start.slice(11, 16)}–${b.end.slice(11, 16)}`),
       orderLink ? h('p', {}, orderLink) : null)));
     return;
@@ -1361,5 +1463,5 @@ function prepBookingDialog(b, data, rerender) {
       await rerender();
     });
   });
-  ({ close } = openDialog('Prepare for PDI', form));
+  ({ close } = openDialog('PDI Prep', form));
 }

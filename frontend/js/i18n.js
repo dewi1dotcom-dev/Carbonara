@@ -299,6 +299,13 @@ const NO = {
   'No lines on this planner': 'Ingen linjer i denne planleggeren',
   'The day is suggested from the PDI date and the “working days before” setting on the System page.': 'Dagen foreslås ut fra datoen for nybilklargjøringen og innstillingen «arbeidsdager før» på Systemsiden.',
   'Add the preparation to the planner next': 'Legg klargjøringen i planleggeren etterpå',
+  // "PDI Prep" in Not planned (0.74.2)
+  'PDI Prep': 'Klargjøring nybil',
+  'Put a PDI Prep here': 'Legg en klargjøring nybil her',
+  'PDI Prep: waiting in “Not planned” on the planners': 'Klargjøring nybil: venter i «Ikke planlagt» i planleggerne',
+  'Plan it here': 'Planlegg her',
+  'Nothing matches the search.': 'Ingenting passer søket.',
+  'Work orders and PDI preparations that are not on the planner yet. Drag one onto a line, or tap it.': 'Arbeidsordrer og klargjøringer til nybilklargjøring som ikke ligger i planleggeren ennå. Dra en til en linje, eller trykk på den.',
   'The preparation is on the planner': 'Klargjøringen ligger i planleggeren',
   'There are no teams yet. A system admin makes them on the System page.': 'Det finnes ingen team ennå. En systemadministrator lager dem på Systemsiden.',
   'The PDI order is no longer open': 'Bestillingen av nybilklargjøring er ikke lenger åpen',

@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from .. import worktime
 from ..common import bad_request, not_found
+from ..config import settings
 from ..db import get_conn
 from ..worktime import OSLO, local
 from ..auth import require_staff
@@ -123,7 +124,8 @@ ORDER_SELECT = """SELECT w.id, w.number, w.status, w.title, w.assigned_to, w.pla
 BOOKING_SELECT = """SELECT b.id, b.team_id, b.type_id, b.staff_id, b.place_id, b.starts_at, b.minutes, b.title, b.note,
                            b.vehicle_id, b.customer_name, b.customer_phone, b.test_drive_id, b.pdi_order_id,
                            po.prepared_at IS NOT NULL AS pdi_prepared,
-                           v.registration_number, v.make, v.model, v.status AS vehicle_status, v.deleted_at AS vehicle_deleted,
+                           nullif(concat_ws(' ', v.customer_first_name, v.customer_last_name), '') AS vehicle_customer,
+                           v.registration_number, v.vin, v.make, v.model, v.status AS vehicle_status, v.deleted_at AS vehicle_deleted,
                            t.status AS test_drive_status,
                            bt.name AS type_name, bt.name_no AS type_name_no, bt.color AS type_color,
                            coalesce(bt.test_drive, false) AS type_test_drive
@@ -254,6 +256,26 @@ def _start_date(start: Optional[str]) -> date:
         raise bad_request("Check the date")
 
 
+def pdi_preps(conn) -> list[dict]:
+    """0.74.2 (the user's rule): every booked PDI whose car isn't prepared and whose preparation isn't on a planner yet
+    is a "PDI Prep" in "Not planned" on every team's planner, to drag onto a line (→ `PUT /pdi/{id}/prep-planner`).
+    `suggest` = the PDI date minus `pdi_prep_days` working days, at the start of the working day."""
+    rows_ = conn.execute(
+        """SELECT o.id AS pdi_order_id, o.vehicle_id, o.pdi_at, v.registration_number, v.vin, v.make, v.model,
+                  nullif(concat_ws(' ', v.customer_first_name, v.customer_last_name), '') AS customer_name
+             FROM pdi_orders o JOIN vehicles v ON v.id = o.vehicle_id
+            WHERE o.status = 'booked' AND o.prepared_at IS NULL AND v.deleted_at IS NULL
+              AND NOT EXISTS (SELECT 1 FROM planner_bookings b WHERE b.pdi_order_id = o.id)
+            ORDER BY o.pdi_at LIMIT 100""").fetchall()
+    w0 = worktime.day_window()[0]
+    for r in rows_:
+        at = r.pop("pdi_at")
+        r["pdi_local"] = local(at)
+        day = worktime.sub_working_days(at.astimezone(OSLO).date(), settings.pdi_prep_days) if at else worktime.today()
+        r["suggest"] = f"{day.isoformat()}T{w0 // 60:02d}:{w0 % 60:02d}"
+    return rows_
+
+
 def job_types(conn) -> list[dict]:
     return conn.execute("SELECT id, name, name_no, color, sort, active, warranty FROM job_types ORDER BY sort, id").fetchall()
 
@@ -294,6 +316,7 @@ def planner(team_id: int, start: Optional[str] = None, days: int = 1, conn=Depen
             "holidays": lay["holidays"], "weekend_work": worktime.weekend_work(),
             "job_types": job_types(conn), "can_edit": wo_access, "wo_access": wo_access,
             "bookings": lay["bookings"], "booking_types": booking_types(conn, team_id),
+            "pdi_preps": pdi_preps(conn),
             "my_teams": [] if staff.get("is_admin") else _my_teams(staff),
             "is_admin": bool(staff.get("is_admin"))}
 

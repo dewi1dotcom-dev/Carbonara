@@ -339,7 +339,11 @@ export function prepPlannerLine(o, done) {
   if (!['draft', 'sent', 'booked'].includes(o.status) || (!o.pdi_at && !o.prep_booking)) return null;
   const pb = o.prep_booking;
   if (!pb) {
-    return h('button', { class: 'btn', type: 'button', onClick: () => prepPlannerDialog(o, done) }, '📅 Preparation to the planner');
+    // 0.74.2 (the user's rule): a booked PDI's preparation waits as "PDI Prep" in "Not planned" on every planner.
+    if (o.status !== 'booked' || o.prepared_at) return null;
+    return h('div', { class: 'small' },
+      h('span', {}, '📅 PDI Prep: waiting in “Not planned” on the planners'), ' ',
+      h('button', { class: 'link small', type: 'button', onClick: () => prepPlannerDialog(o, done) }, 'Plan it here'));
   }
   return h('div', { class: 'small' },
     h('span', {}, '📅 Preparation in the planner:'), ` ${pb.start.slice(0, 10).split('-').reverse().join('.')} ${pb.start.slice(11, 16)} · `,
@@ -444,8 +448,6 @@ export function bookingDialog(o, done) {
   expected.addEventListener('change', () => { followDate = false; });
   // First time a date is entered: also ask for the workshop's work order no. (later: "Change" on the order).
   const wo = o.pdi_at ? null : workOrderInput(o, 'pdi-wo');
-  // 0.74.0 (the user's request): put the preparation on a planner (any team) right after saving the date.
-  const toPlanner = o.prep_booking ? null : h('input', { type: 'checkbox', id: 'pdi-to-planner' });
   const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save PDI date');
   const form = h('form', {},
     h('p', { class: 'muted' }, 'Enter the date and time the workshop replied with. Everyone sees it on the Today page, with a reminder the day before.'),
@@ -455,7 +457,6 @@ export function bookingDialog(o, done) {
     h('div', { class: 'field' }, h('label', { for: 'pdi-expected-done' }, 'Expected completion date'), expected,
       h('div', { class: 'muted small' }, 'The day after the PDI date unless you change it.')),
     wo ? workOrderField(wo) : null,
-    toPlanner ? h('label', { class: 'check', for: 'pdi-to-planner' }, toPlanner, h('span', {}, 'Add the preparation to the planner next')) : null,
     o.pdi_confirmed_at ? h('p', { class: 'muted small' }, 'A new date or time must be confirmed again.') : null,
     h('div', { class: 'actions spread' },
       o.pdi_at ? h('button', {
@@ -468,14 +469,13 @@ export function bookingDialog(o, done) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(save, async () => {
-      const saved = await api.post(`/pdi/${o.id}/booking`, {
+      await api.post(`/pdi/${o.id}/booking`, {
         date: date.value, time: time.value, expected_done: expected.value || null, work_order: wo?.value.trim() || null,
       });
       close();
       toast('PDI date saved', 'success');
       window.dispatchEvent(new Event('carbonara:pdi-changed'));
       await done();
-      if (toPlanner?.checked) await prepPlannerDialog(saved && saved.id ? saved : { ...o, pdi_at: `${date.value}T${time.value}` }, done);
     });
   });
   const { close } = openDialog('PDI date and time', form);

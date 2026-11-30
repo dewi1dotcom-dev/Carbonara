@@ -919,6 +919,16 @@ the server is LAN-only, so no customer phones / public internet).
     PDI", ✅ once the car is prepared (`pdi_prepared` in `BOOKING_SELECT`), its own dialog (`prepBookingDialog`: time,
     line, "Open the PDI order", "Take off the planner"). Deleted when the PDI date is removed or the order cancelled
     (and with the order: ON DELETE CASCADE); a new PDI date doesn't move it.
+  - **"PDI Prep" in Not planned (0.74.2, the user's correction: "not the warning at the top, but an unplanned booking that
+    can be pulled into the line; PDI Prep, licence number or VIN and customer name"):** every booked PDI whose car isn't
+    prepared and isn't on a planner yet is a "PDI Prep · reg. no. (or VIN) · customer" item (`planner.pdi_preps`, the
+    vehicle's typed customer name) in **Not planned on every team's planner** (the card now shows for every team; work
+    orders in it only with work order access). Drag onto a line (`putPrep` → `PUT /pdi/{id}/prep-planner` with this
+    planner's team), tap (`prepPlaceDialog`, day suggested from `pdi_prep_days`) or pick it in the empty-spot dialog. On
+    the board: "PDI Prep", reg. no. / VIN, customer. "Take off the planner" puts it back in Not planned. The PDI card says
+    "PDI Prep: waiting in Not planned" (+ "Plan it here" = the team dialog); the tick in the PDI date dialog is gone.
+    The 🔔 bar (0.18.0) is hidden on `#/planner` (0.74.3, the user's rule "for now": `refreshNotify` in `app.js`), shown on every
+    other page.
   - **The form:** trade plates (from Settings → Trade plates; it warns if the set is out on a
     test drive, but doesn't block); where the car is (storage spot dropdown, and **choosing
     another spot moves the car**, logged as `moved`) plus a short message; and where the
@@ -2342,6 +2352,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.73.2 | Every "who did it" is the logged-in user: test drive / rental "Handed out by", damage repaired, mark as registered and Statens vegvesen "Checked by" show the name instead of a dropdown; completing an inspection, its photos, delete / restore a car, undo repaired and unmark registered also take the person from the session |
 | 0.74.0 | **PDI preparation:** how many working days before the PDI the "prepare the car" reminder comes is set on System → Work hours (weekend work and public holidays counted); a booked PDI's preparation can be put on any team's planner (from the PDI date dialog, the PDI card or the PDI orders page) and shows there with ✅ once prepared (migration 070) |
 | 0.74.1 | Fix: the app didn't start after 0.73.2 / 0.74.0 (HTTP 502): `request: Request` came after parameters with defaults in the test drive, rental and inspection photo routes; backend files are now syntax-checked with Inkscape's Python before handing over |
+| 0.74.2 | PDI preparation as "PDI Prep · reg. no. (or VIN) · customer" in Not planned on every team's planner, dragged onto a line (instead of the dialog / tick from 0.74.0) |
+| 0.74.3 | The 🔔 "prepare the car" bar is hidden on the planner page (still on every other page) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
