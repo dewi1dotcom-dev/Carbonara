@@ -1676,7 +1676,11 @@ number) to identify them … if there are Norwegian laws, inform and add feature
 - **Products** (`hms_chemicals`): name, product no., barcode (EAN), source or supplier, manufacturer, UFI, used for, where
   kept, quantity, amount, signal word, H codes, PPE, data sheet revised, risk assessed, substitution; "No longer in use" =
   `deleted_at` (kept). Flags per product (`flags()`): no_sds, sds_old, sds_no_date, sds_not_norwegian, exposure_missing,
-  substitution, risk.
+  substitution, risk, sds_newer.
+  - **Delete for good (0.70.3, the user's request):** on the product page of a product no longer in use (editors;
+    `DELETE /hms/chemicals/{id}`): the row, then (after commit) its data sheet and label files; `hms_events` keeps
+    `chemical_deleted`. Refused while in use, and **never with people in the exposure register** (60 years; the page says
+    why it is kept).
 - **Data sheet:** upload (PDF / photo) or "🔗 From a link" (`POST …/sds-link`: one public PDF fetched with httpx; http(s)
   only, never a private / LAN address (`_public_host`, also after redirects), must start with `%PDF`, ≤ MAX_UPLOAD_MB).
   `read_sds` (pypdf text, first 10 pages) finds the revision date, signal word (Fare / Advarsel), H / EUH codes, UFI,
@@ -1695,6 +1699,15 @@ number) to identify them … if there are Norwegian laws, inform and add feature
     values + numbers. "↻ Scan again" restarts the camera; closing the dialog stops it.
   - A barcode scanned when a product is added from the portal is saved on it (`FromPortalIn.barcode`), so the next scan
     of that can finds it in the register by its barcode alone (Würth's portal has no EAN).
+  - **Reading the art. no. (0.70.2, the user's photo of a Würth can):** the label prints "Art. 0893 106 3 086" (the
+    article no. + a packaging code, which the portal keeps as `articleNumberAlg` "08931063  086   12"); 0.70.1 read it as
+    one key "ART08931063086" and the portal found nothing. `article_candidates()` now gives each run of digit groups whole
+    and as runs of its first groups (≥ 6 digits: "08931063086", "08931063", "0893106"), runs right after "Art." / "Nr."
+    first, the largest text first (`identify` sorts by text height); tokens with more than 4 letters are skipped. The
+    portal gets up to 8 values in one request (it accepts a list) and the answers are sorted by the first value matched.
+  - **A saved number with more in it** (`lookup_candidates`: also the digits cut shorter, down to 7): "Get the data sheet
+    from …" / the check find the product, and `_correct_number` saves the portal's article no. (and its name when the
+    name was only the number; event `chemical_number_corrected`).
 - **Würth as a source:** `https://ehs.wuerth.com/ehs4customers/?company=3122&articlenumber={q}` (the portal reads
   `?articlenumber=`; found in its own script 30.11.2026, pages saved in `Z:\Serverprosjekt\Wurth`). Logged-in webshop
   portal: `https://nettbutikk.wuerth.no/ISI-handtering-av-farlige-stoffer/isi_hazardous_management.srvi/no/NO/NOK/`.
@@ -2216,6 +2229,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.69.1 | Chemical register: no paper copy required (the regulation § 2-2 allows an electronic register; the user found it); the card now explains the access rules (§ 2-4) and keeps "Print register" as an option |
 | 0.70.0 | **Data sheets from a supplier's portal** (Würth's EHS customer portal, switched on by adding it as a source): a label scan or "Get from …" finds the product by article number and adds it with its Norwegian data sheet in one tap; "Check for a newer data sheet" on the product, and a monthly check by the worker flags newer ones (migration 068) |
 | 0.70.1 | Scan label with the **live camera**: barcodes read by themselves (the browser's barcode reader, else frames to the server), "Read the art. no." for the printed number, or type it; a barcode scanned when adding from the portal is saved on the product for next time |
+| 0.70.2 | Fix: a Würth label "Art. 0893 106 3 086" was read as one number with "Art." and the packaging code glued on, so Würth's search found nothing; the scan now tries the parts of the number (the art. no. first), and a product saved with such a number gets its data sheet, number and name from Würth with "Get the data sheet from …" |
+| 0.70.3 | Chemical register: "Delete for good" on products no longer in use (with their data sheet and label photo); not for products with people in the exposure register |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

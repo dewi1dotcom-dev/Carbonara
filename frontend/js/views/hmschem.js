@@ -481,7 +481,21 @@ export async function hmsChemicalView(el, [id]) {
             if (!retired && !confirm('Mark as no longer in use? It leaves the register but is kept in the history.')) return;
             await busy(e.currentTarget, async () => { await api.post(`/hms/chemicals/${c.id}/in-use`, { in_use: retired }); refresh(); });
           },
-        }, retired ? 'In use again' : 'No longer in use') : null)),
+        }, retired ? 'In use again' : 'No longer in use') : null,
+        // Delete for good (0.70.3): only once it is out of use, never with people in the exposure register.
+        c.editor && retired && !c.exposures_total ? h('button', {
+          class: 'btn', type: 'button',
+          onClick: async (e) => {
+            if (!confirm('Delete this product for good, with its data sheet and label photo? This can’t be undone.')) return;
+            await busy(e.currentTarget, async () => {
+              await api.del(`/hms/chemicals/${c.id}`);
+              toast('Deleted', 'success');
+              location.hash = '#/hms?tab=chemicals';
+            });
+          },
+        }, 'Delete for good') : null)),
+    retired && c.exposures_total ? h('p', { class: 'notice small' }, 'Kept: people are registered as exposed to this product, '
+      + 'and the exposure register must be kept for 60 years.') : null,
     sdsCard(c, q),
     h('section', { class: 'card' }, h('h2', {}, 'Product'), kv([
       ['Product no.', c.product_no && text(c.product_no)], ['Barcode (EAN)', c.barcode && text(c.barcode)],

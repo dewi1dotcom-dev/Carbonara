@@ -35,7 +35,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from pydantic import BaseModel, Field
 
 from .. import photostore
-from ..common import bad_request, not_found
+from ..common import bad_request, conflict, not_found
 from ..config import settings
 from ..db import get_conn
 from .hms import _clean, _event, _require_editor, _save_file, _serve, _staff_ok, is_editor, module_on
@@ -346,6 +346,26 @@ def set_in_use(chem_id: int, body: InUseIn, request: Request, conn=Depends(get_c
     return {"id": chem_id}
 
 
+@router.delete("/hms/chemicals/{chem_id}", status_code=204, dependencies=[Depends(module_on)])
+def delete_chemical(chem_id: int, request: Request, conn=Depends(get_conn)):
+    """Delete a product no longer in use for good, with its data sheet and label photo (0.70.3, the user's request).
+    Not while it is in use, and never with people in the exposure register (kept at least 60 years, § 31-1)."""
+    me = request.state.staff
+    _require_editor(conn, me)
+    chem = _get(conn, chem_id)
+    if not chem["deleted_at"]:
+        raise conflict("Mark it as no longer in use first")
+    if chem["exposures_total"]:
+        raise conflict("This product has people in the exposure register, which must be kept for 60 years: it can't be "
+                       "deleted")
+    conn.execute("DELETE FROM hms_chemicals WHERE id = %s", (chem_id,))
+    _event(conn, "chemical_deleted", "chemical", chem_id, me["id"])
+    conn.commit()  # remove the files only once the delete is final
+    for key, ext in ((chem["sds_file_key"], chem["sds_ext"]), (chem["label_file_key"], chem["label_ext"])):
+        if key:
+            photostore.remove({"file_key": key, "original_ext": ext})
+
+
 # ---------------------------------------------------------------- safety data sheet: upload / link, read the PDF
 
 def read_sds(data: bytes) -> dict:
@@ -505,21 +525,56 @@ def sds_file(chem_id: int, conn=Depends(get_conn)):
 
 # ---------------------------------------------------------------- label photo: identify, keep
 
+def article_candidates(text: str, split: bool = False):
+    """Product numbers a text may hold, letters + digits only, the likeliest first (0.70.2). A printed number is often
+    framed by other text: "Art. 0893 106 3 086" (the word "Art." and a packaging code after the article no.) must also
+    try "08931063" and "0893106", not only "ART08931063086". So each run of digit groups gives the whole run and the
+    runs of its first groups (at least 6 digits); runs right after "Art." / "Nr." come first. Tokens mixing a few letters
+    with digits ("AB-1234") count as they are. split=True: (after "Art.", the rest)."""
+    first: list[str] = []
+    rest: list[str] = []
+    up = (text or "").upper()
+    for m in re.finditer(r"\d[\d .\-/]{2,30}\d|\d{4,18}", up):
+        groups = re.findall(r"\d+", m.group(0))
+        runs = ["".join(groups[:i]) for i in range(len(groups), 0, -1)]
+        target = first if re.search(r"(ART|NR)[ .:\-]*$", up[max(0, m.start() - 12):m.start()]) else rest
+        for i, c in enumerate(runs):
+            if 4 <= len(c) <= 18 and (i == 0 or len(c) >= 6) and c not in first and c not in rest:
+                target.append(c)
+    for m in re.findall(r"[A-Z0-9][A-Z0-9 .\-/]{2,20}[A-Z0-9]", up):
+        key = re.sub(r"[^A-Z0-9]", "", m)
+        letters = sum(ch.isalpha() for ch in key)
+        if re.match(r"^(ARTNR|ART|NR)\d", key) or key.isdigit() or letters > 4:
+            continue  # the digits are covered above; long words are text, not numbers
+        if sum(ch.isdigit() for ch in key) >= 4 and 4 <= len(key) <= 18 and key not in first and key not in rest:
+            rest.append(key)
+    return (first, rest) if split else first + rest
+
+
+def lookup_candidates(product_no: str) -> list[str]:
+    """For a saved product number that may hold more than the article no. ("ART08931063086"): its candidates, then
+    the digits cut shorter one at a time (down to 7)."""
+    out = article_candidates(product_no)
+    digits = re.sub(r"\D", "", product_no or "")
+    for n in range(len(digits) - 1, 6, -1):
+        if digits[:n] not in out:
+            out.append(digits[:n])
+    return out[:8]
+
+
 def _numbers(texts: list[str]) -> list[str]:
-    """Product numbers in text: tokens with at least 4 digits (e.g. "0893 106 3", "08932251", "34-120"), letters +
-    digits only."""
-    out = []
+    first: list[str] = []
+    rest: list[str] = []
     for t in texts:
-        for m in re.findall(r"[A-Z0-9][A-Z0-9 .\-/]{2,20}[A-Z0-9]", (t or "").upper()):
-            key = re.sub(r"[^A-Z0-9]", "", m)
-            if sum(ch.isdigit() for ch in key) >= 4 and 4 <= len(key) <= 18 and key not in out:
-                out.append(key)
-    return out
+        a, b = article_candidates(t, split=True)
+        first += [c for c in a if c not in first]
+        rest += [c for c in b if c not in rest]
+    return first + [c for c in rest if c not in first]
 
 
 def _find(conn, codes: list[str], numbers: list[str], lines: list[str]) -> dict:
     """The register's products for barcodes / product numbers; else the suppliers' data sheet search (portal sources)."""
-    keys = list(dict.fromkeys([re.sub(r"[^A-Z0-9]", "", c.upper()) for c in codes] + numbers))
+    keys = list(dict.fromkeys(numbers + [re.sub(r"[^A-Z0-9]", "", c.upper()) for c in codes]))
     keys = [k for k in keys if k]
     matches = conn.execute(
         """SELECT c.id, c.name, c.product_no, c.barcode, c.location, c.sds_file_key IS NOT NULL AS has_sds,
@@ -574,7 +629,8 @@ def identify(file: UploadFile = File(...), mode: str = Form("full"), conn=Depend
         items = []
     items = [i for i in items if i["score"] >= 0.6 and len(i["text"].strip()) >= 2]
     lines = [i["text"].strip() for i in sorted(items, key=lambda i: -i["height"])][:15]
-    return _find(conn, codes, _numbers([i["text"] for i in items]), lines)
+    # Largest text first: the article no. is usually printed big and bold.
+    return _find(conn, codes, _numbers([i["text"] for i in sorted(items, key=lambda i: -i["height"])]), lines)
 
 
 class FindIn(BaseModel):

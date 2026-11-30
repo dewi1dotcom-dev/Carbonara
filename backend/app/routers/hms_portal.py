@@ -29,7 +29,8 @@ from pydantic import BaseModel, Field
 from ..common import bad_request, conflict, not_found
 from ..db import get_conn
 from .hms import _event, _require_editor, module_on
-from .hms_chemicals import (_attach_sds, _get, _public_host, _store_bytes, download_pdf, get_chemical, portal_base)
+from .hms_chemicals import (_attach_sds, _get, _public_host, _store_bytes, download_pdf,
+                            get_chemical, lookup_candidates, portal_base)
 
 router = APIRouter(tags=["hms"])
 log = logging.getLogger("carbonara.hms_portal")
@@ -78,7 +79,7 @@ def lookup(source: dict, values: list[str], exact: bool = True) -> list[dict]:
     host = urlparse(base).hostname
     if not _public_host(host):
         raise PortalError("not a public address")
-    values = [v for v in dict.fromkeys(v.strip() for v in values if v and v.strip())][:6]
+    values = [v for v in dict.fromkeys(v.strip() for v in values if v and v.strip())][:8]
     if not values:
         return []
     try:
@@ -125,6 +126,10 @@ def lookup(source: dict, values: list[str], exact: bool = True) -> list[dict]:
     results = list(out.values())
     results.sort(key=lambda x: (company is not None and x["company_code"] == company, x["norwegian"], x["valid_on"] or ""),
                  reverse=True)
+    # Then (stable) the product of the first number searched first: the likeliest reading of the label.
+    order = [re.sub(r"[^A-Z0-9]", "", v.upper()) for v in values]
+    results.sort(key=lambda x: next((i for i, k in enumerate(order) if k == re.sub(r"[^A-Z0-9]", "", x["article"].upper())),
+                                    len(order)))
     return results
 
 
@@ -220,12 +225,14 @@ def check(conn, chem_id: int) -> dict:
         raise bad_request("This product has no source with a data sheet search, or no product number")
     source = _source(conn, chem["source_id"])
     try:
-        results = lookup(source, [chem["product_no"]])
+        results = lookup(source, [chem["product_no"], *lookup_candidates(chem["product_no"])])
     except PortalError as exc:
         conn.execute("UPDATE hms_chemicals SET portal_checked_at = now(), portal_error = %s WHERE id = %s",
                      (str(exc)[:200], chem_id))
         return {"error": True}
     best = results[0] if results else None
+    if best and best["article"]:
+        _correct_number(conn, chem, best)
     # Compared with the portal sheet in use, else with the revision date of a sheet uploaded by hand.
     current = chem["portal_valid_on"] or (None if chem["portal_file"] else chem["sds_revised_on"])
     newer = None
@@ -237,6 +244,22 @@ def check(conn, chem_id: int) -> dict:
                  (newer and newer["file"], newer and newer["url"],
                   dt.date.fromisoformat(newer["valid_on"]) if newer and newer["valid_on"] else None, chem_id))
     return {"found": bool(best), "newer": newer}
+
+
+def _key(text: Optional[str]) -> str:
+    return re.sub(r"[^A-Z0-9]", "", (text or "").upper())
+
+
+def _correct_number(conn, chem: dict, best: dict) -> None:
+    """The portal found the product under another form of its number (e.g. "ART08931063086" → "0893 106 3"): save the
+    portal's article no.; a name that is only that number (typed or read from the label) gets the portal's name."""
+    if _key(chem["product_no"]) == _key(best["article"]):
+        return
+    name_is_number = re.sub(r"^(ARTNR|ART|NR)", "", _key(chem["name"])) in (
+        _key(chem["product_no"]), re.sub(r"^(ARTNR|ART|NR)", "", _key(chem["product_no"])))
+    conn.execute("UPDATE hms_chemicals SET product_no = %s, name = CASE WHEN %s THEN %s ELSE name END WHERE id = %s",
+                 (best["article"][:60], name_is_number, best["name"][:200], chem["id"]))
+    _event(conn, "chemical_number_corrected", "chemical", chem["id"], None, {"name": name_is_number})
 
 
 @router.post("/hms/chemicals/{chem_id}/portal-check", dependencies=[Depends(module_on)])
