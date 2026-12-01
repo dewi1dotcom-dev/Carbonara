@@ -2398,6 +2398,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.75.0 | Today message board: "Carbonara Sidekick was updated to version n" for everyone (with a link to download it again) the first time the server starts with a new Sidekick version (migration 071) |
 | 0.76.0 | **Parts from a web shop's cart:** Sidekick 1.8.0 on the shop's cart page sends the parts (part number, name, quantity, price ex VAT) and the car's reg. no. / VIN; with one open work order for the car they go straight onto it (as ordered), otherwise Carbonara asks which work order (migration 072) |
 | 0.76.1 | Settings: Carbonara Sidekick has its own card (second, after My signature) instead of being folded under Recall sources; the "Sidekick updated" message points there |
+| 0.76.2 | Recall sources: the line pointing to the Sidekick card removed |
+| 0.76.3 | Sidekick 1.8.1: a parts cart (and "Open work order") opens in the Carbonara window already open (the installed app's window first, `openCarbonara` in `popup.js`) instead of a new browser window |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

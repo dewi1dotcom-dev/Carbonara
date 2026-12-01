@@ -327,8 +327,7 @@ export async function renderRecallSources(box) {
       : h('p', { class: 'empty' }, 'No recall sources yet.'),
     admin ? h('div', { class: 'actions' },
       h('button', { class: 'btn primary', type: 'button', onClick: () => sourceDialog(null, redraw) }, '+ Add recall source'))
-      : h('p', { class: 'muted small' }, 'Only an administrator can change this list.'),
-    h('p', { class: 'muted small' }, 'Carbonara Sidekick (its own card on this page) can check the cars in a dealer portal for you.')));
+      : h('p', { class: 'muted small' }, 'Only an administrator can change this list.')));
 }
 
 /** Carbonara Sidekick (Chrome extension, addons/sidekick; the "recall helper" until 0.44): recall checks in a dealer

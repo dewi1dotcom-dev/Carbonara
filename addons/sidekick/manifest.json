@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Carbonara Sidekick",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Carbonara's helper in Chrome: checks cars for recalls in a dealer portal you are logged in to, links finn.no ads and their prices to cars, and sends a parts web shop's cart to a work order.",
   "action": {
     "default_popup": "popup.html",

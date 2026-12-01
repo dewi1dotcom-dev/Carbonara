@@ -94,7 +94,7 @@ const NO = {
   'Added {0} parts to work order #{1}.': 'La til {0} deler på arbeidsordre #{1}.',
   '{0} were already on it.': '{0} var der allerede.',
   'Open work order': 'Åpne arbeidsordren',
-  'Choose the work order in the Carbonara tab that opened.': 'Velg arbeidsordren i Carbonara-fanen som åpnet seg.',
+  'Choose the work order in Carbonara.': 'Velg arbeidsordren i Carbonara.',
   'Could not read the cart on this page.': 'Kunne ikke lese handlekurven på denne siden.',
 };
 let lang = (navigator.language || '').toLowerCase().startsWith('n') ? 'no' : 'en';
@@ -471,6 +471,23 @@ function readCart() {
   return { shop: location.host, registration_number: reg, vin, lines };
 }
 
+/** Show a Carbonara page in the Carbonara window that is already open (the installed app's window first, then any tab
+ *  on Carbonara's address), brought to the front; a new tab only when none is open (1.8.1: the user runs Carbonara as
+ *  an app, and a new browser window opened beside it). Only the hash changes, so the open page doesn't reload. */
+async function openCarbonara(hash) {
+  const url = `${base}/${hash}`;
+  const pattern = `${base}/*`;
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: pattern, windowType: 'app' });
+    if (!tabs.length) tabs = await chrome.tabs.query({ url: pattern });
+  } catch { /* fall back to a new tab */ }
+  const tab = tabs.find((x) => x.active) || tabs[0];
+  if (!tab) { await chrome.tabs.create({ url }); return; }
+  await chrome.tabs.update(tab.id, { url, active: true });
+  await chrome.windows.update(tab.windowId, { focused: true });
+}
+
 const krText = (v) => (v == null ? '–' : Number(v).toLocaleString('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 function cartPanel(cart) {
@@ -522,11 +539,11 @@ function cartPanel(cart) {
           r.skipped ? t('{0} were already on it.', r.skipped) : ''].filter(Boolean).join(' '), 'good');
         const open = document.createElement('button');
         open.textContent = t('Open work order');
-        open.addEventListener('click', () => chrome.tabs.create({ url: `${base}/#/work-orders/${r.work_order.id}` }));
+        open.addEventListener('click', () => openCarbonara(`#/work-orders/${r.work_order.id}`));
         $('cartStatus').append(document.createElement('br'), open);
       } else {
-        status(t('Choose the work order in the Carbonara tab that opened.'), 'good');
-        await chrome.tabs.create({ url: `${base}/#/parts-import/${r.id}` });
+        status(t('Choose the work order in Carbonara.'), 'good');
+        await openCarbonara(`#/parts-import/${r.id}`);
       }
     } catch (e) {
       status(e.message.startsWith('Failed') ? t('Could not reach Carbonara. Check the address and that you are on the dealership network.')

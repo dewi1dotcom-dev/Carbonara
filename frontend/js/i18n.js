@@ -1488,8 +1488,6 @@ const NO = {
     'Logg inn i Carbonara i samme Chrome. Tilbakekallinger: åpne kampanjesiden i portalen, logg inn der også, klikk på Sidekick og så «Sjekk biler». finn.no: åpne en av annonsene deres og klikk på Sidekick. Deler: åpne handlekurven i nettbutikken og klikk på Sidekick.',
   'In a parts web shop’s cart, it sends the parts (part number, name, quantity, price ex VAT) to the open work order of the car the shop shows, or lets you choose the work order.':
     'I handlekurven i en nettbutikk for deler sender den delene (delenummer, navn, antall, pris eks. mva.) til den åpne arbeidsordren for bilen nettbutikken viser, eller lar deg velge arbeidsordren.',
-  'Carbonara Sidekick (its own card on this page) can check the cars in a dealer portal for you.':
-    'Carbonara Sidekick (eget kort på denne siden) kan sjekke bilene i en forhandlerportal for deg.',
   'After an update of Carbonara, download it again, unzip it over the old folder and click ↻ on Sidekick in chrome://extensions.':
     'Etter en oppdatering av Carbonara: last den ned på nytt, pakk den ut over den gamle mappen og klikk ↻ på Sidekick i chrome://extensions.',
   'Find on finn.no': 'Finn på finn.no', 'FINN organisation id': 'FINN-organisasjons-ID',
