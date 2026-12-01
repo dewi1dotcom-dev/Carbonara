@@ -1163,7 +1163,7 @@ storage, periodic checklist, 12V battery form).
   - **Sidekick updated (0.75.0, the user's request):** at app start `messages.announce_sidekick` reads
     `addons/sidekick/manifest.json`; a version other than the one in `app_settings` `sidekick_announced` posts a message
     to everyone (`system` = `sidekick:<version>`, no writer; shown with a "C" badge, the text built in the browser so it
-    is translated, link to Settings when the team can open it). The very first start only stores the version. So
+    is translated, link to Settings → Carbonara Sidekick when the team can open it). The very first start only stores the version. So
     **bump Sidekick's manifest version whenever its files change**, or nobody is told.
 
 **Phone / PC notifications (0.38.0)** (Web Push; migration 038; `app/push.py`, `routers/notifications.py`,
@@ -1262,7 +1262,7 @@ when booking a PDI"). The plan (user's notes, Carbonara-recalls-notes.txt): phas
 - **Carbonara Sidekick (0.42.0 as the "recall helper"; renamed 0.44.1 by the user's choice, since it also does finn.no
   links and prices; a Chrome extension, `addons/sidekick/`, version in its `manifest.json`).** Recalls: automates the check in a
   dealer portal **in the person's own logged-in tab** (no portal password stored anywhere; the server never logs in).
-  - Install: Settings → Recall sources → "Carbonara Sidekick for Chrome (PC)": `GET /addons/sidekick.zip` (the old `/addons/recall-helper.zip` still works) (zipped on the
+  - Install: Settings → "Carbonara Sidekick for Chrome (PC)" (its own folding card, second on the page since 0.76.1; `sidekickCard` in `recalls.js`; before, folded under Recall sources): `GET /addons/sidekick.zip` (the old `/addons/recall-helper.zip` still works) (zipped on the
     fly from `addons/`, open like the certificate), then chrome://extensions → Developer mode → Load unpacked. The
     popup asks for Carbonara's address once (optional host permission for that origin only) and uses the Carbonara
     login cookie of the same Chrome. Its texts follow the user's language (`/auth/state`), EN/NO dictionary in `popup.js`.
@@ -2397,6 +2397,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.74.4 | PDI Prep placed after the PDI: a warning with the PDI date and time ("the car has to be prepared before the time of the PDI") and the prep goes back to Not planned; also when the PDI date moves earlier than the prep |
 | 0.75.0 | Today message board: "Carbonara Sidekick was updated to version n" for everyone (with a link to download it again) the first time the server starts with a new Sidekick version (migration 071) |
 | 0.76.0 | **Parts from a web shop's cart:** Sidekick 1.8.0 on the shop's cart page sends the parts (part number, name, quantity, price ex VAT) and the car's reg. no. / VIN; with one open work order for the car they go straight onto it (as ordered), otherwise Carbonara asks which work order (migration 072) |
+| 0.76.1 | Settings: Carbonara Sidekick has its own card (second, after My signature) instead of being folded under Recall sources; the "Sidekick updated" message points there |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

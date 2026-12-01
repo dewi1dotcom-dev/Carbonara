@@ -328,19 +328,23 @@ export async function renderRecallSources(box) {
     admin ? h('div', { class: 'actions' },
       h('button', { class: 'btn primary', type: 'button', onClick: () => sourceDialog(null, redraw) }, '+ Add recall source'))
       : h('p', { class: 'muted small' }, 'Only an administrator can change this list.'),
-    helperBox()));
+    h('p', { class: 'muted small' }, 'Carbonara Sidekick (its own card on this page) can check the cars in a dealer portal for you.')));
 }
 
 /** Carbonara Sidekick (Chrome extension, addons/sidekick; the "recall helper" until 0.44): recall checks in a dealer
- *  portal the person is logged in to, and finn.no ads + their prices linked to cars. */
-function helperBox() {
+ *  portal the person is logged in to, finn.no ads + their prices linked to cars, and a parts web shop's cart sent to a
+ *  work order. Its own card on Settings since 0.76.1 (was folded under Recall sources). */
+export function sidekickCard() {
   const step = (text, ...extra) => h('li', {}, h('span', {}, text), ...extra);
-  return h('details', { class: 'recall-helper' },
-    h('summary', {}, 'Carbonara Sidekick for Chrome (PC)'),
+  return h('section', { class: 'card sidekick-card' },
+    h('h2', {}, 'Carbonara Sidekick for Chrome (PC)'),
     h('p', { class: 'muted small' },
       'A small helper in Chrome. In a dealer portal you are logged in to, it checks the cars that are due for recalls with '
       + 'the portal’s own search: new recalls are added here and those the portal shows as done are closed. On one of your '
       + 'finn.no ads, it links the ad and its asking price to the right car. No password is stored.'),
+    h('p', { class: 'muted small' },
+      'In a parts web shop’s cart, it sends the parts (part number, name, quantity, price ex VAT) to the open work order of '
+      + 'the car the shop shows, or lets you choose the work order.'),
     h('ol', { class: 'small' },
       step('Download Sidekick and unzip it, e.g. in Documents: ',
         h('a', { href: '/addons/sidekick.zip', download: 'carbonara-sidekick.zip' }, '⬇ carbonara-sidekick.zip')),
@@ -350,7 +354,8 @@ function helperBox() {
       step('Click Sidekick and enter Carbonara’s address: ', h('span', { class: 'mono', translate: 'no' }, location.origin),
         h('span', {}, '. Allow Chrome to reach it.')),
       step('Log in to Carbonara in the same Chrome. Recalls: open the portal’s campaign page, log in there too, click '
-        + 'Sidekick and then "Check cars". finn.no: open one of your ads and click Sidekick.')),
+        + 'Sidekick and then "Check cars". finn.no: open one of your ads and click Sidekick. Parts: open the web shop’s cart '
+        + 'and click Sidekick.')),
     h('p', { class: 'muted small' }, 'After an update of Carbonara, download it again, unzip it over the old folder and click ↻ on Sidekick in chrome://extensions.'));
 }
 

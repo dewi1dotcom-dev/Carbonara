@@ -88,8 +88,8 @@ function systemText(m) {
     return h('div', { class: 'msg-text' },
       h('span', {}, `Carbonara Sidekick was updated to version ${value}.`), ' ',
       canOpen('#/settings') // a team without Settings gets the words, not a link to "Not available"
-        ? h('a', { href: '#/settings' }, 'Download it again from Settings → Recall sources')
-        : h('span', {}, 'Download it again from Settings → Recall sources'));
+        ? h('a', { href: '#/settings' }, 'Download it again from Settings → Carbonara Sidekick')
+        : h('span', {}, 'Download it again from Settings → Carbonara Sidekick'));
   }
   return h('div', { class: 'msg-text', translate: 'no' }, m.body);
 }

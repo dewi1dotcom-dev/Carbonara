@@ -1,6 +1,6 @@
 import { api, busy, fmtDate, h, nameInput, openDialog, session, showError, spotLabel, toast } from '../ui.js';
 import { renderPdiSheetSettings, signatureCard } from './pdisheet.js';
-import { renderRecallSources } from './recalls.js';
+import { renderRecallSources, sidekickCard } from './recalls.js';
 
 export async function settingsView(el) {
   const staffBox = h('div');
@@ -19,7 +19,7 @@ export async function settingsView(el) {
   const recallBox = h('div'); // Recall sources: where cars are checked for recalls (views/recalls.js)
   const woBox = h('div'); // who gets every work order reminder (0.61.0)
   const approvalBox = h('div'); // the texts customers approve before work starts (0.67.0)
-  el.append(h('div', { class: 'page-head' }, h('h1', {}, 'Settings')), signatureCard(), staffBox, locBox, plateBox, pdiBox, sheetBox,
+  el.append(h('div', { class: 'page-head' }, h('h1', {}, 'Settings')), signatureCard(), sidekickCard(), staffBox, locBox, plateBox, pdiBox, sheetBox,
     recallBox, woBox, approvalBox, deliveryBox, registryBox, retentionBox);
   await Promise.all([renderStaff(), renderLocations(), renderPlates(), renderPdiLists(), renderPdiSheetSettings(sheetBox),
     renderRecallSources(recallBox), renderRegistry(), renderRetention(), renderWoReminders(), renderApprovalTexts()]);

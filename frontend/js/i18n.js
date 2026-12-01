@@ -1460,7 +1460,7 @@ const NO = {
   'Title *': 'Tittel *', 'What it is about': 'Hva det gjelder', 'Details': 'Detaljer', 'Fault and fix (optional)': 'Feil og utbedring (valgfritt)',
   'Save recall': 'Lagre tilbakekalling', 'Save and add another': 'Lagre og legg til en til', 'Recall saved': 'Tilbakekalling lagret',
   'Recall sources': 'Kilder for tilbakekallinger',
-  'Download it again from Settings → Recall sources': 'Last den ned på nytt fra Innstillinger → Kilder for tilbakekallinger',
+  'Download it again from Settings → Carbonara Sidekick': 'Last den ned på nytt fra Innstillinger → Carbonara Sidekick',
   'Where cars are checked for recalls, e.g. each brand’s dealer system. Cars whose make is listed get a recall check after the arrival inspection, when a PDI is booked and regularly in storage (System page). In the address, {vin} and {reg} are replaced with the car’s VIN and reg. no.':
     'Hvor bilene sjekkes for tilbakekallinger, f.eks. hvert merkes forhandlersystem. Biler med et merke på listen sjekkes etter mottakskontrollen, når nybilklargjøring bookes og jevnlig på lager (System-siden). I adressen byttes {vin} og {reg} ut med bilens VIN og reg.nr.',
   'All makes': 'Alle merker', 'No recall sources yet.': 'Ingen kilder for tilbakekallinger ennå.',
@@ -1484,8 +1484,12 @@ const NO = {
   'Click the puzzle piece in Chrome’s toolbar and pin "Carbonara Sidekick".':
     'Klikk på puslespillbrikken i Chromes verktøylinje og fest «Carbonara Sidekick».',
   'Click Sidekick and enter Carbonara’s address: ': 'Klikk på Sidekick og skriv inn adressen til Carbonara: ',
-  'Log in to Carbonara in the same Chrome. Recalls: open the portal’s campaign page, log in there too, click Sidekick and then "Check cars". finn.no: open one of your ads and click Sidekick.':
-    'Logg inn i Carbonara i samme Chrome. Tilbakekallinger: åpne kampanjesiden i portalen, logg inn der også, klikk på Sidekick og så «Sjekk biler». finn.no: åpne en av annonsene deres og klikk på Sidekick.',
+  'Log in to Carbonara in the same Chrome. Recalls: open the portal’s campaign page, log in there too, click Sidekick and then "Check cars". finn.no: open one of your ads and click Sidekick. Parts: open the web shop’s cart and click Sidekick.':
+    'Logg inn i Carbonara i samme Chrome. Tilbakekallinger: åpne kampanjesiden i portalen, logg inn der også, klikk på Sidekick og så «Sjekk biler». finn.no: åpne en av annonsene deres og klikk på Sidekick. Deler: åpne handlekurven i nettbutikken og klikk på Sidekick.',
+  'In a parts web shop’s cart, it sends the parts (part number, name, quantity, price ex VAT) to the open work order of the car the shop shows, or lets you choose the work order.':
+    'I handlekurven i en nettbutikk for deler sender den delene (delenummer, navn, antall, pris eks. mva.) til den åpne arbeidsordren for bilen nettbutikken viser, eller lar deg velge arbeidsordren.',
+  'Carbonara Sidekick (its own card on this page) can check the cars in a dealer portal for you.':
+    'Carbonara Sidekick (eget kort på denne siden) kan sjekke bilene i en forhandlerportal for deg.',
   'After an update of Carbonara, download it again, unzip it over the old folder and click ↻ on Sidekick in chrome://extensions.':
     'Etter en oppdatering av Carbonara: last den ned på nytt, pakk den ut over den gamle mappen og klikk ↻ på Sidekick i chrome://extensions.',
   'Find on finn.no': 'Finn på finn.no', 'FINN organisation id': 'FINN-organisasjons-ID',

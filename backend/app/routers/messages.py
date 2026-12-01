@@ -139,7 +139,7 @@ def announce_sidekick(manifest: Path) -> None:
                 conn.execute(
                     "INSERT INTO messages (body, team_id, created_by, system) VALUES (%s, NULL, NULL, %s)",
                     (f"Carbonara Sidekick was updated to version {version}. "
-                     "Download it again from Settings → Recall sources.", f"sidekick:{version}"))
+                     "Download it again from Settings → Carbonara Sidekick.", f"sidekick:{version}"))
                 log.info("Sidekick %s announced on the Today board", version)
     except Exception:
         log.exception("Sidekick update message not posted")
