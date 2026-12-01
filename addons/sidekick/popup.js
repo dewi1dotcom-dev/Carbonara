@@ -488,6 +488,17 @@ async function openCarbonara(hash) {
   await chrome.windows.update(tab.windowId, { focused: true });
 }
 
+/** Tell the open Carbonara windows that a work order changed (1.8.2): a window showing it fetches it again and shows
+ *  the new parts at once (frontend/js/views/workorders.js, `carbonara:work-order-changed`). Only Carbonara's own tabs. */
+async function nudgeCarbonara(workOrderId) {
+  let tabs = [];
+  try { tabs = await chrome.tabs.query({ url: `${base}/*` }); } catch { return; }
+  await Promise.all(tabs.map((tab) => chrome.scripting.executeScript({
+    target: { tabId: tab.id }, world: 'MAIN', args: [workOrderId],
+    func: (id) => window.dispatchEvent(new CustomEvent('carbonara:work-order-changed', { detail: id })),
+  }).catch(() => { /* a tab still loading, or Chrome refused: it updates when shown again */ })));
+}
+
 const krText = (v) => (v == null ? '–' : Number(v).toLocaleString('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
 function cartPanel(cart) {
@@ -541,6 +552,7 @@ function cartPanel(cart) {
         open.textContent = t('Open work order');
         open.addEventListener('click', () => openCarbonara(`#/work-orders/${r.work_order.id}`));
         $('cartStatus').append(document.createElement('br'), open);
+        await nudgeCarbonara(r.work_order.id);
       } else {
         status(t('Choose the work order in Carbonara.'), 'good');
         await openCarbonara(`#/parts-import/${r.id}`);

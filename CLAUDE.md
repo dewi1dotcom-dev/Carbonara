@@ -1248,8 +1248,9 @@ when booking a PDI"). The plan (user's notes, Carbonara-recalls-notes.txt): phas
     `from_work_order`; events `recall_work_order` / `recall_from`). (`new_work_order` in `RecallCheckIn` does the same
     in one step; the dialog no longer offers it.)
   - **The page follows Sidekick (0.58.2):** the work order page fetches itself again when its tab is shown / focused, and
-    every 20 s while a check is due (`watchRecalls` in `workorders.js`), and redraws when the recall check or the tasks
-    changed (not while a dialog is open or a field has focus).
+    every 20 s while a check is due (`watchChanges` in `workorders.js`, was `watchRecalls`), and redraws when the recall
+    check, the tasks or (0.76.4) the parts lines changed (not while a dialog is open or a field has focus). Sidekick also
+    sends `carbonara:work-order-changed` (detail = id) to the open Carbonara tabs after adding cart parts.
   - **When the button shows (0.58.3, `_movable_tasks`):** only recall tasks not done and not already on another
     (not cancelled) work order of the same car; never on the recall work order itself or once moved. Otherwise the box
     shows the last check and the folded "Check again".
@@ -2400,6 +2401,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.76.1 | Settings: Carbonara Sidekick has its own card (second, after My signature) instead of being folded under Recall sources; the "Sidekick updated" message points there |
 | 0.76.2 | Recall sources: the line pointing to the Sidekick card removed |
 | 0.76.3 | Sidekick 1.8.1: a parts cart (and "Open work order") opens in the Carbonara window already open (the installed app's window first, `openCarbonara` in `popup.js`) instead of a new browser window |
+| 0.76.4 | An open work order page shows parts sent from a web shop cart at once: Sidekick 1.8.2 sends `carbonara:work-order-changed` to the open Carbonara tabs (`nudgeCarbonara`), and the page (`watchChanges` in `workorders.js`, every work order now, not only with a recall check) refetches and redraws when the recall check, tasks or parts lines changed |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

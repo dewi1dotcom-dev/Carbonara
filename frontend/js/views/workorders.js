@@ -655,36 +655,50 @@ export async function workOrderView(el, [id], host = el) {
           detail ? h('span', { class: 'block' }, detail) : null,
           h('span', { class: 'muted small block', translate: 'no' }, [fmtDate(e.created_at), e.staff_name].filter(Boolean).join(' · '))));
       })) : h('p', { class: 'empty' }, 'No history yet.')));
-  watchRecalls(o, rerender);
+  watchChanges(o, rerender);
 }
 
 // The work order page follows a recall check done elsewhere (0.58.2, the user's request): "Check for recalls" opens
 // the recall source in another tab, where Sidekick records the result. Coming back to this tab (or every 20 s while a
 // check is due) fetches the work order again and redraws it when the recall check or the tasks changed, so the
 // warning turns into "Recalls found – create new work order". Never while a dialog is open or a field has focus.
-let recallWatch = null; // { id, sig, rerender }
-const recallSig = (o) => JSON.stringify([o.recall, (o.tasks || []).length]);
+let changeWatch = null; // { id, sig, due, rerender }
+// What the page redraws for when it changed elsewhere: the recall check (Sidekick), the tasks, and the parts (a web
+// shop cart sent by Sidekick, 0.76.4; ids, quantities, prices and supply of the lines).
+const changeSig = (o) => JSON.stringify([o.recall, (o.tasks || []).length,
+  (o.parts_lines || []).map((l) => [l.id, l.quantity, l.unit_price, l.supply])]);
 
-function watchRecalls(o, rerender) {
-  recallWatch = o.recall ? { id: o.id, sig: recallSig(o), due: !!o.recall.due, rerender } : null;
-  if (watchRecalls.hooked) return;
-  watchRecalls.hooked = true;
+/** The open work order page fetches itself again when its tab is shown / focused, when Sidekick says the work order
+ *  changed (`carbonara:work-order-changed`, detail = its id), and every 20 s while a recall check is due; it redraws when
+ *  something in `changeSig` changed (not while a dialog is open or a field has focus). */
+function watchChanges(o, rerender) {
+  changeWatch = { id: o.id, sig: changeSig(o), due: !!o.recall?.due, rerender };
+  if (watchChanges.hooked) return;
+  watchChanges.hooked = true;
   let checking = false;
+  let again = false;
   const check = async () => {
-    const w = recallWatch;
-    if (!w || checking || document.visibilityState !== 'visible') return;
-    if (location.hash.split(/[?/]/)[2] !== String(w.id) || !location.hash.startsWith('#/work-orders/')) { recallWatch = null; return; }
+    const w = changeWatch;
+    if (!w || document.visibilityState !== 'visible') return;
+    if (location.hash.split(/[?/]/)[2] !== String(w.id) || !location.hash.startsWith('#/work-orders/')) { changeWatch = null; return; }
     const el = document.activeElement;
     if (document.querySelector('dialog[open]') || (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+    if (checking) { again = true; return; } // a change while fetching: look once more afterwards
     checking = true;
     try {
       const fresh = await api.get(`/work-orders/${w.id}`);
-      if (recallWatch === w && recallSig(fresh) !== w.sig) await w.rerender();
-    } catch { /* the next check tries again */ } finally { checking = false; }
+      if (changeWatch === w && changeSig(fresh) !== w.sig) await w.rerender();
+    } catch { /* the next check tries again */ } finally {
+      checking = false;
+      if (again) { again = false; check(); }
+    }
   };
   document.addEventListener('visibilitychange', check);
   window.addEventListener('focus', check);
-  setInterval(() => { if (recallWatch?.due) check(); }, 20 * 1000);
+  window.addEventListener('carbonara:work-order-changed', (e) => {
+    if (String(e.detail) === String(changeWatch?.id)) check();
+  });
+  setInterval(() => { if (changeWatch?.due) check(); }, 20 * 1000);
 }
 
 /** The task list: tick off (saved at once), add, remove. */
