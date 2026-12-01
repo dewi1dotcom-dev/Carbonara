@@ -12,6 +12,7 @@ import {
 } from './partsorders.js';
 import { lang } from '../i18n.js';
 import { workOrderRecallCard } from './recalls.js';
+import { docRequirementsCard, filesCard } from './workorderfiles.js';
 
 export const WO_STATUS = { open: 'Open', in_progress: 'In progress', done: 'Done', invoiced: 'Invoiced', cancelled: 'Cancelled' };
 const WO_CLS = { open: '', in_progress: 'warn', done: 'good', invoiced: '', cancelled: 'bad' };
@@ -483,7 +484,7 @@ const EVENT = {
   approval_declined: 'The customer did not sign on the kiosk', approval_removed: 'Approval removed',
   parts_order: 'Parts order made', extra_lines: 'Other charges changed', total_discount: 'Total discount changed', invoiced: 'Invoiced', credited: 'Invoice credited',
   arrived: 'Car arrived', not_arrived: 'Not arrived after all', parts_ready: 'Parts arrived and ready', parts_not_ready: 'Parts not ready after all',
-  follow_up: 'Waiting and follow-up changed',
+  follow_up: 'Waiting and follow-up changed', file_added: 'File added', file_deleted: 'File deleted', file_assigned: 'File assigned to a documentation requirement',
   recall_check: 'Checked for recalls', recall_work_order: 'Recalls put on a new work order', recall_from: 'Made from a recall check',
 };
 
@@ -529,6 +530,9 @@ export async function workOrderView(el, [id], host = el) {
     const b = h('button', { class: cls, type: 'button' }, label);
     b.addEventListener('click', () => busy(b, async () => {
       if (ask && !confirm(ask)) return;
+      // 0.78.0: the brand's required documentation (never blocks; the factory decides what it accepts).
+      const missing = to === 'done' ? (o.doc_requirements?.missing || []).length : 0;
+      if (missing && !confirm(`${missing} required documentation items are missing. Mark the work as done anyway?`)) return;
       await api.post(`/work-orders/${o.id}/status`, { status: to });
       toast('Saved', 'success');
       clockChanged();
@@ -643,6 +647,8 @@ export async function workOrderView(el, [id], host = el) {
       tasksBlock(o, editable),
       !o.description && !o.tasks.length ? h('p', { class: 'empty' }, 'Nothing written yet. Use Edit to describe the work.') : null),
     replyCard(o, editable, rerender),
+    docRequirementsCard(o, rerender),
+    filesCard(o, rerender),
     isAdmin ? labourCard(o, rerender) : null,
     partsCard(o, editable, rerender),
     billingCard(o, editable, rerender),
@@ -666,7 +672,7 @@ let changeWatch = null; // { id, sig, due, rerender }
 // What the page redraws for when it changed elsewhere: the recall check (Sidekick), the tasks, and the parts (a web
 // shop cart sent by Sidekick, 0.76.4; ids, quantities, prices and supply of the lines).
 const changeSig = (o) => JSON.stringify([o.recall, (o.tasks || []).length,
-  (o.parts_lines || []).map((l) => [l.id, l.quantity, l.unit_price, l.supply])]);
+  (o.parts_lines || []).map((l) => [l.id, l.quantity, l.unit_price, l.supply]), (o.files || []).map((f) => f.id)]);
 
 /** The open work order page fetches itself again when its tab is shown / focused, when Sidekick says the work order
  *  changed (`carbonara:work-order-changed`, detail = its id), and every 20 s while a recall check is due; it redraws when

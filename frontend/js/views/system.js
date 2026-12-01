@@ -2,6 +2,7 @@
 // touching Portainer. A value saved here overrides the server environment;
 // "Reset" goes back to it. Secrets are write-only.
 import { api, append, busy, fmtDate, h, session, showError, toast } from '../ui.js';
+import { docRequirementsCard } from './docreqs.js';
 
 const SOURCE = {
   saved: ['good', 'Set here'],
@@ -28,6 +29,7 @@ export async function systemView(el, _params = [], host = el) {
     } catch (e) { showError(e); }
   };
   const logo = await logoBlock(rerender);
+  const docReqs = await docRequirementsCard(rerender); // documentation for warranty / recalls per brand (0.78.0)
 
   append(el, // append(): the DOM's own append() would print the array of sections as text
     h('div', { class: 'page-head' }, h('h1', {}, 'System')),
@@ -39,6 +41,7 @@ export async function systemView(el, _params = [], host = el) {
     httpsCard(health.https, rows.filter((r) => r.group === 'HTTPS'), rerender),
     teamsCard(teams, rerender),
     moreCard(more),
+    docReqs,
     groups.map((g) => h('section', { class: 'card' },
       h('h2', {}, g),
       g === 'Invoicing' ? logo : null,

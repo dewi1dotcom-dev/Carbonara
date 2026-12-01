@@ -433,7 +433,10 @@ def _expected_done(conn, o: dict, labour: int) -> Optional[str]:
 @router.get("/work-orders/{wo_id}")
 def get_order(wo_id: int, conn=Depends(get_conn), staff=Depends(require_work_orders)):
     from . import invoices  # invoices imports this module
+    from .work_order_files import files_for  # it imports this module too (0.77.0)
+    from .doc_requirements import status_for as doc_status   # required documentation per brand (0.78.0)
     o = _order(conn, wo_id)
+    files = files_for(conn, wo_id, staff)
     out = conn.execute(WO_SELECT + " WHERE w.id = %s", (wo_id,)).fetchone()
     extra = conn.execute(
         """SELECT cs.name AS created_by_name, us.name AS updated_by_name, ds.name AS done_by_name,
@@ -475,6 +478,7 @@ def get_order(wo_id: int, conn=Depends(get_conn), staff=Depends(require_work_ord
             "my_clock": local(mine["started_at"]) if mine else None,
             "expected_done": _expected_done(conn, o, labour), "parts_orders": parts, "parts_lines": lines,
             "parts_total_ex": parts_total, "events": events, "hours_enabled": hours_enabled(),
+            "files": files, "doc_requirements": doc_status(conn, wo_id, files),
             "km": o["km"], "extra_lines": o["extra_lines"], "billing": invoices.billing(conn, o),
             "invoices": invoices.work_order_invoices(conn, wo_id),
             "recall": recall_info(conn, wo_id), "approval": _approval_status(conn, wo_id),

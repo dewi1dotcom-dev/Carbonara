@@ -1202,3 +1202,27 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .pick-row { display: flex; gap: .6rem; align-items: flex-start; padding: .45rem 0; border-top: 1px solid var(--border); cursor: pointer; }
 .pick-row input[type=radio] { width: auto; margin-top: .25rem; flex: none; }
 .parts-table input[type=checkbox] { width: auto; }
+/* Photos and documents on a work order (0.77.0, views/workorderfiles.js). */
+.wo-files-add { margin-top: .75rem; }
+.wo-files .rows a { overflow-wrap: anywhere; }
+/* Required documentation per brand (0.78.0): the work order card and the System page editor (views/workorderfiles.js,
+   views/docreqs.js). */
+.doc-reqs.missing { border-left: 5px solid var(--warn); }
+.doc-req-list { list-style: none; padding: 0; margin: .5rem 0 0; }
+.doc-req-list > li { border-top: 1px solid var(--border); padding: .55rem 0; }
+.doc-req-head { display: flex; gap: .6rem; align-items: flex-start; }
+.doc-req-name { flex: 1; min-width: 0; }
+.doc-req-state { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; background: var(--border); }
+.doc-req-state.good { background: var(--good); color: #fff; }
+.doc-req-state.bad { background: var(--bad); color: #fff; }
+.check-grid { display: flex; flex-wrap: wrap; gap: .35rem 1rem; }
+.check-grid label.check { display: inline-flex; align-items: center; gap: .35rem; margin: 0; }
+.check-grid input, .doc-req-row input[type=checkbox] { width: auto; }
+.doc-req-edit { display: flex; flex-direction: column; gap: .6rem; }
+.doc-req-row { border: 1px solid var(--border); border-radius: 8px; padding: .55rem .65rem; display: flex; flex-direction: column; gap: .4rem; }
+.doc-req-row .field { margin: 0; }
+.doc-req-row-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.doc-req-row-head select { width: auto; }
+.doc-req-row-head label.check { display: inline-flex; align-items: center; gap: .3rem; margin: 0; }
+.doc-req-row-head .spacer { flex: 1; }

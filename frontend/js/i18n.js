@@ -35,6 +35,46 @@ export function setLang(l) {
 
 /* eslint-disable quote-props */
 const NO = {
+  // Required documentation per brand (0.78.0)
+  'Required documentation': 'Påkrevd dokumentasjon', 'All required documentation is in place': 'All påkrevd dokumentasjon er på plass',
+  'File types:': 'Filtyper:', 'Add photo': 'Legg til bilde', 'Add file': 'Legg til fil',
+  'Not for a requirement': 'Ikke for et krav', 'Documentation for': 'Dokumentasjon for',
+  'File assigned to a documentation requirement': 'Fil knyttet til et dokumentasjonskrav',
+  'Photos, PDF, Word, Excel, text files or diagnostic exports (csv, xml, log, json, zip).':
+    'Bilder, PDF, Word, Excel, tekstfiler eller eksport fra diagnoseverktøy (csv, xml, log, json, zip).',
+  'Documentation for warranty and recalls': 'Dokumentasjon for garanti og tilbakekallinger',
+  'What each brand’s factory wants documented on warranty and recall work orders: photos (broken part, old part, new part, after repair …) and documents (diagnostic reports, logs …). Each brand is switched on by itself; its work orders then show a “Required documentation” list, and marking the work done with something missing asks first.':
+    'Hva fabrikken til hvert merke vil ha dokumentert på arbeidsordrer for garanti og tilbakekallinger: bilder (ødelagt del, gammel del, ny del, etter reparasjon …) og dokumenter (diagnoserapporter, logger …). Hvert merke slås på for seg; arbeidsordrene for merket viser da en liste med «Påkrevd dokumentasjon», og du blir spurt først hvis noe mangler når arbeidet merkes som utført.',
+  'No brands set up yet.': 'Ingen merker er satt opp ennå.', 'Add brand': 'Legg til merke', '+ Add brand': '+ Legg til merke',
+  'Brand (make)': 'Merke', 'The car make, as on the cars': 'Bilmerket, slik det står på bilene',
+  'Switched on: work orders for this brand ask for the documentation': 'Slått på: arbeidsordrer for dette merket ber om dokumentasjonen',
+  'For work orders with the job type': 'For arbeidsordrer med jobbtypen',
+  'Note shown on the work order (optional)': 'Notat som vises på arbeidsordren (valgfritt)',
+  'Requirements': 'Krav', 'Name (English)': 'Navn (engelsk)', 'Name (Norwegian)': 'Navn (norsk)', 'Required': 'Påkrevd',
+  'File types, e.g. pdf, xml (empty = any)': 'Filtyper, f.eks. pdf, xml (tomt = alle)',
+  'Hint for the mechanic (optional)': 'Tips til mekanikeren (valgfritt)', 'Move up': 'Flytt opp', 'Move down': 'Flytt ned',
+  'No requirements yet.': 'Ingen krav ennå.', '+ Photo': '+ Bilde', '+ Document': '+ Dokument',
+  'Add the usual examples': 'Legg til de vanlige eksemplene', 'Delete brand': 'Slett merket',
+  'Delete this brand’s documentation requirements?': 'Slette dokumentasjonskravene for dette merket?',
+  "This documentation requirement doesn't apply to the work order": 'Dette dokumentasjonskravet gjelder ikke for arbeidsordren',
+  'This requirement needs a photo': 'Dette kravet trenger et bilde', 'Type the brand (make) first': 'Skriv inn merket først',
+  'This brand already has its documentation requirements': 'Dette merket har allerede dokumentasjonskrav',
+  'Tick at least one job type before switching the brand on': 'Kryss av minst én jobbtype før merket slås på',
+  'Add at least one requirement before switching the brand on': 'Legg til minst ett krav før merket slås på',
+  'Work orders have documentation filed under this brand: switch it off instead of deleting it':
+    'Arbeidsordrer har dokumentasjon registrert under dette merket: slå det av i stedet for å slette det',
+  'Brand': 'Merke',
+  'This file type is not allowed (use PDF, a photo, Word, Excel, text or a diagnostic export)':
+    'Denne filtypen er ikke tillatt (bruk PDF, et bilde, Word, Excel, tekst eller en eksport fra diagnoseverktøy)',
+  // Photos and documents on a work order (0.77.0)
+  'Photos and documents': 'Bilder og dokumenter', 'Add documents': 'Legg til dokumenter',
+  'Note for the next files (optional)': 'Notat til de neste filene (valgfritt)',
+  'No photos or documents yet.': 'Ingen bilder eller dokumenter ennå.',
+  'Photos, PDF, Word, Excel or text files.': 'Bilder, PDF, Word, Excel eller tekstfiler.',
+  'Delete this file? It can’t be undone.': 'Slette denne filen? Det kan ikke angres.',
+  'File added': 'Filen er lagt til', 'File deleted': 'Filen er slettet', 'Delete file': 'Slett filen',
+  'Only the person who added it or an administrator can delete this file':
+    'Bare den som la den til, eller en administrator, kan slette denne filen',
   // Parts from a web shop's cart (0.76.0)
   'Parts from the web shop': 'Deler fra nettbutikken', 'Open work order': 'Åpne arbeidsordren',
   'They are added as ordered from the supplier. A part number already on the work order is not added again.':
@@ -1904,6 +1944,12 @@ const NO = {
 // Texts with numbers, names or dates in them. {} = any text, {n} = a number.
 // In the Norwegian text {1}, {2}… insert the parts; {1t} also translates that part.
 const NO_PATTERNS = [
+  // Required documentation per brand (0.78.0)
+  ['{n} required documentation items are missing. Mark the work as done anyway?', '{1} påkrevde dokumentasjonspunkter mangler. Merke arbeidet som utført likevel?'],
+  ['{n} required items are missing', '{1} påkrevde punkter mangler'], ['{n} requirements', '{1} krav'],
+  ['Documentation: {}', 'Dokumentasjon: {1}'], ['This requirement needs a file of type: {}', 'Dette kravet trenger en fil av typen: {1}'],
+  // Photos and documents on a work order (0.77.0)
+  ['{n} files added', '{1} filer lagt til'], ['A work order can have at most {n} files', 'En arbeidsordre kan ha høyst {1} filer'],
   // Parts from a web shop's cart (0.76.0)
   ['These parts were added to work order #{n}.', 'Disse delene ble lagt på arbeidsordre #{1}.'],
   ['Add {n} parts to work order #{n}', 'Legg {1} deler på arbeidsordre #{2}'],

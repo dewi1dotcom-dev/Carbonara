@@ -262,8 +262,10 @@ backend/
                         hms_chemicals (stoffkartotek: products, data sheets, label scan, sources, exposure register),
                         hms_portal (data sheets from a supplier's EHS portal: lookup, add, newer-sheet check),
                         bookings (planner bookings that aren't work orders: booking types per team, car warnings),
-                        parts_cart (parts from a web shop's cart onto a work order, sent by Sidekick)
-  migrations/           001…072
+                        parts_cart (parts from a web shop's cart onto a work order, sent by Sidekick),
+                        work_order_files (photos and documents on a work order),
+                        doc_requirements (required documentation per brand for warranty / recall work orders)
+  migrations/           001…074
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -288,7 +290,9 @@ frontend/               no build step; plain ES modules
                         customers (#/customers, customer cars, transfer dialog), partsorders (#/parts-orders),
                         workorders (#/work-orders), hours (⏱ panel + #/hours), invoices (#/invoices), planner (#/planner),
                         hms (#/hms HSE page + #/hms/deviations/:id), hmschem (Chemicals tab + #/hms/chemicals/:id),
-                        partscart (#/parts-import/:id: pick the work order for a web shop cart)
+                        partscart (#/parts-import/:id: pick the work order for a web shop cart),
+                        workorderfiles (the work order's Photos and documents + Required documentation cards),
+                        docreqs (System page → Documentation for warranty and recalls)
 ```
 
 **Migrations:**
@@ -367,6 +371,8 @@ frontend/               no build step; plain ES modules
 | 070 | `pdi_prep_planner` | `planner_bookings.pdi_order_id` (a PDI preparation on a planner, one per order, ON DELETE CASCADE) |
 | 071 | `system_messages` | `messages.system` (a Today board message written by Carbonara itself, e.g. `sidekick:<version>`; `created_by` NULL) |
 | 072 | `parts_cart_imports` | parts from a web shop's cart waiting for a work order (shop host, reg. no., VIN, `lines` jsonb, `applied_at`, `work_order_id`; deleted after 14 days) |
+| 073 | `work_order_files` | photos and documents on a work order (`file_key`, ext, name, mime, size, `is_image`, `note` ≤ 300, created by / at; ON DELETE CASCADE) |
+| 074 | `doc_requirements` | `doc_requirement_sets` (one per brand: `make` (unique ignoring case / punctuation), `active`, `job_type_ids[]`, `note`), `doc_requirement_items` (label EN + NO, `kind` photo / document, `required`, `extensions[]`, `hint`, `sort`, `active`), `work_order_files.requirement_id` |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -1621,6 +1627,43 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
   - **Retention:** the worker deletes `work_days` older than `retention_years` (`hours.purge_old_days`); `work_time` stays
     with the work order.
 
+**Photos and documents on work orders (0.77.0)** (migration 073; `routers/work_order_files.py`, `views/workorderfiles.js`;
+the user's request: "for work orders, add the option to add images and documents"):
+- "Photos and documents" card on the work order page (after the mechanic's reply): thumbnails (tap = the 1600 px picture,
+  note, who / when, "Open original", Delete) and a list of other files (opens / downloads). "📷 Add photos" (`image/*`,
+  so phones offer the camera) and "📎 Add documents" (PDF, Word, Excel, ODF, text, pictures), several at once (sent one
+  per request), with an optional note for the next files. On any status (photos after the job, a signed paper later).
+- Server: `POST /work-orders/{id}/files` (multipart `file`, `note`; work order access; `documents.FILE_TYPES`, max
+  `MAX_UPLOAD_MB`, at most 200 per work order). Pictures through `photostore.store` (HEIC shown too), other files under
+  `PHOTO_DIR/workorders/yyyy/mm/`. `GET /work-order-files/{id}/file[?variant=thumb|display]` (no-store, nosniff; PDFs
+  and pictures inline). `DELETE /work-order-files/{id}`: whoever added it or an admin (file removed after commit).
+  `GET /work-orders/{id}` sends `files` (with `can_delete`); the page's `changeSig` includes them.
+- History `file_added` / `file_deleted` `{file_id, image}`: never the file name or note. Work orders are never deleted, so
+  the files stay with them (like customer approvals); a retention rule for old work orders doesn't exist yet.
+
+**Required documentation per brand (0.78.0)** (migration 074; `routers/doc_requirements.py`, `views/docreqs.js`,
+`docRequirementsCard` in `views/workorderfiles.js`; the user's request: "for recalls and campaigns, images and documents
+might be a requirement … images of old part, new part, repaired state, broken state … documents and document types from
+diagnostic software … a per brand modular system that can be activated one brand at a time for system admin, so every
+brand can be customized to what is required from factory"):
+- **System page → Documentation for warranty and recalls** (system admins, `require_superadmin`): "+ Add brand" → the
+  make (data; unique ignoring case / punctuation), "Switched on" (each brand by itself; needs ≥ 1 job type and ≥ 1
+  requirement), the job types it applies to (new brands start with those marked "Customer must sign" = Warranty and
+  Recall / campaign), a note shown on the work order, and the requirements: Photo / Document, Required, name EN + NO,
+  file types for a document (e.g. "pdf, xml"; empty = any allowed), a hint; ↑ ↓ ✕, "Add the usual examples" (generic:
+  broken part, old part, new part, after repair, odometer, diagnostic report, diagnostic log). A requirement that files
+  point to is switched off instead of deleted; a brand with filed documentation can't be deleted (switch it off).
+- **Which work orders** (`applicable_set`): an active brand whose make the car's make starts with (as recall sources
+  match; the longest wins) and whose job types include the work order's job type.
+- **Work order page:** "Required documentation · <brand>" card above Photos and documents (`doc_requirements` in
+  `GET /work-orders/{id}`: items with `file_ids`, `missing`): per item ✓ / ✗ / – (optional), Photo / Document, hint,
+  file types, its photos / files, "📷 Add photo" / "📎 Add file" (upload with `requirement_id`; the server checks a photo
+  item gets a picture and a document item its file types). The photo dialog has "Documentation for" to assign an
+  existing photo (`PATCH /work-order-files/{id}`). Files of a requirement aren't repeated in Photos and documents.
+  "✓ Work done" with required items missing asks first (never blocks). Diagnostic exports (csv, xml, log, json, zip) are
+  allowed on work orders (always downloaded). History `file_assigned`.
+- Not yet: a badge in the work order lists / planner, and the invoice / warranty claim step using the files.
+
 **Work orders that aren't forgotten (0.61.0)** (migration 061; the user's request: "2–5 weeks of waiting time … open orders
 that are forgotten usually pile up"; the user's choices: quiet limits adjustable, start at 14 / 30 days; reminders to the
 order's creator and to selected team members):
@@ -2402,6 +2445,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.76.2 | Recall sources: the line pointing to the Sidekick card removed |
 | 0.76.3 | Sidekick 1.8.1: a parts cart (and "Open work order") opens in the Carbonara window already open (the installed app's window first, `openCarbonara` in `popup.js`) instead of a new browser window |
 | 0.76.4 | An open work order page shows parts sent from a web shop cart at once: Sidekick 1.8.2 sends `carbonara:work-order-changed` to the open Carbonara tabs (`nudgeCarbonara`), and the page (`watchChanges` in `workorders.js`, every work order now, not only with a recall check) refetches and redraws when the recall check, tasks or parts lines changed |
+| 0.77.0 | **Photos and documents on work orders:** a card on the work order page to add pictures (camera on phones) and documents (PDF, Word, Excel, text), with an optional note; tap to enlarge / open; delete by whoever added it or an admin (migration 073) |
+| 0.78.0 | **Required documentation per brand:** system admins set up, per brand and switched on one brand at a time, which photos (broken / old / new part, after repair …) and documents (diagnostic reports, logs; allowed file types) warranty / recall work orders need; the work order shows the list with an add button per item and asks before "Work done" when something is missing (migration 074) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
