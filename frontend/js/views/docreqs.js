@@ -1,10 +1,27 @@
 // System page → Documentation for warranty and recalls (0.78.0; server: routers/doc_requirements.py). One set per
 // brand: the job types it applies to and what the factory wants documented (photos of the broken / old / new part,
 // after repair, diagnostic reports …), each brand switched on by itself. Brand names and requirement texts are data.
-import { api, busy, h, openDialog, showError, toast } from '../ui.js';
+// 0.79.0: a brand can import its diagnostic reports from a folder (app/diagimport.py): the folder, and per document
+// requirement the words that recognise its reports and whether it is the one from before or after the work.
+import { api, busy, fmtDate, h, openDialog, showError, toast } from '../ui.js';
 import { lang } from '../i18n.js';
 
 const jtName = (j) => (lang === 'no' && j.name_no ? j.name_no : j.name);
+const IMPORT_ERROR = {
+  folder_not_found: 'The folder was not found on the server',
+  no_access: 'Carbonara may not read the folder',
+};
+
+function importLine(s) {
+  if (!s.import_on) return null;
+  const parts = [h('span', {}, 'Import from folder')];
+  if (s.import_error) parts.push(' · ', h('span', { class: 'bad-text' }, IMPORT_ERROR[s.import_error] || s.import_error));
+  else if (s.import_checked_at) parts.push(' · ', h('span', {}, `checked ${fmtDate(s.import_checked_at)}`));
+  else parts.push(' · ', h('span', {}, 'not checked yet'));
+  parts.push(' · ', h('span', {}, `${s.imported} filed`));
+  if (Number(s.waiting)) parts.push(' · ', h('a', { href: '#/diag-reports' }, `${s.waiting} waiting`));
+  return h('span', { class: 'muted small block' }, ...parts);
+}
 
 // A starting point a system admin edits to the brand's own rules (generic, no brand in it).
 const EXAMPLES = [
@@ -32,7 +49,8 @@ export async function docRequirementsCard(rerender) {
         h('span', { class: `badge ${s.active ? 'good' : ''}` }, s.active ? 'On' : 'Off'),
         h('span', { class: 'muted small block' },
           h('span', {}, `${s.items.length} requirements`), ' · ',
-          h('span', { translate: 'no' }, data.job_types.filter((j) => s.job_type_ids.includes(j.id)).map(jtName).join(', ') || '–'))),
+          h('span', { translate: 'no' }, data.job_types.filter((j) => s.job_type_ids.includes(j.id)).map(jtName).join(', ') || '–')),
+        importLine(s)),
       h('button', { class: 'btn small', type: 'button', onClick: () => setDialog(s, data, rerender) }, 'Edit'))))
       : h('p', { class: 'empty' }, 'No brands set up yet.'),
     h('div', { class: 'actions left' }, add));
@@ -63,7 +81,14 @@ function setDialog(set, data, rerender) {
       const required = h('input', { type: 'checkbox', checked: it.required !== false });
       const exts = h('input', { type: 'text', maxlength: 100, value: (it.extensions || []).join(', '), placeholder: 'File types, e.g. pdf, xml (empty = any)', spellcheck: 'false' });
       const hint = h('input', { type: 'text', maxlength: 300, value: it.hint || '', placeholder: 'Hint for the mechanic (optional)' });
-      const extField = h('div', { class: 'field' }, exts);
+      // 0.79.0: how a report in the brand's folder is recognised as this one, and before / after the work.
+      const match = h('input', { type: 'text', maxlength: 200, value: it.auto_match || '', placeholder: 'Recognise reports by words in the file or its name, e.g. VDSIII, VDS (optional)', spellcheck: 'false' });
+      const stage = h('select', {}, h('option', { value: '' }, 'Before or after: any'),
+        h('option', { value: 'before' }, 'Before the work'), h('option', { value: 'after' }, 'After the work'));
+      stage.value = it.stage || '';
+      match.addEventListener('input', () => { it.auto_match = match.value; });
+      stage.addEventListener('change', () => { it.stage = stage.value || null; });
+      const extField = h('div', { class: 'field doc-req-docfields' }, exts, h('div', { class: 'doc-req-match' }, match, stage));
       extField.hidden = it.kind !== 'document';
       label.addEventListener('input', () => { it.label = label.value; });
       labelNo.addEventListener('input', () => { it.label_no = labelNo.value; });
@@ -86,6 +111,18 @@ function setDialog(set, data, rerender) {
   };
   draw();
   const addItem = (kind) => { items.push({ label: '', label_no: '', kind, required: true, extensions: [] }); draw(); };
+  // A report read out before and after the work: two document requirements recognised by the same words.
+  const addPair = () => {
+    const name = (prompt('Name of the report, e.g. VDS') || '').trim();
+    if (!name) return;
+    const words = (prompt('Words that recognise this report in the file or its name, e.g. VDSIII, VDS', name) || '').trim();
+    for (const [stage, en, no] of [['before', 'before', 'før'], ['after', 'after', 'etter']]) {
+      items.push({ label: `${name} ${en}`, label_no: `${name} ${no}`, kind: 'document', required: true, extensions: ['pdf'], auto_match: words, stage });
+    }
+    draw();
+  };
+  const importOn = h('input', { type: 'checkbox', checked: !!set?.import_on });
+  const folder = h('input', { type: 'text', maxlength: 200, value: set?.import_folder || '', placeholder: 'Sub-folder (empty = the diagnostics folder itself)', spellcheck: 'false' });
   const examples = h('button', {
     class: 'link', type: 'button',
     onClick: () => { items.push(...EXAMPLES.map((e) => ({ ...e, extensions: [...(e.extensions || [])] }))); draw(); },
@@ -109,7 +146,10 @@ function setDialog(set, data, rerender) {
           items: items.map((it) => ({
             id: it.id ?? null, label: (it.label || '').trim(), label_no: (it.label_no || '').trim() || null, kind: it.kind,
             required: it.required !== false, extensions: it.extensions || [], hint: (it.hint || '').trim() || null,
+            auto_match: it.kind === 'document' ? ((it.auto_match || '').trim() || null) : null,
+            stage: it.kind === 'document' ? (it.stage || null) : null,
           })),
+          import_on: importOn.checked, import_folder: folder.value.trim() || null,
         };
         if (set) await api.put(`/system/doc-requirements/${set.id}`, body);
         else await api.post('/system/doc-requirements', body);
@@ -128,7 +168,17 @@ function setDialog(set, data, rerender) {
   h('div', { class: 'actions left' },
     h('button', { class: 'btn small', type: 'button', onClick: () => addItem('photo') }, '+ Photo'),
     h('button', { class: 'btn small', type: 'button', onClick: () => addItem('document') }, '+ Document'),
+    h('button', { class: 'btn small', type: 'button', onClick: addPair }, '+ Report before and after'),
     examples),
+  h('h3', {}, 'Diagnostic reports from a folder'),
+  h('p', { class: 'muted small' },
+    'Carbonara checks the folder about once a minute. A new PDF is recognised by the words set on a document requirement '
+    + '(in its text or its name), matched to the car’s open work order by the VIN in it, and filed under that requirement. '
+    + '“før” / “etter” (before / after) in the file name decides which one; otherwise the first report of a kind is “before” '
+    + 'and the next “after”. With no or several matching work orders it waits under Work orders → Diagnostic reports. '
+    + 'Only files saved after the import is switched on are taken; the folder itself is never changed.'),
+  h('label', { class: 'check' }, importOn, h('span', {}, 'Import reports from the folder')),
+  h('div', { class: 'field' }, h('label', {}, h('span', {}, 'Folder on the server:'), ' ', h('span', { class: 'mono', translate: 'no' }, `${data.diag_root}/`)), folder),
   h('div', { class: 'actions spread' }, del || h('span'),
     h('span', {}, h('button', { class: 'btn', type: 'button', onClick: () => close() }, 'Cancel'), ' ', save)));
   const { close } = openDialog(set ? `Documentation: ${set.make}` : 'Add brand', form, { wide: true });

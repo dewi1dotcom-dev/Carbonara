@@ -16,6 +16,7 @@ Run with:  python -m app.sync_worker
      vegvesen_sync_days;
    - customer car deliveries received more than TRASH_DAYS ago -> deleted;
    - kiosk tablets stopped more than 30 days ago -> deleted.
+3. Every round: diagnostic reports from the brands' folders onto work orders (diagimport.py, 0.79.0).
 """
 
 import logging
@@ -24,7 +25,7 @@ import time
 import psycopg
 from psycopg.rows import dict_row
 
-from . import photostore, vegvesen, workerstatus
+from . import diagimport, photostore, vegvesen, workerstatus
 from .common import (RETENTION_DUE_SQL, TEST_DRIVE_PURGE_DUE_SQL, purge_test_drive_customer, purge_vehicle,
                      soft_delete_vehicle)
 from .config import settings
@@ -168,6 +169,15 @@ def expire_private_messages() -> None:
         log.info("Deleted %d expired private message file(s)", len(files))
 
 
+def import_diag_reports() -> None:
+    """Diagnostic reports saved in the brands' folders: recognised and filed on their work orders (diagimport.py)."""
+    with psycopg.connect(settings.database_url, row_factory=dict_row) as conn:
+        filed = diagimport.scan(conn)
+        conn.commit()
+    if filed:
+        log.info("Diagnostic reports: %d filed on work orders", filed)
+
+
 def run_once(max_vehicles: int = 50) -> int:
     done = 0
     while done < max_vehicles:
@@ -197,6 +207,11 @@ def main() -> None:
         except Exception as exc:
             log.exception("deleting expired private messages failed")
             failed.append(f"private_messages:{type(exc).__name__}")
+        try:
+            import_diag_reports()
+        except Exception as exc:
+            log.exception("importing diagnostic reports failed")
+            failed.append(f"diag_reports:{type(exc).__name__}")
         if time.monotonic() - last_housekeeping >= HOUSEKEEPING_EVERY_S or not last_housekeeping:
             try:
                 housekeeping()

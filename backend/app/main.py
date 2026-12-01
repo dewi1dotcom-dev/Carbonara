@@ -14,7 +14,7 @@ from .db import pool
 from .migrate import run_migrations
 from . import caddyhost, push
 from .auth import require_staff
-from .routers import (admin, approvals, bookings, customers, dashboard, deliveries, dm, doc_requirements, documents, from_ad, hms, hms_chemicals,
+from .routers import (admin, approvals, bookings, customers, dashboard, deliveries, diag_reports, dm, doc_requirements, documents, from_ad, hms, hms_chemicals,
                       hms_portal, hours,
                       inspections, invoices,
                       market, messages, notes, notifications, parts, parts_cart, parts_orders, pdi, pdi_sheets, planner, recalls,
@@ -47,7 +47,7 @@ app.include_router(deliveries.kiosk_router, prefix="/api")
 app.include_router(approvals.kiosk_router, prefix="/api")   # signing a work order approval on the kiosk (0.67.0)
 for module in (admin, vin, inspections, vehicles, testdrives, rentals, pdi, pdi_sheets, dashboard, system, storage_care,
                documents, deliveries, messages, dm, notifications, notes, recalls, vehicle_photos, from_ad,
-               market, parts, parts_cart, customers, parts_orders, hours, work_orders, invoices, planner, bookings, approvals, hms, hms_chemicals, hms_portal, work_order_files, doc_requirements):
+               market, parts, parts_cart, customers, parts_orders, hours, work_orders, invoices, planner, bookings, approvals, hms, hms_chemicals, hms_portal, work_order_files, doc_requirements, diag_reports):
     app.include_router(module.router, prefix="/api", dependencies=[Depends(require_staff)])
 
 

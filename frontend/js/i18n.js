@@ -35,6 +35,39 @@ export function setLang(l) {
 
 /* eslint-disable quote-props */
 const NO = {
+  // Diagnostic reports from a folder (0.79.0)
+  'Diagnostic reports': 'Diagnoserapporter', 'Report': 'Rapport', 'Discard': 'Forkast', 'No VIN': 'Ingen VIN',
+  'Reports from the diagnostic programs’ folder that could not be filed by themselves: no VIN found, or no or several open work orders for the car. Choose the work order, or discard the report.':
+    'Rapporter fra mappen til diagnoseprogrammene som ikke kunne legges inn av seg selv: ingen VIN funnet, eller ingen eller flere åpne arbeidsordrer for bilen. Velg arbeidsordren, eller forkast rapporten.',
+  'No reports are waiting.': 'Ingen rapporter venter.', 'Filed recently': 'Lagt inn nylig', 'Nothing filed yet.': 'Ingenting lagt inn ennå.',
+  'Before the work': 'Før arbeidet', 'After the work': 'Etter arbeidet',
+  'from the file name': 'fra filnavnet', 'from the text in the file': 'fra teksten i filen', 'read from the picture (OCR)': 'lest fra bildet (OCR)',
+  'Before / after: by order on the work order': 'Før / etter: etter rekkefølgen på arbeidsordren',
+  'File on the work order': 'Legg på arbeidsordren', 'Search: work order no., reg. no., VIN, customer': 'Søk: arbeidsordrenr., reg.nr., VIN, kunde',
+  'Report filed': 'Rapporten er lagt inn', 'Discard this report? The file in the folder is not touched.': 'Forkaste denne rapporten? Filen i mappen blir ikke rørt.',
+  'No VIN was found in the report.': 'Fant ingen VIN i rapporten.',
+  'No open work order of this brand’s warranty / recall types for this VIN.': 'Ingen åpen arbeidsordre av merkets garanti- / tilbakekallingstyper for denne VIN-en.',
+  'Several open work orders for this VIN.': 'Flere åpne arbeidsordrer for denne VIN-en.', 'Before or after': 'Før eller etter',
+  'Choose the work orders': 'Velg arbeidsordrene',
+  'The folder was not found on the server': 'Fant ikke mappen på serveren', 'Carbonara may not read the folder': 'Carbonara har ikke lov til å lese mappen',
+  'Import from folder': 'Import fra mappe', 'not checked yet': 'ikke sjekket ennå',
+  'Recognise reports by words in the file or its name, e.g. VDSIII, VDS (optional)': 'Kjenn igjen rapporter på ord i filen eller filnavnet, f.eks. VDSIII, VDS (valgfritt)',
+  'Before or after: any': 'Før eller etter: hvilken som helst',
+  'Name of the report, e.g. VDS': 'Navnet på rapporten, f.eks. VDS',
+  'Words that recognise this report in the file or its name, e.g. VDSIII, VDS': 'Ord som kjenner igjen denne rapporten i filen eller filnavnet, f.eks. VDSIII, VDS',
+  'Sub-folder (empty = the diagnostics folder itself)': 'Undermappe (tom = selve diagnosemappen)',
+  '+ Report before and after': '+ Rapport før og etter', 'Report before and after': 'Rapport før og etter',
+  'Diagnostic reports from a folder': 'Diagnoserapporter fra en mappe',
+  'Carbonara checks the folder about once a minute. A new PDF is recognised by the words set on a document requirement (in its text or its name), matched to the car’s open work order by the VIN in it, and filed under that requirement. “før” / “etter” (before / after) in the file name decides which one; otherwise the first report of a kind is “before” and the next “after”. With no or several matching work orders it waits under Work orders → Diagnostic reports. Only files saved after the import is switched on are taken; the folder itself is never changed.':
+    'Carbonara sjekker mappen omtrent én gang i minuttet. En ny PDF kjennes igjen på ordene som er satt på et dokumentkrav (i teksten eller filnavnet), knyttes til bilens åpne arbeidsordre med VIN-en i den, og legges inn under det kravet. «før» / «etter» i filnavnet avgjør hvilken; ellers er den første rapporten av en type «før» og den neste «etter». Uten eller med flere passende arbeidsordrer venter den under Arbeidsordrer → Diagnoserapporter. Bare filer lagret etter at importen er slått på, blir tatt med; selve mappen blir aldri endret.',
+  'Import reports from the folder': 'Importer rapporter fra mappen', 'Folder on the server:': 'Mappe på serveren:',
+  'Use a plain folder name (letters, digits, spaces, - and _)': 'Bruk et vanlig mappenavn (bokstaver, tall, mellomrom, - og _)',
+  'Give at least one document requirement words to recognise its reports before switching the import on':
+    'Gi minst ett dokumentkrav ord som kjenner igjen rapportene før importen slås på',
+  'This report has already been handled': 'Denne rapporten er allerede behandlet',
+  'Reports can only be filed on an open work order': 'Rapporter kan bare legges på en åpen arbeidsordre',
+  "The brand's documentation requirements don't apply to that work order": 'Merkets dokumentasjonskrav gjelder ikke for den arbeidsordren',
+  "The report type is no longer one of the brand's requirements": 'Rapporttypen er ikke lenger et av merkets krav',
   // Required documentation per brand (0.78.0)
   'Required documentation': 'Påkrevd dokumentasjon', 'All required documentation is in place': 'All påkrevd dokumentasjon er på plass',
   'File types:': 'Filtyper:', 'Add photo': 'Legg til bilde', 'Add file': 'Legg til fil',
@@ -1944,6 +1977,10 @@ const NO = {
 // Texts with numbers, names or dates in them. {} = any text, {n} = a number.
 // In the Norwegian text {1}, {2}… insert the parts; {1t} also translates that part.
 const NO_PATTERNS = [
+  // Diagnostic reports from a folder (0.79.0)
+  ['{n} diagnostic reports are waiting for a work order.', '{1} diagnoserapporter venter på en arbeidsordre.'],
+  ['File on work order #{n}', 'Legg på arbeidsordre #{1}'], ['Printed {}', 'Skrevet ut {1}'],
+  ['{} (from the file name)', '{1t} (fra filnavnet)'], ['checked {}', 'sjekket {1}'], ['{n} filed', '{1} lagt inn'], ['{n} waiting', '{1} venter'],
   // Required documentation per brand (0.78.0)
   ['{n} required documentation items are missing. Mark the work as done anyway?', '{1} påkrevde dokumentasjonspunkter mangler. Merke arbeidet som utført likevel?'],
   ['{n} required items are missing', '{1} påkrevde punkter mangler'], ['{n} requirements', '{1} krav'],

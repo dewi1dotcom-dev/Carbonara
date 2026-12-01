@@ -74,11 +74,13 @@ like the one above. Never write staff PINs (e.g. the Claude test account's) into
 | Repo | GitHub, branch `main` (git user `dewi1dotcom-dev`) |
 | Containers | `db` (postgres:16), `app` (uvicorn on container port 8000 → host `APP_PORT`), `worker` (`python -m app.sync_worker`), `caddy` (built from `caddy/Dockerfile` = caddy:2.8.4-alpine + Caddyfile, HTTPS on host `HTTPS_PORT` → `app:8000`) |
 | Photos | `./data/photos` mounted at `/data/photos` in **both** `app` and `worker` (the worker deletes files during retention) |
+| Diagnostic reports (0.79.0) | `DIAG_DIR` (default `./data/diagnostics`) mounted **read-only** at `/data/diagnostics` (`DIAG_ROOT`) in the `worker` only |
 | Timezone | `TZ=Europe/Oslo` on all containers |
 
 **Environment variables** (`.env.example`, `docker-compose.yml`):
 - **Server:** `POSTGRES_PASSWORD`, `APP_PORT=8080`, `MAX_UPLOAD_MB=30`, `HTTPS_PORT=8443`.
 - `CARBONARA_HOST` is now only the fallback for System → HTTPS → **Server address** (0.39.0, see *HTTPS*).
+- `DIAG_DIR` (0.79.0): the server folder with the diagnostic programs' reports, mounted read-only in the worker.
 - **Fallbacks for System page settings** (a value saved on the System page wins):
   - `VEGVESEN_API_KEY/_URL/_AUTH_HEADER/_AUTH_SCHEME/_SYNC_DAYS`
   - `TRASH_DAYS=30`, `RETENTION_YEARS=5`
@@ -241,6 +243,7 @@ backend/
   app/invoicepdf.py     invoices / credit notes as A4 PDFs (reportlab), logo, page numbers
   app/workorderpdf.py  the work order as an A4 PDF (same letterhead / footer as invoices)
   app/shelfnote.py      the shelf note for a work order's arrived parts (A4 PDF, reportlab)
+  app/diagimport.py     diagnostic reports from a brand's folder onto work orders (worker; read, recognise, match, file)
   app/worktime.py       break arithmetic: worked time minus breaks, add_work (when a job is done, skipping breaks)
   app/sync_worker.py    registry re-sync loop + daily housekeeping() (retention, trash purge,
                         test drive + rental customer purge, rental car SVV refresh, received customer deliveries,
@@ -262,8 +265,9 @@ backend/
                         bookings (planner bookings that aren't work orders: booking types per team, car warnings),
                         parts_cart (parts from a web shop's cart onto a work order, sent by Sidekick),
                         work_order_files (photos and documents on a work order),
-                        doc_requirements (required documentation per brand for warranty / recall work orders)
-  migrations/           001…074
+                        doc_requirements (required documentation per brand for warranty / recall work orders),
+                        diag_reports (diagnostic reports waiting for a work order)
+  migrations/           001…075
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -290,7 +294,8 @@ frontend/               no build step; plain ES modules
                         hms (#/hms HSE page + #/hms/deviations/:id), hmschem (Chemicals tab + #/hms/chemicals/:id),
                         partscart (#/parts-import/:id: pick the work order for a web shop cart),
                         workorderfiles (the work order's Photos and documents + Required documentation cards),
-                        docreqs (System page → Documentation for warranty and recalls)
+                        docreqs (System page → Documentation for warranty and recalls),
+                        diagreports (#/diag-reports: reports waiting for a work order)
 ```
 
 **Migrations:**
@@ -371,6 +376,7 @@ frontend/               no build step; plain ES modules
 | 072 | `parts_cart_imports` | parts from a web shop's cart waiting for a work order (shop host, reg. no., VIN, `lines` jsonb, `applied_at`, `work_order_id`; deleted after 14 days) |
 | 073 | `work_order_files` | photos and documents on a work order (`file_key`, ext, name, mime, size, `is_image`, `note` ≤ 300, created by / at; ON DELETE CASCADE) |
 | 074 | `doc_requirements` | `doc_requirement_sets` (one per brand: `make` (unique ignoring case / punctuation), `active`, `job_type_ids[]`, `note`), `doc_requirement_items` (label EN + NO, `kind` photo / document, `required`, `extensions[]`, `hint`, `sort`, `active`), `work_order_files.requirement_id` |
+| 075 | `diag_imports` | `doc_requirement_sets.import_on / import_folder / import_since / import_checked_at / import_error`, `doc_requirement_items.auto_match / stage`, `diag_imports` (every file looked at: name + size + mtime unique per set, status imported / waiting / discarded / ignored, report, stage + where it came from, VIN, print time, read by name / text / ocr, `file_key`, work order + file) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -1662,6 +1668,43 @@ brand can be customized to what is required from factory"):
   allowed on work orders (always downloaded). History `file_assigned`.
 - Not yet: a badge in the work order lists / planner, and the invoice / warranty claim step using the files.
 
+**Diagnostic reports from a folder (0.79.0)** (migration 075; `app/diagimport.py`, `routers/diag_reports.py`,
+`views/diagreports.js`, the import section in `views/docreqs.js`; the user's request: a brand's two PDF reports, VDS and
+SIPS, read out before and after programming / replacing parts; the diagnostic programs save them in a folder Carbonara
+keeps checking, and new files that match a recall work order are filed as the right document (before / after, SIPS / VDS).
+The user's choices: before / after from "før" / "etter" in the name, else time order; no or several matches → a waiting
+list; the folder is only read; where the folder lives is not decided yet):
+- **Folder:** `DIAG_DIR` on the server (default `./data/diagnostics`; the full path in the Portainer stack is safest) is
+  mounted read-only into the `worker` at `/data/diagnostics`. Each brand picks a sub-folder on the System page (never
+  outside the root). **The user's choice (01.12.2026): a server folder shared on the network** = `/srv/diagnostics`,
+  shared with Samba as `diagnostics` (share login `diag`, group `diag`), `DIAG_DIR=/srv/diagnostics` in the stack, the
+  diagnostic PCs map `\\192.168.10.45\diagnostics` and print the reports (Bullzip PDF Printer) into the brand's
+  sub-folder (e.g. `mg`). Step-by-step: notes folder `Carbonara-diagnostics-folder-setup.txt`. Testing with old files:
+  Windows keeps the old date on a copy, so they are older than `import_since` and skipped until re-dated.
+- **Set up per brand (data only; no brand or program names in code):** in the brand's documentation editor, document
+  requirements get "Recognise reports by" words (alternatives with commas, matched in the file's text or name ignoring
+  case / spaces / punctuation) and Before / After. "+ Report before and after" adds the pair. "Import reports from the
+  folder" + the sub-folder; switching it on (or a new folder) sets `import_since`, and only files changed after that are
+  taken. The brand's list row shows "Import from folder · checked … · n filed · n waiting" or the folder error.
+- **The example reports (01.12.2026, `Z:\Serverprosjekt\VDS SIPS`, never in the repo):** SIPS = real text (pypdf
+  reads it: "Vehicle Basic Information: VIN:…", "Print Time:2026-10-20 09:48:04"; the word "SIPS" is **not** on the page,
+  so its words should be "SIPS, Vehicle Basic Information"); VDS = 53 pages of pictures only (Bullzip PDF Printer, no
+  fonts) → OCR of page 1 ("VDSIII Diagnostic Report", "VIN: …", "Print time: 2026/10/21 10:12:35"); words "VDSIII, VDS".
+  Staff often rename files ("EE41252 231126 SIPS før <VIN>.pdf"); the programs' own names are "SIPS Report …" and
+  "VDSIII Report_VIN_<VIN>_<time>.xml/.pdf". Only PDFs are read (the VDS .xml files are ignored).
+- **The worker, every round** (`import_diag_reports` in `sync_worker.py`; failures show as `diag_reports:Error` on the
+  worker card): per brand with import on, new PDFs (not seen by name + size + mtime, settled 30 s, max 20 a round) →
+  `read_report`: file name, pypdf text of the first pages, else OCR of page 1 (`log_text=False`); report type (content
+  first, longest word wins), VIN (valid format, name first), print time, stage from the name. Not a known report →
+  `ignored`. Otherwise the PDF is copied into storage (`workorders/yyyy/mm/`) and `waiting`; then every waiting file with
+  a VIN whose VIN has exactly one open work order this brand's set applies to is filed (`attach`: stage from the name,
+  else "before" when the work order has no file under the before item yet, else "after"; `work_order_files` with
+  `requirement_id`, no creator, history `file_added` {auto, diag_import_id}). Oldest print time first. Discarded /
+  ignored rows are forgotten after 90 days.
+- **Waiting list** `#/diag-reports` (work order access; a warn notice with the count on the Work orders page): each
+  report with why it waits, the PDF, VIN, print time, how it was read, candidate work orders + search, Before / After
+  override, "File on the work order" / "Discard" (deletes the stored copy only). "Filed recently" lists the last 20.
+
 **Work orders that aren't forgotten (0.61.0)** (migration 061; the user's request: "2–5 weeks of waiting time … open orders
 that are forgotten usually pile up"; the user's choices: quiet limits adjustable, start at 14 / 30 days; reminders to the
 order's creator and to selected team members):
@@ -2444,6 +2487,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.76.4 | An open work order page shows parts sent from a web shop cart at once: Sidekick 1.8.2 sends `carbonara:work-order-changed` to the open Carbonara tabs (`nudgeCarbonara`), and the page (`watchChanges` in `workorders.js`, every work order now, not only with a recall check) refetches and redraws when the recall check, tasks or parts lines changed |
 | 0.77.0 | **Photos and documents on work orders:** a card on the work order page to add pictures (camera on phones) and documents (PDF, Word, Excel, text), with an optional note; tap to enlarge / open; delete by whoever added it or an admin (migration 073) |
 | 0.78.0 | **Required documentation per brand:** system admins set up, per brand and switched on one brand at a time, which photos (broken / old / new part, after repair …) and documents (diagnostic reports, logs; allowed file types) warranty / recall work orders need; the work order shows the list with an add button per item and asks before "Work done" when something is missing (migration 074) |
+| 0.79.0 | **Diagnostic reports from a folder:** per brand, the worker checks a folder for new PDF reports (e.g. VDS / SIPS before and after), recognises them by words in the name / text / OCR, finds the work order by the VIN and files them under the right requirement (before / after from the name or the order); otherwise they wait on the new Diagnostic reports page (migration 075) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

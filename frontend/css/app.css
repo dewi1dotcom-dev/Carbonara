@@ -1226,3 +1226,8 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .doc-req-row-head select { width: auto; }
 .doc-req-row-head label.check { display: inline-flex; align-items: center; gap: .3rem; margin: 0; }
 .doc-req-row-head .spacer { flex: 1; }
+/* Diagnostic reports from a folder (0.79.0): "recognise by" + before / after on a document requirement. */
+.doc-req-docfields { display: flex; flex-direction: column; gap: .4rem; }
+.doc-req-match { display: flex; gap: .4rem; flex-wrap: wrap; }
+.doc-req-match input { flex: 1 1 14rem; }
+.doc-req-match select { flex: 0 1 auto; width: auto; }

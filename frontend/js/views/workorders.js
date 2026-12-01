@@ -54,6 +54,7 @@ export async function workOrdersView(el) {
   const reload = () => load().catch(showError);
   showSel.addEventListener('change', () => { state.show = showSel.value; reload(); });
   search.addEventListener('input', debounce(() => { state.q = search.value.trim(); reload(); }, 300));
+  const diagSlot = h('div');
   append(el,
     h('div', { class: 'page-head' },
       h('div', {}, h('h1', {}, 'Work orders'),
@@ -61,8 +62,17 @@ export async function workOrdersView(el) {
       h('div', { class: 'row-actions' },
         h('a', { class: 'btn', href: '#/invoices' }, '🧾 Invoices'),
         h('button', { class: 'btn primary', type: 'button', onClick: () => newWorkOrderDialog() }, '+ New work order'))),
+    diagSlot,
     h('div', { class: 'toolbar' }, search, showSel),
     listSlot);
+  // 0.79.0: diagnostic reports from a brand's folder that couldn't be filed by themselves.
+  api.get('/diag-reports/count').then(({ waiting }) => {
+    if (waiting) {
+      diagSlot.replaceChildren(h('div', { class: 'notice warn' },
+        h('span', {}, `${waiting} diagnostic reports are waiting for a work order.`), ' ',
+        h('a', { href: '#/diag-reports' }, 'Choose the work orders')));
+    }
+  }).catch(() => { /* not shown */ });
   await load();
 }
 

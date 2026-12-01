@@ -86,6 +86,10 @@ services:
     environment: *app-env
     volumes:
       - ./data/photos:/data/photos
+      # Diagnostic reports (0.79.0): the folder the diagnostic programs save into, read by the worker (never
+      # changed). DIAG_DIR = a folder on the server (shared to the workshop PCs), or a mounted network share.
+      # Each brand picks a sub-folder of it on the System page.
+      - ${DIAG_DIR:-./data/diagnostics}:/data/diagnostics:ro
 
 volumes:
   pgdata:
