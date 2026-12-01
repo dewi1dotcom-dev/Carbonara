@@ -20,6 +20,11 @@
     .good { color: #15803d; }
     .warn { color: #a16207; }
     [hidden] { display: none !important; }
+    #cartLines { list-style: none; padding: 0; margin: 8px 0; max-height: 320px; overflow-y: auto; }
+    #cartLines li { border-top: 1px solid #E0D6BA; padding: 5px 0; }
+    #cartLines label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; }
+    #cartLines .nr { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+    body:has(#cart:not([hidden])) { width: 420px; }
     body:has(#finn:not([hidden])) { width: 420px; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; margin: 8px 0; }
     .grid2 label { display: flex; flex-direction: column; font-size: 12px; color: #4A4538; gap: 2px; }
@@ -66,6 +71,14 @@
     <p class="muted" id="finnPriceNote"></p>
     <div class="row"><button class="primary" id="finnLink">Save</button></div>
     <p id="finnStatus"></p>
+  </section>
+
+  <section id="cart" hidden>
+    <p id="cartIntro">Send the parts in this cart to a work order in Carbonara:</p>
+    <p class="muted" id="cartCar"></p>
+    <ul id="cartLines"></ul>
+    <div class="row"><button class="primary" id="cartSend">Send to Carbonara</button></div>
+    <p id="cartStatus"></p>
   </section>
 
   <section id="main" hidden>

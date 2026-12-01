@@ -17,7 +17,7 @@ from .auth import require_staff
 from .routers import (admin, approvals, bookings, customers, dashboard, deliveries, dm, documents, from_ad, hms, hms_chemicals,
                       hms_portal, hours,
                       inspections, invoices,
-                      market, messages, notes, notifications, parts, parts_orders, pdi, pdi_sheets, planner, recalls,
+                      market, messages, notes, notifications, parts, parts_cart, parts_orders, pdi, pdi_sheets, planner, recalls,
                       rentals, session, storage_care, system, testdrives, vehicle_photos, vehicles, vin, work_orders)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -30,6 +30,7 @@ async def lifespan(app: FastAPI):
     pool.open(wait=True, timeout=30)
     caddyhost.write()  # the HTTPS server address from the System page, for the caddy container
     push.start()  # sends queued phone notifications and makes the scheduled ones (app/push.py)
+    messages.announce_sidekick(_ADDONS / "sidekick" / "manifest.json")  # Today board: "Sidekick was updated"
     yield
     push.stop()
     pool.close()
@@ -45,7 +46,7 @@ app.include_router(deliveries.kiosk_router, prefix="/api")
 app.include_router(approvals.kiosk_router, prefix="/api")   # signing a work order approval on the kiosk (0.67.0)
 for module in (admin, vin, inspections, vehicles, testdrives, rentals, pdi, pdi_sheets, dashboard, system, storage_care,
                documents, deliveries, messages, dm, notifications, notes, recalls, vehicle_photos, from_ad,
-               market, parts, customers, parts_orders, hours, work_orders, invoices, planner, bookings, approvals, hms, hms_chemicals, hms_portal):
+               market, parts, parts_cart, customers, parts_orders, hours, work_orders, invoices, planner, bookings, approvals, hms, hms_chemicals, hms_portal):
     app.include_router(module.router, prefix="/api", dependencies=[Depends(require_staff)])
 
 

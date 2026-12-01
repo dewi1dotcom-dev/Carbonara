@@ -35,6 +35,21 @@ export function setLang(l) {
 
 /* eslint-disable quote-props */
 const NO = {
+  // Parts from a web shop's cart (0.76.0)
+  'Parts from the web shop': 'Deler fra nettbutikken', 'Open work order': 'Åpne arbeidsordren',
+  'They are added as ordered from the supplier. A part number already on the work order is not added again.':
+    'De legges inn som bestilt fra leverandøren. Et delenummer som allerede står på arbeidsordren, legges ikke inn på nytt.',
+  'Already on this work order': 'Står allerede på denne arbeidsordren', 'Choose the work order': 'Velg arbeidsordren',
+  'Another work order': 'En annen arbeidsordre', 'Search: work order no., reg. no., customer': 'Søk: arbeidsordrenr., reg.nr., kunde',
+  'No open work orders found': 'Fant ingen åpne arbeidsordrer',
+  'The shop page showed no registration number or VIN. Choose the work order.':
+    'Nettbutikken viste ikke registreringsnummer eller VIN. Velg arbeidsordren.',
+  'Choose another one, or make the work order first and send the parts again.':
+    'Velg en annen, eller lag arbeidsordren først og send delene på nytt.',
+  'Parts can only be added to an open work order': 'Deler kan bare legges på en åpen arbeidsordre',
+  'Only the person who sent these parts can add them': 'Bare den som sendte disse delene, kan legge dem inn',
+  'These parts were already added to a work order': 'Disse delene er allerede lagt på en arbeidsordre',
+  'Choose the parts to add': 'Velg delene som skal legges inn', 'Parts import': 'Deleimport',
   // ---- menu, general
   'Deliveries': 'Leveringer', 'Today': 'I dag', 'Arrivals': 'Ankomster', 'Vehicles': 'Biler', 'Storage': 'Lager', 'Test drive': 'Prøvekjøring',
   'Settings': 'Innstillinger', 'System': 'System', 'Account': 'Konto', 'Log in': 'Logg inn', 'Log out': 'Logg ut',
@@ -1445,6 +1460,7 @@ const NO = {
   'Title *': 'Tittel *', 'What it is about': 'Hva det gjelder', 'Details': 'Detaljer', 'Fault and fix (optional)': 'Feil og utbedring (valgfritt)',
   'Save recall': 'Lagre tilbakekalling', 'Save and add another': 'Lagre og legg til en til', 'Recall saved': 'Tilbakekalling lagret',
   'Recall sources': 'Kilder for tilbakekallinger',
+  'Download it again from Settings → Recall sources': 'Last den ned på nytt fra Innstillinger → Kilder for tilbakekallinger',
   'Where cars are checked for recalls, e.g. each brand’s dealer system. Cars whose make is listed get a recall check after the arrival inspection, when a PDI is booked and regularly in storage (System page). In the address, {vin} and {reg} are replaced with the car’s VIN and reg. no.':
     'Hvor bilene sjekkes for tilbakekallinger, f.eks. hvert merkes forhandlersystem. Biler med et merke på listen sjekkes etter mottakskontrollen, når nybilklargjøring bookes og jevnlig på lager (System-siden). I adressen byttes {vin} og {reg} ut med bilens VIN og reg.nr.',
   'All makes': 'Alle merker', 'No recall sources yet.': 'Ingen kilder for tilbakekallinger ennå.',
@@ -1886,6 +1902,12 @@ const NO = {
 // Texts with numbers, names or dates in them. {} = any text, {n} = a number.
 // In the Norwegian text {1}, {2}… insert the parts; {1t} also translates that part.
 const NO_PATTERNS = [
+  // Parts from a web shop's cart (0.76.0)
+  ['These parts were added to work order #{n}.', 'Disse delene ble lagt på arbeidsordre #{1}.'],
+  ['Add {n} parts to work order #{n}', 'Legg {1} deler på arbeidsordre #{2}'],
+  ['No open work order for {}.', 'Ingen åpen arbeidsordre for {1}.'], ['Open work orders for {}:', 'Åpne arbeidsordrer for {1}:'],
+  ['{n} parts added, {n} already there', '{1} deler lagt inn, {2} sto der allerede'], ['{n} parts added', '{1} deler lagt inn'],
+  ['Sent {}', 'Sendt {1}'],
   ['Use the workplace\'s working day ({})', 'Bruk arbeidsplassens arbeidsdag ({1})'],
   ['{} (customer)', '{1} (kunde)'], ['{n} working days before', '{1} virkedager før'], ['Use the invoice basis ({} kr)', 'Bruk fakturagrunnlaget ({1} kr)'], ['Order parts ({n})', 'Bestill deler ({1})'],
   ['Sold {} in {n} days', 'Solgt {1} på {2} dager'], ['last used {}', 'sist brukt {1}'],
@@ -1968,7 +1990,8 @@ const NO_PATTERNS = [
   ['Returned — customer details in the trash ({n})', 'Levert tilbake — kundeopplysninger i papirkurven ({1})'],
   ['All checks ({n})', 'Alle kontroller ({1})'], ['Storage spots ({n} active)', 'Lagerplasser ({1} aktive)'],
   ['Last message {}', 'Siste melding {1}'], ['deleted {}', 'slettes {1}'], ['{n} new', '{1} nye'],
-  ['Written {}', 'Skrevet {1}'], ['{n} characters left', '{1} tegn igjen'], ['Message {n}', 'Melding {1}'],
+  ['Written {}', 'Skrevet {1}'],
+  ['Carbonara Sidekick was updated to version {}.', 'Carbonara Sidekick er oppdatert til versjon {1}.'], ['{n} characters left', '{1} tegn igjen'], ['Message {n}', 'Melding {1}'],
   ['{n} car', '{1} bil'], ['{n} cars', '{1} biler'], ['{n} car →', '{1} bil →'], ['{n} cars →', '{1} biler →'],
   ['{n} / {n} cars', '{1} / {2} biler'], ['{n} total', '{1} totalt'], ['{n} sub-zones', '{1} undersoner'], ['{n} to place', '{1} skal plasseres'],
   ['{n} cars in {n} spots', '{1} biler på {2} plasser'], ['{n} car in {n} spot', '{1} bil på {2} plass'], ['{n} cars in {n} spot', '{1} biler på {2} plass'],

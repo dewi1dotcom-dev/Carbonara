@@ -2,6 +2,8 @@
 // - On a dealer portal: starts the recall check and shows its progress. The check runs in worker.js, so it
 //   continues when this window closes.
 // - On one of the dealer's finn.no ads: links the ad to a car and saves its asking price.
+// - On a parts web shop's cart page (1.8.0): sends the parts (number, name, quantity, price ex VAT) and the car the
+//   shop shows to Carbonara, which puts them on the car's open work order (or asks which one).
 // Texts follow the Carbonara user's language (EN or NO, never mixed), until known the browser's.
 
 const $ = (id) => document.getElementById(id);
@@ -78,12 +80,29 @@ const NO = {
   'Choose the car first.': 'Velg bilen først.',
   'Cars without a finn.no link': 'Biler uten finn.no-lenke',
   'Cars with a finn.no link': 'Biler med finn.no-lenke',
+  'Send the parts in this cart to a work order in Carbonara:': 'Send delene i denne handlekurven til en arbeidsordre i Carbonara:',
+  'Send to Carbonara': 'Send til Carbonara',
+  'Reg. no {0}': 'Reg.nr. {0}',
+  'VIN {0}': 'VIN {0}',
+  'The page shows no reg. no or VIN; you choose the work order in Carbonara.':
+    'Siden viser ikke reg.nr. eller VIN; du velger arbeidsordren i Carbonara.',
+  'The cart is empty.': 'Handlekurven er tom.',
+  '{0} kr ex VAT': '{0} kr eks. mva.',
+  'Deposit: {0}': 'Pant: {0}',
+  'Tick at least one part.': 'Kryss av minst én del.',
+  'Sending …': 'Sender …',
+  'Added {0} parts to work order #{1}.': 'La til {0} deler på arbeidsordre #{1}.',
+  '{0} were already on it.': '{0} var der allerede.',
+  'Open work order': 'Åpne arbeidsordren',
+  'Choose the work order in the Carbonara tab that opened.': 'Velg arbeidsordren i Carbonara-fanen som åpnet seg.',
+  'Could not read the cart on this page.': 'Kunne ikke lese handlekurven på denne siden.',
 };
 let lang = (navigator.language || '').toLowerCase().startsWith('n') ? 'no' : 'en';
 const t = (text, ...args) => (lang === 'no' ? NO[text] ?? text : text).replace(/\{(\d)\}/g, (_, i) => args[i] ?? '');
 
 function translatePage() {
   for (const id of ['title', 'setupText', 'save', 'intro', 'allText', 'run', 'change', 'finnIntro', 'finnLink', 'finnPriceLabel',
+    'cartIntro', 'cartSend',
     'lReg', 'lVin', 'lMake', 'lModel', 'lYear', 'lKm', 'lColor', 'lFuel', 'lCond', 'oUsed', 'oNew', 'lPhotos']) {
     $(id).textContent = t($(id).textContent);
   }
@@ -395,6 +414,128 @@ async function finnPanel(tab, code) {
 
 let base = '';
 
+// ---------------------------------------------------------------- parts web shop: the cart onto a work order (1.8.0)
+// Reads only the cart page the person has open, on their click (their own cart, in their own logged-in tab); the
+// Carbonara server never visits the shop. One reader per shop layout; the first is a cart overview where each part is a
+// table row with data-article-nr, its name in .article-name__art-name, "Product ID <number>" in .article-name__art-nr,
+// the quantity in an input ("1 stk"), the price per part inc VAT with the ex VAT price under it ("5 490,00 (eks mva)")
+// and an optional deposit ("+ 500,00 Pant", inc VAT). The car is in the header: a heading ending in the reg. no. and a
+// details list with the VIN. Pages saved 01.12.2026 (full and empty cart).
+
+/** In the shop page (self-contained, it runs in the page): the cart, or null when this isn't a cart page we know. */
+function readCart() {
+  const text = (el) => (el?.textContent || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  const num = (s) => {
+    const m = String(s || '').replace(/\u00a0/g, ' ').match(/\d[\d .]*(?:,\d+)?/);
+    if (!m) return null;
+    const v = Number(m[0].replace(/[ .]/g, '').replace(',', '.'));
+    return Number.isFinite(v) ? v : null;
+  };
+  const round2 = (v) => Math.round(v * 100) / 100;
+  const isCart = document.querySelector('.cart-overview-article-table__wrapper, table#sparePartsTable');
+  const rows = [...document.querySelectorAll('tr[data-article-nr]')].filter((tr) => tr.querySelector('.article-name__art-nr'));
+  if (!isCart && !rows.length) return null;
+  const lines = [];
+  for (const tr of rows) {
+    const name = text(tr.querySelector('.article-name__art-name'));
+    const number = text(tr.querySelector('.article-name__art-nr')).split(' ').pop() || null;
+    const qtyInput = tr.querySelector('input.js-product-quantity');
+    const quantity = num(qtyInput?.value) || 1;
+    const exEl = tr.querySelector('.price-per-unit-list');
+    let price = exEl ? num(text(exEl)) : null;
+    if (price == null) { // no ex VAT price shown: the price per part is inc 25 % VAT
+      const inc = [...tr.querySelectorAll('td p')].map((p) => num(text(p))).find((v) => v != null);
+      price = inc != null ? round2(inc / 1.25) : null;
+    }
+    if (!name) continue;
+    lines.push({ part_number: number, name, quantity, unit_price: price, deposit: false });
+    const fee = tr.querySelector('[class*="fee-amount"]');
+    const feeInc = fee ? num(text(fee)) : null;
+    if (feeInc) lines.push({ part_number: null, name: `Pant: ${name}`, quantity, unit_price: round2(feeInc / 1.25), deposit: true });
+  }
+  // The car: a header heading ending in the reg. no. (it has a digit), and a 17-character VIN among the details.
+  let reg = null;
+  for (const el of document.querySelectorAll('.car-header__details-container h3, .car-header h3')) {
+    const m = text(el).match(/\s([A-Z\u00c6\u00d8\u00c50-9]*\d[A-Z\u00c6\u00d8\u00c50-9]*)$/);
+    if (m && m[1].length >= 2 && m[1].length <= 8) { reg = m[1]; break; }
+  }
+  let vin = null;
+  for (const el of document.querySelectorAll('.car-header__details-value')) {
+    const v = text(el).toUpperCase();
+    if (/^[A-HJ-NPR-Z0-9]{17}$/.test(v)) { vin = v; break; }
+  }
+  if (!reg) { // the workshop's own order no. field, which they fill in with the reg. no.
+    const v = (document.querySelector('#order-number')?.value || '').toUpperCase().replace(/\s/g, '');
+    if (/^[A-Z\u00c6\u00d8\u00c5]{2}\d{4,5}$/.test(v)) reg = v;
+  }
+  return { shop: location.host, registration_number: reg, vin, lines };
+}
+
+const krText = (v) => (v == null ? '–' : Number(v).toLocaleString('nb-NO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+
+function cartPanel(cart) {
+  $('cart').hidden = false;
+  $('main').hidden = true;
+  const status = (text, cls = '') => { $('cartStatus').textContent = text; $('cartStatus').className = cls; };
+  const car = [cart.registration_number && t('Reg. no {0}', cart.registration_number), cart.vin && t('VIN {0}', cart.vin)]
+    .filter(Boolean).join(' · ');
+  $('cartCar').textContent = car || t('The page shows no reg. no or VIN; you choose the work order in Carbonara.');
+  if (!cart.lines.length) {
+    $('cartLines').replaceChildren();
+    status(t('The cart is empty.'), 'warn');
+    $('cartSend').disabled = true;
+    return;
+  }
+  // Deposits (pant) start unticked: they are only charged when the old part isn't returned.
+  const ticks = cart.lines.map((l) => {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = !l.deposit;
+    return box;
+  });
+  $('cartLines').replaceChildren(...cart.lines.map((l, i) => {
+    const li = document.createElement('li');
+    const label = document.createElement('label');
+    const body = document.createElement('span');
+    const nr = document.createElement('div');
+    nr.className = 'nr';
+    nr.textContent = `${String(l.quantity).replace('.', ',')} × ${l.part_number || ''}`;
+    const name = document.createElement('div');
+    name.textContent = l.deposit ? t('Deposit: {0}', l.name.replace(/^Pant: /, '')) : l.name;
+    const price = document.createElement('div');
+    price.className = 'muted';
+    price.textContent = t('{0} kr ex VAT', krText(l.unit_price));
+    body.append(nr, name, price);
+    label.append(ticks[i], body);
+    li.append(label);
+    return li;
+  }));
+  $('cartSend').addEventListener('click', async () => {
+    const lines = cart.lines.filter((_, i) => ticks[i].checked);
+    if (!lines.length) { status(t('Tick at least one part.'), 'warn'); return; }
+    $('cartSend').disabled = true;
+    status(t('Sending …'));
+    try {
+      const r = await carbonaraJson('/api/parts-cart', { ...cart, lines });
+      if (r.applied) {
+        status([t('Added {0} parts to work order #{1}.', r.added, r.work_order.number),
+          r.skipped ? t('{0} were already on it.', r.skipped) : ''].filter(Boolean).join(' '), 'good');
+        const open = document.createElement('button');
+        open.textContent = t('Open work order');
+        open.addEventListener('click', () => chrome.tabs.create({ url: `${base}/#/work-orders/${r.work_order.id}` }));
+        $('cartStatus').append(document.createElement('br'), open);
+      } else {
+        status(t('Choose the work order in the Carbonara tab that opened.'), 'good');
+        await chrome.tabs.create({ url: `${base}/#/parts-import/${r.id}` });
+      }
+    } catch (e) {
+      status(e.message.startsWith('Failed') ? t('Could not reach Carbonara. Check the address and that you are on the dealership network.')
+        : e.message, 'bad');
+      $('cartSend').disabled = false;
+    }
+  });
+}
+
 // ---------------------------------------------------------------- progress
 
 function render(job) {
@@ -480,5 +621,14 @@ async function followLanguage() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const code = finnCode(tab?.url);
     if (code) await finnPanel(tab, code);
+    // On a parts web shop's cart page: send its parts to a work order.
+    else if (/^https?:/.test(tab?.url || '')) {
+      let cart = null;
+      try {
+        const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readCart });
+        cart = res?.result || null;
+      } catch { /* a page Chrome doesn't let extensions read */ }
+      if (cart) cartPanel(cart);
+    }
   }
 })();

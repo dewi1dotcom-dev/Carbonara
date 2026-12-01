@@ -2,7 +2,7 @@
 // to everyone or another team), marked with the writer's initials and shown for 24 hours
 // (the server deletes them after that). With several messages, the board changes between
 // them by itself; the dots switch by hand.
-import { api, busy, fmtDate, h, openDialog, session, showError, toast } from '../ui.js';
+import { api, busy, canOpen, fmtDate, h, openDialog, session, showError, toast } from '../ui.js';
 
 const CHANGE_MS = 8000; // time each message is shown before the next one
 const REFRESH_MS = 60000; // new messages from others show up without a reload
@@ -30,9 +30,10 @@ export function messageBoard() {
     counter.hidden = list.length < 2;
     const m = list[index];
     slot.replaceChildren(m ? h('div', { class: 'msg' },
-      h('span', { class: 'msg-initials', title: m.name || '', translate: 'no' }, m.initials),
+      h('span', { class: 'msg-initials', title: m.system ? 'Carbonara' : (m.name || ''), translate: 'no' },
+        m.system ? 'C' : m.initials),
       h('div', { class: 'msg-main' },
-        h('div', { class: 'msg-text', translate: 'no' }, m.body),
+        m.system ? systemText(m) : h('div', { class: 'msg-text', translate: 'no' }, m.body),
         h('div', { class: 'muted small' }, h('span', {}, `Written ${fmtDate(m.created_at)}`), ' · ',
           m.to_all ? h('span', {}, 'To everyone') : h('span', { translate: 'no' }, m.team_name))),
       m.can_delete ? h('button', {
@@ -77,6 +78,20 @@ export function messageBoard() {
     load().catch(() => { /* try again next time */ });
   }, REFRESH_MS);
   return board;
+}
+
+// A message written by Carbonara itself (system = 'sidekick:<version>'): its text is built here, so the
+// translator shows it in the reader's language (people's own messages are never translated).
+function systemText(m) {
+  const [kind, value] = (m.system || '').split(':');
+  if (kind === 'sidekick') {
+    return h('div', { class: 'msg-text' },
+      h('span', {}, `Carbonara Sidekick was updated to version ${value}.`), ' ',
+      canOpen('#/settings') // a team without Settings gets the words, not a link to "Not available"
+        ? h('a', { href: '#/settings' }, 'Download it again from Settings → Recall sources')
+        : h('span', {}, 'Download it again from Settings → Recall sources'));
+  }
+  return h('div', { class: 'msg-text', translate: 'no' }, m.body);
 }
 
 async function writeDialog(onSaved) {

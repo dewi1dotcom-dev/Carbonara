@@ -261,8 +261,9 @@ backend/
                         hms (HSE: duties per number of employees, roles, documents, deviations, risks),
                         hms_chemicals (stoffkartotek: products, data sheets, label scan, sources, exposure register),
                         hms_portal (data sheets from a supplier's EHS portal: lookup, add, newer-sheet check),
-                        bookings (planner bookings that aren't work orders: booking types per team, car warnings)
-  migrations/           001…070
+                        bookings (planner bookings that aren't work orders: booking types per team, car warnings),
+                        parts_cart (parts from a web shop's cart onto a work order, sent by Sidekick)
+  migrations/           001…072
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -286,7 +287,8 @@ frontend/               no build step; plain ES modules
                         market (#/market Market prices + car page card; market data test), parts (#/parts parts store),
                         customers (#/customers, customer cars, transfer dialog), partsorders (#/parts-orders),
                         workorders (#/work-orders), hours (⏱ panel + #/hours), invoices (#/invoices), planner (#/planner),
-                        hms (#/hms HSE page + #/hms/deviations/:id), hmschem (Chemicals tab + #/hms/chemicals/:id)
+                        hms (#/hms HSE page + #/hms/deviations/:id), hmschem (Chemicals tab + #/hms/chemicals/:id),
+                        partscart (#/parts-import/:id: pick the work order for a web shop cart)
 ```
 
 **Migrations:**
@@ -363,6 +365,8 @@ frontend/               no build step; plain ES modules
 | 068 | `hms_chem_portal` | `hms_chemicals.portal_file / portal_valid_on / portal_checked_at / portal_error` (the data sheet from a supplier's portal in use) and `newer_file / newer_url / newer_valid_on` (a newer one found) |
 | 069 | `planner_bookings` | `booking_types` (per team: name EN + NO, colour, sort, active, `needs_car`, `needs_customer`, `test_drive`), `planner_bookings` (team, type, person or place, `starts_at` + `minutes`, title, note, car, customer name + phone (wiped after `trash_days`, `customer_wiped_at`), `test_drive_id`) |
 | 070 | `pdi_prep_planner` | `planner_bookings.pdi_order_id` (a PDI preparation on a planner, one per order, ON DELETE CASCADE) |
+| 071 | `system_messages` | `messages.system` (a Today board message written by Carbonara itself, e.g. `sidekick:<version>`; `created_by` NULL) |
+| 072 | `parts_cart_imports` | parts from a web shop's cart waiting for a work order (shop host, reg. no., VIN, `lines` jsonb, `applied_at`, `work_order_id`; deleted after 14 days) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -387,7 +391,7 @@ frontend/               no build step; plain ES modules
   Today and Settings) · `#/kiosk` (staff preview of the kiosk form).
 - **Parts store:** `#/parts` (top menu "Parts" / "Delelager"; filters in the hash, e.g. `#/parts?q=…&show=low`).
 - **Customers:** `#/customers` · `#/customers/:id` · `#/customer-cars/:id` (nav `customers`). **Parts orders:** `#/parts-orders` · `#/parts-orders/:id` (nav `parts`).
-- **Work orders:** `#/work-orders` · `#/work-orders/:id` (nav `work_orders`). **Invoices:** `#/invoices` · `#/invoices/:id` (nav `work_orders`). **Planner:** `#/planner?team=&start=&days=` (nav `planner`). **Work hours:** the ⏱ button (every user) · `#/hours` (admins only: `canSee('hours')`).
+- **Work orders:** `#/work-orders` · `#/work-orders/:id` · `#/parts-import/:id` (a web shop cart from Sidekick, 0.76.0) (nav `work_orders`). **Invoices:** `#/invoices` · `#/invoices/:id` (nav `work_orders`). **Planner:** `#/planner?team=&start=&days=` (nav `planner`). **Work hours:** the ⏱ button (every user) · `#/hours` (admins only: `canSee('hours')`).
 - **Private messages:** `#/messages` (people) · `#/messages/:staffId` (conversation); the 💬 button in the top bar, every
   user whatever the team (`canSee` always allows `messages`).
 - **My notes:** the 📝 panel (any page) · `#/notes` (the same as a page; reminder notifications open it); `canSee` always
@@ -1156,6 +1160,11 @@ storage, periodic checklist, 12V battery form).
   - Several messages: one at a time, newest first, **changing every 8 s**, with "n / m" and dots to switch.
     The board reloads every minute so new messages show up.
   - The writer or an admin can delete a message (✕). Message texts are never logged.
+  - **Sidekick updated (0.75.0, the user's request):** at app start `messages.announce_sidekick` reads
+    `addons/sidekick/manifest.json`; a version other than the one in `app_settings` `sidekick_announced` posts a message
+    to everyone (`system` = `sidekick:<version>`, no writer; shown with a "C" badge, the text built in the browser so it
+    is translated, link to Settings when the team can open it). The very first start only stores the version. So
+    **bump Sidekick's manifest version whenever its files change**, or nobody is told.
 
 **Phone / PC notifications (0.38.0)** (Web Push; migration 038; `app/push.py`, `routers/notifications.py`,
 `views/notifications.js`, `frontend/sw.js`; the user's request):
@@ -1634,6 +1643,32 @@ order's creator and to selected team members):
   Quiet: n · Done, not invoiced: n", opens `#/work-orders?show=attention`.
 - Step 2 (not built yet, agreed): the list grouped (Needs a look / Ready to plan / Planned / Waiting / Not invoiced),
   a responsible person per order, a weekly review with quick actions.
+
+**Parts from a web shop's cart (0.76.0)** (migration 072; `routers/parts_cart.py`, `views/partscart.js`, Sidekick 1.8.0
+`readCart` / `cartPanel` in `popup.js`; the user's request: "importing parts, part numbers and price ex VAT from websites …
+a licence number shown in the site can identify what work order to put the parts into; if multiple, show a selection in
+Carbonara"):
+- **Sidekick on the shop's cart page** (the person's own logged-in tab, read on their click; the server never visits a
+  shop): the popup lists the parts with tick boxes (deposits "pant" unticked) and "Send to Carbonara". **No shop names in
+  code or settings:** the reader recognises the page layout. The first one (saved pages in `Z:\Serverprosjekt\promeko`,
+  full + empty cart, 01.12.2026): rows `tr[data-article-nr]`, name `.article-name__art-name`, number = the last word of
+  `.article-name__art-nr` ("Product ID 1240-624375700", kept whole: the shop's number to reorder), quantity
+  `input.js-product-quantity` ("1 stk"), price ex VAT `.price-per-unit-list` ("5 490,00 (eks mva)"; else the inc VAT
+  price / 1.25), a deposit `[class*=fee-amount]` ("+ 500,00 Pant", inc VAT → a line "Pant: <name>" at / 1.25). The car:
+  the header `h3` ending in the reg. no. (has a digit, 2–8 characters), a 17-character VIN among
+  `.car-header__details-value`, else the "your order no." field `#order-number` when it holds a plate. Only the spare
+  parts table has such rows (the "additional services" table is skipped). Verified against the saved pages: 6 parts +
+  1 deposit, prices = the page's ex VAT prices. Another shop = another reader in `readCart`.
+- `POST /api/parts-cart` (work order access): stores the import; the car's open / in progress work orders (reg. no. or
+  VIN, Vehicles + customer register) are the matches. **Exactly one** → the lines go onto it at once (answer `applied`,
+  `added`, `skipped`; Sidekick shows "Open work order"). **None or several** → Sidekick opens `#/parts-import/<id>`:
+  the lines (tick boxes, "Already on this work order"), the car's open work orders as radio rows + "Another work order"
+  search (`/work-orders?show=active&q=`), "Add n parts to work order #x" (`POST /parts-cart/{id}/apply` `{work_order_id,
+  lines}`), then the work order opens. Only the sender (or an admin) sees an import.
+- **Lines** = free text lines on the work order's parts order (`work_orders.parts_order` + `parts_orders.add_line`):
+  part number, name, quantity, price ex VAT, 25 % VAT, **supply "Ordered"** (bought from the shop, never our shelf; set to
+  Arrived when they come). A part number already on the work order's parts orders is skipped (sending a cart twice adds
+  nothing twice). The shop's "workshop price" (loaded by the page later) isn't read.
 
 **Customer approval of work orders (0.67.0)** (migration 065; `routers/approvals.py`, `approvalCard` in `workorders.js`,
 `renderApproval` in the kiosk (`deliveries.js`), `workorderpdf.build_approval`; the user's request: "customers need to
@@ -2360,6 +2395,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.74.2 | PDI preparation as "PDI Prep · reg. no. (or VIN) · customer" in Not planned on every team's planner, dragged onto a line (instead of the dialog / tick from 0.74.0) |
 | 0.74.3 | The 🔔 "prepare the car" bar is hidden on the planner page (still on every other page) |
 | 0.74.4 | PDI Prep placed after the PDI: a warning with the PDI date and time ("the car has to be prepared before the time of the PDI") and the prep goes back to Not planned; also when the PDI date moves earlier than the prep |
+| 0.75.0 | Today message board: "Carbonara Sidekick was updated to version n" for everyone (with a link to download it again) the first time the server starts with a new Sidekick version (migration 071) |
+| 0.76.0 | **Parts from a web shop's cart:** Sidekick 1.8.0 on the shop's cart page sends the parts (part number, name, quantity, price ex VAT) and the car's reg. no. / VIN; with one open work order for the car they go straight onto it (as ordered), otherwise Carbonara asks which work order (migration 072) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

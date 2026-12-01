@@ -15,6 +15,7 @@ import { pricesView } from './views/prices.js';
 import { marketView } from './views/market.js';
 import { partsView } from './views/parts.js';
 import { partsOrdersView, partsOrderView } from './views/partsorders.js';
+import { partsCartView } from './views/partscart.js';
 import { customerCarView, customersView, customerView } from './views/customers.js';
 import { clockPanel, hoursView } from './views/hours.js';
 import { invoicesView, invoiceView } from './views/invoices.js';
@@ -61,6 +62,7 @@ const routes = [
   [/^#\/customer-cars\/(\d+)$/, customerCarView, 'customers'],
   [/^#\/work-orders$/, workOrdersView, 'work_orders'], // work orders: car + work + reply + labour + parts
   [/^#\/work-orders\/(\d+)$/, workOrderView, 'work_orders'],
+  [/^#\/parts-import\/(\d+)$/, partsCartView, 'work_orders'], // parts from a web shop's cart (Sidekick, 0.76.0)
   [/^#\/hours$/, hoursView, 'hours'], // work hours of everyone: admins only (canSee)
   [/^#\/planner$/, plannerView, 'planner'], // the team's calendar: a line per person, jobs over the day
   [/^#\/invoices$/, invoicesView, 'work_orders'], // invoices + credit notes from work orders

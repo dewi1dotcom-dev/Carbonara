@@ -6,6 +6,9 @@ team. Each message is marked with the writer's initials and shown for 24 hours. 
 messages are deleted on the next read (and daily by the worker). Texts never go into the logs.
 """
 
+import json
+import logging
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -14,7 +17,7 @@ from pydantic import BaseModel, Field
 from .. import push
 from ..auth import require_admin
 from ..common import bad_request, not_found
-from ..db import get_conn
+from ..db import get_conn, pool
 
 router = APIRouter(tags=["messages"])
 
@@ -43,7 +46,7 @@ def list_messages(request: Request, conn=Depends(get_conn)):
     conn.execute(DELETE_EXPIRED_SQL)
     me = request.state.staff
     rows = conn.execute(
-        f"""SELECT m.id, m.body, m.created_at, m.created_by, m.team_id, t.name AS team_name,
+        f"""SELECT m.id, m.body, m.system, m.created_at, m.created_by, m.team_id, t.name AS team_name,
                    m.created_at + interval '{HOURS} hours' AS expires_at,
                    s.first_name, s.last_name, s.name
               FROM messages m LEFT JOIN staff s ON s.id = m.created_by
@@ -56,7 +59,7 @@ def list_messages(request: Request, conn=Depends(get_conn)):
         # No team and not an admin: nobody would see the message, so the board doesn't offer writing.
         "can_post": bool(me["is_admin"] or me["team_id"]),
         "messages": [{
-            "id": r["id"], "body": r["body"], "created_at": r["created_at"], "expires_at": r["expires_at"],
+            "id": r["id"], "body": r["body"], "system": r["system"], "created_at": r["created_at"], "expires_at": r["expires_at"],
             "initials": initials(r["first_name"], r["last_name"], r["name"]), "name": r["name"],
             "to_all": r["team_id"] is None, "team_name": r["team_name"],
             # The writer or an admin may take a message down before it expires.
@@ -108,3 +111,35 @@ def delete_message(message_id: int, request: Request, conn=Depends(get_conn)):
     if not me["is_admin"] and row["created_by"] != me["id"]:
         raise HTTPException(403, "Only the writer or an administrator can delete this message")
     conn.execute("DELETE FROM messages WHERE id = %s", (message_id,))
+
+
+# Carbonara Sidekick (addons/sidekick) updated: the first start of the app with a new version in its manifest
+# posts a message to everyone, so the people using it download it again (Chrome doesn't update an unpacked
+# extension by itself). The version announced last is kept in app_settings.
+SIDEKICK_KEY = "sidekick_announced"
+log = logging.getLogger(__name__)
+
+
+def announce_sidekick(manifest: Path) -> None:
+    try:
+        version = str(json.loads(manifest.read_text(encoding="utf-8"))["version"])
+    except Exception as e:  # no addon in this install, or an unreadable manifest: nothing to tell
+        log.warning("Sidekick version not read: %s", type(e).__name__)
+        return
+    try:
+        with pool.connection() as conn:
+            conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (SIDEKICK_KEY,))
+            row = conn.execute("SELECT value FROM app_settings WHERE key = %s", (SIDEKICK_KEY,)).fetchone()
+            if row and row["value"] == version:
+                return
+            conn.execute("""INSERT INTO app_settings (key, value) VALUES (%s, %s)
+                            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now(),
+                                                            updated_by = NULL""", (SIDEKICK_KEY, version))
+            if row:  # the very first start only remembers the version (nothing was updated)
+                conn.execute(
+                    "INSERT INTO messages (body, team_id, created_by, system) VALUES (%s, NULL, NULL, %s)",
+                    (f"Carbonara Sidekick was updated to version {version}. "
+                     "Download it again from Settings → Recall sources.", f"sidekick:{version}"))
+                log.info("Sidekick %s announced on the Today board", version)
+    except Exception:
+        log.exception("Sidekick update message not posted")
