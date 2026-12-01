@@ -2243,6 +2243,9 @@ ORM. Match the surrounding code. Comments explain *why*.
 
 ## Open items waiting on the user
 
+**The full list of everything postponed** (setup, agreed step 2s, gaps, ideas) is kept in the notes folder:
+`Carbonara-postponed.txt` (02.12.2026). Tick items off there and keep it in step with this section.
+
 - **Company name (0.27.0):** the built-in default "Moss AutoCenter" was removed from the code. The
   name must be saved on System → Company (and the workshop under Customer deliveries (kiosk)),
   or the privacy notices, PDI e-mails and storage reports show no company name.
@@ -2259,6 +2262,12 @@ ORM. Match the surrounding code. Comments explain *why*.
   company stamp(s), and have everyone who marks PDIs done add their signature (👤 menu → My signature).
 - **Delivery kiosk (0.24.0):** upload a map picture of the lot, check the key places / tick boxes, and
   set up the tablet (Customer deliveries → Kiosk setup).
+- **Diagnostics folder (0.79.0), not set up yet (01.12.2026: the user will do the Samba part later):** on the server,
+  `/srv/diagnostics` + the Samba share `diagnostics`; in Portainer `DIAG_DIR=/srv/diagnostics` + redeploy; map the share on
+  the diagnostic PCs (Bullzip output folder); System page → the brand's VDS / SIPS requirements + "Import reports from the
+  folder". Steps: notes folder `Carbonara-diagnostics-folder-setup.txt`. Until then the worker finds no folder (the
+  brand's line shows "The folder was not found on the server" once import is switched on). Afterwards, check live that
+  the worker sees it.
 
 ## Milestones
 
