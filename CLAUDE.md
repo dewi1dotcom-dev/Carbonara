@@ -20,11 +20,9 @@ Norwegian formats.
 - **Who the user is:** the dealership's own IT person, not a full-time developer. Explain in
   plain language, and report results in a short table (what passed, what still needs a
   browser check).
-- **Accounts:**
-  - The user's own Carbonara account is **Supern** (system admin).
-  - "Andy" is a different person. The user called Andy a regular admin, but Andy had
-    admin = false at the last check. This was flagged and not answered.
-  - Enrique and Jonna are staff (no PINs at the last check).
+- **Accounts:** the user has their own system admin account. Staff, admins and system admins are managed on
+  Settings → Staff and the System page. **Never write staff or account names in this file, the code, comments or
+  commit messages** (the user's rule, 01.12.2026): say "the user", "a staff member", "an admin", "a system admin".
 - **Commit and push only when the user says so** ("commit and push"). Never commit on your own.
 - **Every change bumps `VERSION`:** patch for fixes and small features, minor for larger ones.
   The footer shows the version and build time, and the user checks it after redeploying.
@@ -42,7 +40,7 @@ Norwegian formats.
     workshop, tyre companies, addresses, phone numbers and staff stay in this file and in
     the System page / Settings, never in code. Say "the workshop" / "the dealer" in code and
     comments. Check before a commit with:
-    `git grep -n -iE "rbv|rygge|autocenter|kvaenveien|norgesdekk|drivalia|supern" -- backend frontend .env.example docker-compose.yml`
+    `git grep -n -iE "rbv|rygge|autocenter|kvaenveien|norgesdekk|drivalia" -- backend frontend .env.example docker-compose.yml`
     (the only allowed hit is the comment in migration 028 that mentions the old code `rbv_orders`).
   - The full licence photo is kept (no masking); see *Login & GDPR*.
 
@@ -178,7 +176,7 @@ There is no automated test suite. Verification has two parts:
 2. **Live checks after the user redeploys.**
    - Every `/api` route except `/api/health`, `/api/version` and `/api/auth/*` needs a login
      cookie.
-   - The user made a staff account **"Claude"** (staff id 7, shown as "Claude Claude"; admin, not system admin; recreated after id 5) for
+   - The user made a staff account **"Claude"** (staff id 7, shown as "Claude Claude"; admin, made system admin on 01.12.2026 for testing; recreated after id 5) for
      this. The PIN was given in chat. Never write it into the repo; if it doesn't work, ask
      the user.
 
@@ -2214,7 +2212,6 @@ ORM. Match the surrounding code. Comments explain *why*.
 - **Test storage check:** a test monthly storage check exists on the MG S5 EV
   (LSJWS4090SZ716243, 09.11.2026 23:13). It should be cancelled ("Test"), which moves the next
   check to 09.12.2026.
-- **Andy's admin status:** unconfirmed (see *Working with the user*).
 - **PDI sheets (0.31.0):** upload each model's PDI PDF (Settings → PDI sheets) and place the fields, upload the
   company stamp(s), and have everyone who marks PDIs done add their signature (👤 menu → My signature).
 - **Delivery kiosk (0.24.0):** upload a map picture of the lot, check the key places / tick boxes, and
