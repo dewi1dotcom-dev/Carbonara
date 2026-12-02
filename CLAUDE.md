@@ -1647,7 +1647,7 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
     person, unique index), starts my day if needed. Ending the day stops it. A clock stopped within a minute is dropped.
   - **Breaks:** copied onto the day when it starts (`work_days.breaks`), an admin can change one day's breaks; taken off the
     day and off clocked time (`worktime.worked_seconds`, each person's own day breaks via `person_breaks`).
-  - **`#/hours` (admins only; link in the ⏱ panel):** a week at a time (◀ ▶, dates, This week, person filter), per person the
+  - **`#/hours` (admins only; link in the ⏱ panel):** a week at a time (◀ ▶, dates, This week, person filter; Day / Week / Month / Year since 0.80.9), per person the
     days (start, end, breaks, worked, on work orders; "Not ended" days marked) with the work order entries under each day;
     "+ Add a day", change / delete a day (`/hours/days`), change entries; "⬇ Export (CSV)" for payroll (`GET /hours/export`;
     semicolons, decimal hours with comma, BOM). Max 62 days per view.
@@ -1660,6 +1660,10 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
     earlier day): a bar + `closeDialog` (opened by itself once per tab and day, `sessionStorage carbonara.hoursAsked`)
     asks when the work ended (`POST /hours/close-clock`, `/hours/close-day`; closing a day also stops a clock of that
     day). Times set afterwards get `edited_at / edited_by` = the person. No push notification for these.
+  - **Day / Week / Month / Year (0.80.9, the user's request):** buttons on #/hours (`PERIODS`, `periodRange`, `stepPeriod`;
+    `p` in the address), ◀ ▶ step one period, "Today", the label "Week 49 · …" / "desember 2026" / "2026" (ISO weeks,
+    `isoWeek`); "Choose dates" (folded) for any range (`p=custom`). Longer than a week: each person's days fold under
+    "Days (n)". The server allows up to 366 days (`MAX_RANGE_DAYS`, was 62).
   - **#/hours for everyone (0.80.8):** non-admins see their own hours read-only ("My work hours"; the server forces
     `staff_id`, also in the CSV export), with "Work orders in this period" (time per work order). Every day / work order
     time changed afterwards has a * (`editedMark`, tooltip who + when; `edited_by_name` from `_report`); the CSV has a
@@ -2561,6 +2565,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.6 | Car page (Vehicles): the "🛠 New work order" quick action removed (the PDI order fills that role for cars in stock); the Work orders card still shows when the car has work orders |
 | 0.80.7 | Work order page: the customer register car's note shown as "Car note" above Mileage (`car_note` in `GET /work-orders/{id}`), and a "📝 Car note" badge on the folded car line |
 | 0.80.8 | **Work hours within working hours:** a reminder bar when inside working hours without a started day; "End my day" more than an hour late asks for the right time; a day not ended or a clock left running is asked about the next time Carbonara is opened; * on everything changed afterwards on #/hours; everyone sees their own hours and work orders there |
+| 0.80.9 | Work hours page: Day / Week / Month / Year buttons with ◀ ▶ and "Today" (week numbers, month names), "Choose dates" for any range; long periods fold the days under each person; up to a year at a time |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

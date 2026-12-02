@@ -4,6 +4,7 @@
 import {
   api, append, busy, canSee, dateInput, fmtDate, h, openDialog, osloTodayIso, session, showError, timeInput, toast,
 } from '../ui.js';
+import { lang } from '../i18n.js';
 
 /** 8100 → "2 h 15 min", 2700 → "45 min". */
 export function fmtDuration(seconds) {
@@ -175,16 +176,65 @@ const mondayOf = (iso) => {
 };
 const isoNo = (iso) => iso.split('-').reverse().join('.');
 
+// Day / Week / Month / Year (0.80.9, the user's request: "make it easy to select one day, week, month and year").
+// The period is kept in the address (`p`), ◀ ▶ step one period, "Today" jumps to the one with today in it.
+const PERIODS = { day: 'Day', week: 'Week', month: 'Month', year: 'Year' };
+const ymd = (y, m, d) => new Date(Date.UTC(y, m - 1, d, 12)).toISOString().slice(0, 10);
+/** [start, end] of the period that holds `iso`. */
+function periodRange(p, iso) {
+  const [y, m] = iso.split('-').map(Number);
+  if (p === 'day') return [iso, iso];
+  if (p === 'month') return [ymd(y, m, 1), ymd(y, m + 1, 0)];
+  if (p === 'year') return [ymd(y, 1, 1), ymd(y, 12, 31)];
+  const mon = mondayOf(iso);
+  return [mon, addDays(mon, 6)];
+}
+/** The period `n` steps from the one starting at `start`. */
+function stepPeriod(p, start, n) {
+  const [y, m] = start.split('-').map(Number);
+  if (p === 'day') return periodRange(p, addDays(start, n));
+  if (p === 'week') return periodRange(p, addDays(start, 7 * n));
+  if (p === 'month') return periodRange(p, ymd(y, m + n, 1));
+  return periodRange(p, ymd(y + n, 1, 1));
+}
+/** ISO week number (weeks start on Monday; week 1 holds 4 January). */
+function isoWeek(iso) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) + 3);
+  const firstThursday = new Date(Date.UTC(d.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((d - firstThursday) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+}
+/** "Week 49 · 30.11.2026 – 06.12.2026", "December 2026", "2026", "02.12.2026" (month names in the user's language). */
+function periodLabel(p, start, end) {
+  if (p === 'day') return isoNo(start);
+  if (p === 'year') return start.slice(0, 4);
+  if (p === 'month') {
+    return new Date(`${start}T12:00:00Z`).toLocaleDateString(lang === 'no' ? 'nb-NO' : 'en-GB',
+      { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  }
+  if (p === 'week') return `${lang === 'no' ? 'Uke' : 'Week'} ${isoWeek(start)} · ${isoNo(start)} – ${isoNo(end)}`;
+  return `${isoNo(start)} – ${isoNo(end)}`;
+}
+
 export async function hoursView(el, _params, host = el) {
   const saved = new URLSearchParams(location.hash.split('?')[1] || '');
-  const start = saved.get('start') || mondayOf(osloTodayIso());
-  const end = saved.get('end') || addDays(start, 6);
+  const period = (PERIODS[saved.get('p')] || saved.get('p') === 'custom') ? saved.get('p') : (saved.get('start') ? 'custom' : 'week');
+  const [defStart, defEnd] = periodRange(period === 'custom' ? 'week' : period, osloTodayIso());
+  const start = saved.get('start') || defStart;
+  const end = saved.get('end') || (saved.get('start') && period !== 'custom' ? periodRange(period, start)[1] : defEnd);
   const who = saved.get('staff') || '';
   const data = await api.get(`/hours?start=${start}&end=${end}${who ? `&staff_id=${who}` : ''}`);
-  const go = (s, e, p = who) => {
-    const q = new URLSearchParams({ start: s, end: e, ...(p ? { staff: p } : {}) }).toString();
+  const go = (s, e, p = who, per = period) => {
+    const q = new URLSearchParams({ p: per, start: s, end: e, ...(p ? { staff: p } : {}) }).toString();
     location.hash = `#/hours?${q}`;
   };
+  const pick = (per) => { const [s, e] = periodRange(per, data.start); go(s, e, who, per); };
+  const step = (n) => {
+    if (period === 'custom') { const len = (Date.parse(data.end) - Date.parse(data.start)) / 86400000 + 1; go(addDays(data.start, n * len), addDays(data.end, n * len)); return; }
+    const [s, e] = stepPeriod(period, data.start, n);
+    go(s, e);
+  };
+  const today = () => { const per = period === 'custom' ? 'week' : period; const [s, e] = periodRange(per, osloTodayIso()); go(s, e, who, per); };
   const rerender = async () => {
     try {
       const fresh = h('div');
@@ -197,10 +247,14 @@ export async function hoursView(el, _params, host = el) {
   const admin = !!data.admin;
   const person = !admin ? null : h('select', { 'aria-label': 'Person' }, h('option', { value: '' }, 'Everyone'),
     data.staff.map((s) => h('option', { value: s.id, selected: String(s.id) === who, translate: 'no' }, s.name)));
-  from.addEventListener('change', () => from.value && go(from.value, to.value || from.value));
-  to.addEventListener('change', () => to.value && go(from.value || to.value, to.value));
+  // Typed dates = a period of your own ("custom").
+  from.addEventListener('change', () => from.value && go(from.value, to.value || from.value, who, 'custom'));
+  to.addEventListener('change', () => to.value && go(from.value || to.value, to.value, who, 'custom'));
   person?.addEventListener('change', () => go(data.start, data.end, person.value));
-  const days = (Date.parse(data.end) - Date.parse(data.start)) / 86400000 + 1;
+  const periodButtons = h('div', { class: 'seg hours-periods' }, Object.entries(PERIODS).map(([k, label]) =>
+    h('button', { class: `btn small${k === period ? ' primary' : ''}`, type: 'button', 'aria-pressed': String(k === period), onClick: () => pick(k) }, label)));
+  // Long periods: the days fold under each person (the totals and work orders stay visible).
+  const longPeriod = (Date.parse(data.end) - Date.parse(data.start)) / 86400000 + 1 > 7;
   const exportHref = `/api/hours/export?start=${data.start}&end=${data.end}${who ? `&staff_id=${who}` : ''}`;
 
   append(el,
@@ -214,14 +268,17 @@ export async function hoursView(el, _params, host = el) {
         admin ? h('button', { class: 'btn primary', type: 'button', onClick: () => dayDialog(null, data, rerender) }, '+ Add a day') : null)),
     !data.enabled ? h('div', { class: 'card notice' }, 'Work hours are switched off on the System page: nobody can start their day now.') : null,
     h('div', { class: 'toolbar hours-toolbar' },
-      h('button', { class: 'btn', type: 'button', onClick: () => go(addDays(data.start, -days), addDays(data.end, -days)) }, '◀'),
-      from, h('span', {}, '–'), to,
-      h('button', { class: 'btn', type: 'button', onClick: () => go(addDays(data.start, days), addDays(data.end, days)) }, '▶'),
-      h('button', { class: 'link', type: 'button', onClick: () => { const m = mondayOf(osloTodayIso()); go(m, addDays(m, 6)); } }, 'This week'),
+      periodButtons,
+      h('button', { class: 'btn', type: 'button', 'aria-label': 'Previous', onClick: () => step(-1) }, '◀'),
+      h('strong', { class: 'hours-period-label', translate: 'no' }, periodLabel(period, data.start, data.end)),
+      h('button', { class: 'btn', type: 'button', 'aria-label': 'Next', onClick: () => step(1) }, '▶'),
+      h('button', { class: 'link', type: 'button', onClick: today }, 'Today'),
       person),
+    h('details', { class: 'hours-custom no-print' }, h('summary', { class: 'small' }, 'Choose dates'),
+      h('div', { class: 'toolbar' }, from, h('span', {}, '–'), to)),
     h('p', { class: 'muted small' }, h('span', {}, 'Breaks (System page):'), ` ${data.default_breaks.join(', ') || '–'}`,
       ' · ', h('span', {}, '* = changed afterwards (hover for who and when)')),
-    data.people.length ? data.people.map((p) => personCard(p, data, rerender, admin))
+    data.people.length ? data.people.map((p) => personCard(p, data, rerender, admin, longPeriod))
       : h('p', { class: 'empty' }, `No hours ${isoNo(data.start)} – ${isoNo(data.end)}.`));
 }
 
@@ -231,7 +288,7 @@ const editedMark = (x) => (x.edited_at ? h('span', {
   class: 'edited-mark', title: `Changed afterwards ${fmtDate(x.edited_at)}${x.edited_by_name ? ` · ${x.edited_by_name}` : ''}`,
 }, '*') : null);
 
-function personCard(p, data, rerender, admin) {
+function personCard(p, data, rerender, admin, longPeriod = false) {
   const rows = p.days.map((d) => [
     h('tr', { class: d.end || !d.start ? '' : 'open-day' },
       h('td', { class: 'nowrap' }, isoNo(String(d.day)), editedMark(d)),
@@ -261,10 +318,14 @@ function personCard(p, data, rerender, admin) {
     h('div', { class: 'card-head' }, h('h2', { translate: 'no' }, p.name),
       h('span', { class: 'muted' }, h('span', {}, 'Worked:'), ` ${fmtDuration(p.worked_seconds)} · `,
         h('span', {}, 'on work orders:'), ` ${fmtDuration(p.order_seconds)}`)),
-    h('div', { class: 'table-wrap' }, h('table', { class: 'price-table hours-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Start'), h('th', {}, 'End'), h('th', {}, 'Breaks'),
-        h('th', { class: 'num' }, 'Worked'), h('th', { class: 'num' }, 'Work orders'), h('th', { class: 'no-print' }))),
-      h('tbody', {}, rows.flat().filter(Boolean)))),
+    (() => {
+      const table = h('div', { class: 'table-wrap' }, h('table', { class: 'price-table hours-table' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Start'), h('th', {}, 'End'), h('th', {}, 'Breaks'),
+          h('th', { class: 'num' }, 'Worked'), h('th', { class: 'num' }, 'Work orders'), h('th', { class: 'no-print' }))),
+        h('tbody', {}, rows.flat().filter(Boolean))));
+      // Month / year (0.80.9): the days fold, so a long period shows the totals first.
+      return longPeriod ? h('details', { class: 'hours-days' }, h('summary', {}, `Days (${p.days.length})`), table) : table;
+    })(),
     workOrderSummary(p));
 }
 

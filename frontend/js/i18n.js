@@ -966,6 +966,8 @@ const NO = {
   'Recall checks of cars in stock and on work orders, open recalls on Today, the PDI and the car, and Settings → Recall sources. Off hides all of it; the recalls and checks are kept.':
     'Sjekk for tilbakekallinger på biler på lager og på arbeidsordrer, åpne tilbakekallinger på «I dag», nybilklargjøringen og bilen, og Innstillinger → Kilder for tilbakekallinger. Av skjuler alt dette; tilbakekallingene og sjekkene beholdes.',
   'Car note': 'Merknad om bilen',
+  // Work hours: Day / Week / Month / Year (0.80.9)
+  'Week': 'Uke', 'Month': 'Måned', 'Choose dates': 'Velg datoer', 'Previous': 'Forrige', 'Next': 'Neste',
   // Work hours within working hours, own hours for everyone (0.80.8)
   'My work hours': 'Mine arbeidstimer', 'Working day': 'Arbeidsdag', 'Enter the time': 'Skriv inn klokkeslettet',
   'Working hours:': 'Arbeidstid:', 'Another time': 'Et annet klokkeslett', 'End at this time': 'Avslutt på dette klokkeslettet',
@@ -2068,6 +2070,7 @@ const NO_PATTERNS = [
   ['Customer {n} added', 'Kunde {1} lagt til'], ['Customer register of {}', 'Kunderegister for {1}'],
   ['Showing the latest {n} of {n}. Search to find others.', 'Viser de siste {1} av {2}. Søk for å finne andre.'],
   ['Customer no. {n}', 'Kundenr. {1}'], ['Cars ({n})', 'Biler ({1})'], ['Owner since {}', 'Eier siden {1}'],
+  ['Days ({n})', 'Dager ({1})'],
   ['Yes, end at {}', 'Ja, avslutt {1}'], ['End at {}', 'Avslutt {1}'],
   ['Your working day {} was not ended', 'Arbeidsdagen din {1} ble ikke avsluttet'],
   ['The clock on work order #{n} is still running from an earlier day', 'Klokken på arbeidsordre #{1} går fortsatt fra en tidligere dag'],

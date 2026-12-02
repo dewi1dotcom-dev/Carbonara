@@ -1243,3 +1243,9 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 /* Work hours (0.80.8): * after a day / time changed afterwards; the work hours reminder bars over every page. */
 .edited-mark { color: var(--link); font-weight: 700; margin-left: .2em; cursor: help; }
 .hours-orders { margin-top: .8rem; }
+
+/* Work hours: Day / Week / Month / Year (0.80.9). */
+.hours-periods { display: inline-flex; gap: .25rem; }
+.hours-period-label { min-width: 11rem; text-align: center; }
+.hours-custom { margin: -.25rem 0 .75rem; }
+.hours-days > summary { cursor: pointer; margin: .4rem 0; }

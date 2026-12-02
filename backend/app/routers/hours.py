@@ -26,7 +26,7 @@ from ..worktime import OSLO, local
 
 router = APIRouter(tags=["hours"])
 
-MAX_RANGE_DAYS = 62
+MAX_RANGE_DAYS = 366   # a whole year (0.80.9; was 62)
 
 
 def enabled() -> bool:
