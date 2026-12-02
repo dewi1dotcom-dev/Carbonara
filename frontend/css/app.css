@@ -1249,3 +1249,7 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .hours-period-label { min-width: 11rem; text-align: center; }
 .hours-custom { margin: -.25rem 0 .75rem; }
 .hours-days > summary { cursor: pointer; margin: .4rem 0; }
+
+/* Work hours: key figures (0.80.10). */
+.key-figures .total-row td { font-weight: 700; border-top: 2px solid var(--line, #8884); }
+.key-figures details ul { margin: .4rem 0 0 1.1rem; }

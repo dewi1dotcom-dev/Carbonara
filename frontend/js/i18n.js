@@ -966,6 +966,25 @@ const NO = {
   'Recall checks of cars in stock and on work orders, open recalls on Today, the PDI and the car, and Settings → Recall sources. Off hides all of it; the recalls and checks are kept.':
     'Sjekk for tilbakekallinger på biler på lager og på arbeidsordrer, åpne tilbakekallinger på «I dag», nybilklargjøringen og bilen, og Innstillinger → Kilder for tilbakekallinger. Av skjuler alt dette; tilbakekallingene og sjekkene beholdes.',
   'Car note': 'Merknad om bilen',
+  // Work hours: key figures (0.80.10)
+  'Key figures': 'Nøkkeltall', 'At work': 'På jobb', 'Utilisation': 'Belegg', 'Invoiced hours': 'Fakturerte timer',
+  'Efficiency': 'Effektivitet', 'Paid by customer': 'Betalt av kunde', 'Not invoiced yet': 'Ikke fakturert ennå',
+  'Labour revenue': 'Arbeidsinntekt', 'Total': 'Totalt', 'How these are worked out': 'Slik regnes tallene ut',
+  'Absence (taken off the expected hours):': 'Fravær (trukket fra forventede timer):',
+  'Expected: working days × working hours (your own work period, else the System page), minus breaks and absences in the planner, up to today.':
+    'Forventet: arbeidsdager × arbeidstid (din egen arbeidstid, ellers Systemsiden), minus pauser og fravær i planleggeren, frem til i dag.',
+  'At work: from “Start my day” to “End my day”, minus breaks. The % is of the expected hours.':
+    'På jobb: fra «Start dagen min» til «Avslutt dagen min», minus pauser. Prosenten er av de forventede timene.',
+  'On work orders: the clock on work orders. Utilisation = on work orders ÷ at work.':
+    'På arbeidsordrer: klokken på arbeidsordrer. Belegg = på arbeidsordrer ÷ på jobb.',
+  'Invoiced hours: the labour hours on the work orders’ invoices, shared out by who clocked the time on each work order.':
+    'Fakturerte timer: arbeidstimene på arbeidsordrenes fakturaer, fordelt etter hvem som klokket tiden på hver arbeidsordre.',
+  'Efficiency = invoiced hours ÷ the clocked hours on those invoiced work orders. Over 100 % = the job took less time than was invoiced.':
+    'Effektivitet = fakturerte timer ÷ klokkede timer på de fakturerte arbeidsordrene. Over 100 % = jobben tok kortere tid enn det som ble fakturert.',
+  'Paid by customer: invoiced hours on invoices marked as paid. Not invoiced yet: clocked on work orders without an invoice (cancelled ones not counted).':
+    'Betalt av kunde: fakturerte timer på fakturaer merket som betalt. Ikke fakturert ennå: klokket på arbeidsordrer uten faktura (kansellerte telles ikke).',
+  'Labour revenue: the invoices’ labour lines in kr ex VAT, after discounts, shared out the same way.':
+    'Arbeidsinntekt: fakturaenes arbeidslinjer i kr eks. mva, etter rabatt, fordelt på samme måte.',
   // Work hours: Day / Week / Month / Year (0.80.9)
   'Week': 'Uke', 'Month': 'Måned', 'Choose dates': 'Velg datoer', 'Previous': 'Forrige', 'Next': 'Neste',
   // Work hours within working hours, own hours for everyone (0.80.8)
@@ -2070,6 +2089,7 @@ const NO_PATTERNS = [
   ['Customer {n} added', 'Kunde {1} lagt til'], ['Customer register of {}', 'Kunderegister for {1}'],
   ['Showing the latest {n} of {n}. Search to find others.', 'Viser de siste {1} av {2}. Søk for å finne andre.'],
   ['Customer no. {n}', 'Kundenr. {1}'], ['Cars ({n})', 'Biler ({1})'], ['Owner since {}', 'Eier siden {1}'],
+  ['Estimate {}', 'Estimat {1}'], ['Invoiced {}', 'Fakturert {1}'],
   ['Days ({n})', 'Dager ({1})'],
   ['Yes, end at {}', 'Ja, avslutt {1}'], ['End at {}', 'Avslutt {1}'],
   ['Your working day {} was not ended', 'Arbeidsdagen din {1} ble ikke avsluttet'],

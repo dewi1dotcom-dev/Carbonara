@@ -223,7 +223,8 @@ export async function hoursView(el, _params, host = el) {
   const start = saved.get('start') || defStart;
   const end = saved.get('end') || (saved.get('start') && period !== 'custom' ? periodRange(period, start)[1] : defEnd);
   const who = saved.get('staff') || '';
-  const data = await api.get(`/hours?start=${start}&end=${end}${who ? `&staff_id=${who}` : ''}`);
+  const q = `start=${start}&end=${end}${who ? `&staff_id=${who}` : ''}`;
+  const [data, stats] = await Promise.all([api.get(`/hours?${q}`), api.get(`/hours/stats?${q}`).catch(() => null)]);
   const go = (s, e, p = who, per = period) => {
     const q = new URLSearchParams({ p: per, start: s, end: e, ...(p ? { staff: p } : {}) }).toString();
     location.hash = `#/hours?${q}`;
@@ -276,9 +277,11 @@ export async function hoursView(el, _params, host = el) {
       person),
     h('details', { class: 'hours-custom no-print' }, h('summary', { class: 'small' }, 'Choose dates'),
       h('div', { class: 'toolbar' }, from, h('span', {}, '–'), to)),
+    keyFiguresCard(stats),
     h('p', { class: 'muted small' }, h('span', {}, 'Breaks (System page):'), ` ${data.default_breaks.join(', ') || '–'}`,
       ' · ', h('span', {}, '* = changed afterwards (hover for who and when)')),
-    data.people.length ? data.people.map((p) => personCard(p, data, rerender, admin, longPeriod))
+    data.people.length ? data.people.map((p) => personCard(p, data, rerender, admin, longPeriod,
+      stats?.people.find((s) => s.staff_id === p.staff_id)))
       : h('p', { class: 'empty' }, `No hours ${isoNo(data.start)} – ${isoNo(data.end)}.`));
 }
 
@@ -288,7 +291,56 @@ const editedMark = (x) => (x.edited_at ? h('span', {
   class: 'edited-mark', title: `Changed afterwards ${fmtDate(x.edited_at)}${x.edited_by_name ? ` · ${x.edited_by_name}` : ''}`,
 }, '*') : null);
 
-function personCard(p, data, rerender, admin, longPeriod = false) {
+// ---------------------------------------------------------------- key figures (0.80.10)
+
+const hrs = (s) => `${(Math.round((Number(s) || 0) / 36) / 100).toLocaleString('nb-NO', { minimumFractionDigits: 1, maximumFractionDigits: 2 })} h`;
+const pct = (a, b) => (b > 0 ? `${Math.round((a / b) * 100)} %` : '–');
+const kr = (x) => `${Math.round(Number(x) || 0).toLocaleString('nb-NO')} kr`;
+/** Efficiency colour: at or over 100 % good, 85–99 % plain, below that a warning. */
+const effBadge = (a, b) => (b > 0 ? h('span', { class: `badge ${a / b >= 1 ? 'good' : a / b >= 0.85 ? '' : 'warn'}` }, pct(a, b)) : '–');
+
+/** Key figures for the period (the user's request: efficiency and other stats from the work hours). Per person, and
+ *  a total row when there are several. How each figure is worked out is folded under the table. */
+function keyFiguresCard(stats) {
+  if (!stats || !stats.people.length) return null;
+  const admin = stats.admin;
+  const head = ['Person', 'Expected', 'At work', 'On work orders', 'Utilisation', 'Invoiced hours', 'Efficiency',
+    'Paid by customer', 'Not invoiced yet', ...(admin ? ['Labour revenue'] : [])];
+  const row = (s, cls = '') => h('tr', { class: cls },
+    h('td', { translate: 'no' }, s.name),
+    h('td', { class: 'num' }, hrs(s.expected_seconds)),
+    h('td', { class: 'num' }, hrs(s.worked_seconds), s.expected_seconds ? h('span', { class: 'muted small block' }, pct(s.worked_seconds, s.expected_seconds)) : null),
+    h('td', { class: 'num' }, hrs(s.on_orders_seconds)),
+    h('td', { class: 'num' }, pct(s.on_orders_seconds, s.worked_seconds)),
+    h('td', { class: 'num' }, hrs(s.invoiced_seconds)),
+    h('td', { class: 'num' }, effBadge(s.invoiced_seconds, s.invoiced_clocked_seconds)),
+    h('td', { class: 'num' }, hrs(s.paid_seconds)),
+    h('td', { class: 'num' }, hrs(s.not_invoiced_seconds)),
+    admin ? h('td', { class: 'num' }, kr(s.revenue)) : null);
+  const absence = (s) => Object.entries(s.absence_seconds || {}).filter(([, v]) => v > 0);
+  const away = stats.people.filter((s) => absence(s).length);
+  const ABS = { holiday: 'Holiday', away: 'Away', course: 'Course', other: 'Other' };
+  return h('section', { class: 'card key-figures' },
+    h('h2', {}, 'Key figures'),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'price-table' },
+      h('thead', {}, h('tr', {}, head.map((x, i) => h('th', { class: i ? 'num' : '' }, x)))),
+      h('tbody', {}, stats.people.map((s) => row(s)),
+        stats.people.length > 1 ? row({ ...stats.total, name: 'Total', absence_seconds: {} }, 'total-row') : null))),
+    away.length ? h('p', { class: 'muted small' }, h('span', {}, 'Absence (taken off the expected hours):'), ' ',
+      away.map((s, i) => h('span', {}, i ? ' · ' : '', h('span', { translate: 'no' }, s.name), ': ',
+        absence(s).map(([k, v], j) => [j ? ', ' : '', h('span', {}, ABS[k] || k), ` ${hrs(v)}`])))) : null,
+    h('details', { class: 'small' }, h('summary', {}, 'How these are worked out'),
+      h('ul', {},
+        h('li', {}, 'Expected: working days × working hours (your own work period, else the System page), minus breaks and absences in the planner, up to today.'),
+        h('li', {}, 'At work: from “Start my day” to “End my day”, minus breaks. The % is of the expected hours.'),
+        h('li', {}, 'On work orders: the clock on work orders. Utilisation = on work orders ÷ at work.'),
+        h('li', {}, 'Invoiced hours: the labour hours on the work orders’ invoices, shared out by who clocked the time on each work order.'),
+        h('li', {}, 'Efficiency = invoiced hours ÷ the clocked hours on those invoiced work orders. Over 100 % = the job took less time than was invoiced.'),
+        h('li', {}, 'Paid by customer: invoiced hours on invoices marked as paid. Not invoiced yet: clocked on work orders without an invoice (cancelled ones not counted).'),
+        admin ? h('li', {}, 'Labour revenue: the invoices’ labour lines in kr ex VAT, after discounts, shared out the same way.') : null)));
+}
+
+function personCard(p, data, rerender, admin, longPeriod = false, stat = null) {
   const rows = p.days.map((d) => [
     h('tr', { class: d.end || !d.start ? '' : 'open-day' },
       h('td', { class: 'nowrap' }, isoNo(String(d.day)), editedMark(d)),
@@ -326,11 +378,12 @@ function personCard(p, data, rerender, admin, longPeriod = false) {
       // Month / year (0.80.9): the days fold, so a long period shows the totals first.
       return longPeriod ? h('details', { class: 'hours-days' }, h('summary', {}, `Days (${p.days.length})`), table) : table;
     })(),
-    workOrderSummary(p));
+    workOrderSummary(p, stat));
 }
 
-/** The work orders worked on in the period, with the time on each (0.80.8: everyone's own work order history). */
-function workOrderSummary(p) {
+/** The work orders worked on in the period, with the time on each (0.80.8: everyone's own work order history), and
+ *  from 0.80.10 the estimate and the invoiced hours (their share) when the key figures are there. */
+function workOrderSummary(p, stat = null) {
   const by = new Map();
   p.days.forEach((d) => d.entries.forEach((t) => {
     const w = by.get(t.work_order_id) || { id: t.work_order_id, number: t.number, title: t.title, seconds: 0 };
@@ -338,13 +391,21 @@ function workOrderSummary(p) {
     by.set(t.work_order_id, w);
   }));
   if (!by.size) return null;
+  const extra = new Map((stat?.orders || []).map((o) => [o.id, o]));
   const list = [...by.values()].sort((a, b) => b.number - a.number);
   return h('details', { class: 'hours-orders' },
     h('summary', {}, `Work orders in this period (${list.length})`),
-    h('ul', { class: 'rows' }, list.map((w) => h('li', {},
-      h('span', {}, h('a', { href: `#/work-orders/${w.id}` }, `#${w.number}`), ' ',
-        w.title ? h('span', { translate: 'no' }, w.title) : null),
-      h('span', { class: 'nowrap' }, fmtDuration(w.seconds))))));
+    h('ul', { class: 'rows' }, list.map((w) => {
+      const o = extra.get(w.id);
+      return h('li', {},
+        h('span', {}, h('a', { href: `#/work-orders/${w.id}` }, `#${w.number}`), ' ',
+          w.title ? h('span', { translate: 'no' }, w.title) : null,
+          o ? h('span', { class: 'muted small block' },
+            o.estimated_minutes ? [h('span', {}, `Estimate ${fmtDuration(o.estimated_minutes * 60)}`), ' · '] : null,
+            o.invoiced ? [h('span', {}, `Invoiced ${hrs(o.invoiced_seconds)}`), o.paid ? [' · ', h('span', {}, 'paid')] : null]
+              : h('span', {}, o.status === 'cancelled' ? 'Cancelled' : 'Not invoiced yet')) : null),
+        h('span', { class: 'nowrap' }, fmtDuration(w.seconds)));
+    })));
 }
 
 const fieldEl = (label, input, hint) => h('div', { class: 'field' }, h('label', {}, label), input,

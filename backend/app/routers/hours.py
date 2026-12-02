@@ -329,6 +329,117 @@ def hours_report(start: Optional[str] = None, end: Optional[str] = None, staff_i
             "default_breaks": worktime.default_breaks(), "enabled": enabled()}
 
 
+# --------------------------------------------------------------------------- #
+# Key figures (0.80.10, the user's request: "efficiency and other stats with work hours: hours logged, on work orders,
+# paid hours and other relevant data"). Per person and in total for the chosen period:
+# - expected: working days × the person's working hours, minus breaks and absences (planner), up to today
+# - worked: attendance (⏱ day start–end, breaks off); on_orders: clocked on work orders
+# - invoiced: the labour hours on each work order's invoice, shared out by who clocked the time on it: a person's
+#   share = their clocked time on it in the period ÷ all clocked time on it (any person, any time), so the period's
+#   figures add up across periods. paid: the same on invoices marked as paid. revenue: the labour lines' kr ex VAT
+#   (after discounts), shared the same way; admins only.
+# - invoiced_clocked: the clocked time on those invoiced work orders (efficiency = invoiced ÷ invoiced_clocked);
+#   not_invoiced: clocked on work orders not invoiced yet (cancelled ones apart)
+# --------------------------------------------------------------------------- #
+
+def _available(conn, staff_id: int, d1: date, d2: date) -> tuple[int, dict]:
+    """Expected working seconds in [d1, d2] (not after today) and the absence seconds by kind inside them."""
+    start_min, end_min = _period(conn, staff_id)
+    breaks = worktime.default_breaks()
+    last = min(d2, worktime.today())
+    lo = datetime.combine(d1, datetime.min.time(), OSLO)
+    hi = datetime.combine(last + timedelta(days=1), datetime.min.time(), OSLO)
+    absences = conn.execute("SELECT kind, starts_at, ends_at FROM absences WHERE staff_id = %s AND ends_at > %s "
+                            "AND starts_at < %s", (staff_id, lo, hi)).fetchall()
+    total, away = 0, {}
+    day = d1
+    while day <= last:
+        for a, b in worktime.free_intervals(day, breaks, (start_min, end_min)):
+            secs = int((b - a).total_seconds())
+            for ab in absences:
+                o = int((min(b, ab["ends_at"]) - max(a, ab["starts_at"])).total_seconds())
+                if o > 0:
+                    away[ab["kind"]] = away.get(ab["kind"], 0) + o
+                    secs -= o
+            total += max(0, secs)
+        day += timedelta(days=1)
+    return total, away
+
+
+@router.get("/hours/stats")
+def hours_stats(start: Optional[str] = None, end: Optional[str] = None, staff_id: Optional[int] = None,
+                conn=Depends(get_conn), me=Depends(require_staff)):
+    d1, d2 = _range(start, end)
+    admin = bool(me.get("is_admin"))
+    if not admin:
+        staff_id = me["id"]
+    report = {p["staff_id"]: p for p in _report(conn, d1, d2, staff_id)}
+    lo = datetime.combine(d1, datetime.min.time(), OSLO)
+    hi = datetime.combine(d2 + timedelta(days=1), datetime.min.time(), OSLO)
+    who = " AND t.staff_id = %s" if staff_id else ""
+    entries = conn.execute(
+        f"""SELECT t.staff_id, t.work_order_id, t.started_at, t.ended_at, w.status, w.invoice_id, w.number, w.title,
+                   w.estimated_minutes, i.paid_at
+              FROM work_time t JOIN work_orders w ON w.id = t.work_order_id LEFT JOIN invoices i ON i.id = w.invoice_id
+             WHERE t.started_at >= %s AND t.started_at < %s{who}""",
+        (lo, hi, *([staff_id] if staff_id else []))).fetchall()
+    from .work_orders import _labour   # work_orders doesn't import hours at load time
+    wo_ids = list({e["work_order_id"] for e in entries})
+    total_clocked = _labour(conn, wo_ids)   # all time, everyone: the denominator of the shares
+    labour = {}   # invoiced work order → (hours, kr ex VAT) from its invoice's labour lines
+    for r in conn.execute("SELECT w.id, i.lines FROM work_orders w JOIN invoices i ON i.id = w.invoice_id "
+                          "WHERE w.id = ANY(%s)", (wo_ids,)).fetchall():
+        hrs = sum(float(ln.get("quantity") or 0) for ln in r["lines"] or [] if ln.get("kind") == "labour")
+        kr = sum(float(ln.get("total_ex") or 0) for ln in r["lines"] or [] if ln.get("kind") == "labour")
+        labour[r["id"]] = (hrs, kr)
+    bf_cache: dict[int, worktime.BreaksFor] = {}
+    per: dict[int, dict] = {}
+    for e in entries:
+        bf = bf_cache.setdefault(e["staff_id"], worktime.person_breaks(conn, e["staff_id"]))
+        secs = worktime.worked_seconds(e["started_at"], e["ended_at"], bf)
+        p = per.setdefault(e["staff_id"], {"orders": {}})
+        o = p["orders"].setdefault(e["work_order_id"], {
+            "id": e["work_order_id"], "number": e["number"], "title": e["title"], "status": e["status"],
+            "estimated_minutes": e["estimated_minutes"], "invoiced": bool(e["invoice_id"]), "paid": bool(e["paid_at"]),
+            "clocked_seconds": 0})
+        o["clocked_seconds"] += secs
+    people = []
+    names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM staff WHERE id = ANY(%s)",
+                                                      (list(set(report) | set(per)),)).fetchall()}
+    for sid in sorted(set(report) | set(per), key=lambda s: (names.get(s) or "").lower()):
+        rp, pp = report.get(sid, {}), per.get(sid, {"orders": {}})
+        expected, away = _available(conn, sid, d1, d2)
+        s = {"staff_id": sid, "name": names.get(sid, "?"), "expected_seconds": expected, "absence_seconds": away,
+             "worked_seconds": rp.get("worked_seconds", 0), "on_orders_seconds": 0, "invoiced_seconds": 0,
+             "invoiced_clocked_seconds": 0, "paid_seconds": 0, "not_invoiced_seconds": 0, "cancelled_seconds": 0,
+             "revenue": 0.0, "orders": []}
+        for o in pp["orders"].values():
+            s["on_orders_seconds"] += o["clocked_seconds"]
+            whole = total_clocked.get(o["id"]) or o["clocked_seconds"] or 1
+            share = o["clocked_seconds"] / whole
+            hrs, kr = labour.get(o["id"], (0.0, 0.0))
+            o["invoiced_seconds"] = round(hrs * 3600 * share) if o["invoiced"] else 0
+            if o["invoiced"]:
+                s["invoiced_seconds"] += o["invoiced_seconds"]
+                s["invoiced_clocked_seconds"] += o["clocked_seconds"]
+                s["revenue"] += kr * share
+                if o["paid"]:
+                    s["paid_seconds"] += o["invoiced_seconds"]
+            elif o["status"] == "cancelled":
+                s["cancelled_seconds"] += o["clocked_seconds"]
+            else:
+                s["not_invoiced_seconds"] += o["clocked_seconds"]
+            s["orders"].append(o)
+        s["orders"].sort(key=lambda o: -o["number"])
+        s["revenue"] = round(s["revenue"], 2) if admin else None
+        people.append(s)
+    keys = ("expected_seconds", "worked_seconds", "on_orders_seconds", "invoiced_seconds", "invoiced_clocked_seconds",
+            "paid_seconds", "not_invoiced_seconds", "cancelled_seconds")
+    total = {k: sum(p[k] for p in people) for k in keys}
+    total["revenue"] = round(sum(p["revenue"] or 0 for p in people), 2) if admin else None
+    return {"start": d1, "end": d2, "admin": admin, "people": people, "total": total}
+
+
 def _hours(seconds: int) -> str:
     return f"{seconds / 3600:.2f}".replace(".", ",")
 
