@@ -17,12 +17,22 @@ name first), the print time ("Print time: 2026/10/21 10:12:35"), and before / af
 (før / foer / before, etter / after). Without a stage in the name, the first report of that type on the work order is
 "before" and the next "after" (files are handled oldest print time first).
 
-Matching: open / in progress work orders on a car with that VIN to which this brand's set applies. Exactly one → filed at
-once (`work_order_files` with `requirement_id`, `created_by` NULL, history `file_added` {auto: true}). None or several, or
-no VIN → `waiting` on #/diag-reports (routers/diag_reports.py), where staff pick the work order or discard it; waiting
-files are matched again every round, so one goes on by itself once its work order exists. A PDF of no known type is
-`ignored` (not copied). The folder is only read, never changed (the user's choice): a file is known by its name, size
-and time. Report texts are never logged.
+Matching (`matches`): open / in progress work orders on a car with that VIN to which this brand's set applies; when there
+are none, any open / in progress work order of the car (0.80.0: the same reports are made at PDIs and services). Exactly
+one → filed at once (`work_order_files`, with `requirement_id` only when the set applies, else under Photos and
+documents; `created_by` NULL, history `file_added` {auto: true}). None or several, or no VIN → `waiting` on
+#/diag-reports (routers/diag_reports.py), where staff pick the work order or discard it; waiting files are matched again
+every round, so one goes on by itself once its work order exists. A PDF of no known type is
+`ignored` (not copied). A file is known by its name, size and time. Report texts are never logged.
+
+The folder (0.80.0, the user's request; before, it was only read):
+- Renamed when filed (System → Diagnostic reports → `diag_rename`): one program puts the VIN in the name, the other
+  always uses the same name. A filed report is called "<reg. no.> <report> før|etter <ddmmyy> <VIN>.pdf" (`nice_name`)
+  on the work order and in the folder. Filing may happen in the app (staff on #/diag-reports), which has no folder, so
+  `attach` only sets `new_name` and the worker renames the file in its next round (`_rename_files`). Waiting reports are named too (`_name_waiting`; reg. no. from a car in Carbonara with the VIN, before / after guessed from earlier reports that day), so a program that always uses the same name never overwrites one; `file_name` then
+  holds the new name, so the file is still known and never taken twice. Renaming keeps the file's time.
+- Cleaned up (`diag_keep_days`, 0 = never): files of any kind directly in a brand's folder older than that (by the
+  file's time) are deleted. Carbonara keeps its own copy of every filed or waiting report.
 """
 import datetime as dt
 import logging
@@ -34,9 +44,11 @@ from pathlib import Path
 from typing import Optional
 from zoneinfo import ZoneInfo
 
+import psycopg
 from psycopg.types.json import Jsonb
 
 from . import photostore, vinlib
+from .config import settings
 from .routers.doc_requirements import applicable_set
 
 log = logging.getLogger("carbonara.diagimport")
@@ -159,7 +171,10 @@ def read_report(path: Path, groups: dict[str, list[str]]) -> dict:
 # ---------------------------------------------------------------- matching and filing
 
 def matches(conn, set_id: int, vin: Optional[str]) -> list[int]:
-    """Open / in progress work orders on a car with this VIN to which this brand's set applies."""
+    """The work orders a report of this car can go on: the open / in progress ones on a car with this VIN to which this
+    brand's set applies (warranty / recall: filed under its requirement); when there are none, any open / in progress
+    work order of the car (0.80.0, the user's choice: the same reports are made at PDIs and services; filed under
+    Photos and documents, no requirement)."""
     if not vin:
         return []
     rows = conn.execute(
@@ -167,12 +182,14 @@ def matches(conn, set_id: int, vin: Optional[str]) -> list[int]:
              LEFT JOIN customer_cars cc ON cc.id = w.customer_car_id
             WHERE w.status IN ('open', 'in_progress') AND coalesce(cc.vin, v.vin) = %s
             ORDER BY w.created_at DESC""", (vin,)).fetchall()
-    out = []
-    for r in rows:
-        s = applicable_set(conn, r["id"])
-        if s and s["id"] == set_id:
-            out.append(r["id"])
-    return out
+    ids = [r["id"] for r in rows]
+    mine = [i for i in ids if _set_applies(conn, i, set_id)]
+    return mine or ids
+
+
+def _set_applies(conn, wo_id: int, set_id: int) -> bool:
+    s = applicable_set(conn, wo_id)
+    return bool(s and s["id"] == set_id)
 
 
 def _items(conn, set_id: int) -> list[dict]:
@@ -191,33 +208,76 @@ def groups_for(conn, set_id: int) -> dict[str, list[str]]:
 
 
 def attach(conn, imp: dict, wo_id: int, staff_id: Optional[int] = None, stage: Optional[str] = None) -> dict:
-    """File the import on the work order under its requirement; returns the updated import row."""
+    """File the import on the work order: under its requirement when the brand's set applies to the work order, else
+    (a PDI, a service …) under Photos and documents. Returns the updated import row."""
     group = [it for it in _items(conn, imp["set_id"]) if norm(it["auto_match"]) == imp["report"]]
     if not group:
         raise ValueError("The report type is no longer one of the brand's requirements")
+    applies = _set_applies(conn, wo_id, imp["set_id"])
     stage_from = "staff" if stage else ("name" if imp["stage"] else "order")
     stage = stage or imp["stage"]
     if not stage:   # the first report of this type on the work order is "before", the next "after"
-        before_ids = [it["id"] for it in group if it["stage"] == "before"]
-        had = before_ids and conn.execute("SELECT 1 FROM work_order_files WHERE work_order_id = %s AND requirement_id = ANY (%s)",
-                                          (wo_id, before_ids)).fetchone()
+        if applies:
+            before_ids = [it["id"] for it in group if it["stage"] == "before"]
+            had = before_ids and conn.execute(
+                "SELECT 1 FROM work_order_files WHERE work_order_id = %s AND requirement_id = ANY (%s)",
+                (wo_id, before_ids)).fetchone()
+        else:
+            had = conn.execute("SELECT 1 FROM diag_imports WHERE work_order_id = %s AND report = %s "
+                               "AND status = 'imported' AND id <> %s", (wo_id, imp["report"], imp["id"])).fetchone()
         stage = "after" if had else "before"
-    item = (next((it for it in group if it["stage"] == stage), None)
-            or next((it for it in group if not it["stage"]), None) or group[0])
+    item = ((next((it for it in group if it["stage"] == stage), None)
+             or next((it for it in group if not it["stage"]), None) or group[0]) if applies else None)
+    req_id = item["id"] if item else None
+    new_name = (nice_name(conn, imp, _report_word(group[0]["auto_match"]), stage, wo_id)
+                if settings.diag_rename == "on" else None)
     path = photostore.path_for({"file_key": imp["file_key"], "original_ext": "pdf"}, "original")
     size = path.stat().st_size if path.is_file() else imp["size_bytes"]
     row = conn.execute(
         """INSERT INTO work_order_files (work_order_id, file_key, original_ext, original_name, mime_type, size_bytes,
                                          is_image, created_by, requirement_id)
            VALUES (%s, %s, 'pdf', %s, 'application/pdf', %s, false, %s, %s) RETURNING id""",
-        (wo_id, imp["file_key"], imp["file_name"][:200], size, staff_id, item["id"])).fetchone()
+        (wo_id, imp["file_key"], (new_name or imp["file_name"])[:200], size, staff_id, req_id)).fetchone()
     conn.execute("INSERT INTO work_order_events (work_order_id, kind, data, created_by) VALUES (%s, 'file_added', %s, %s)",
-                 (wo_id, Jsonb({"file_id": row["id"], "image": False, "requirement_id": item["id"], "auto": staff_id is None,
+                 (wo_id, Jsonb({"file_id": row["id"], "image": False, "requirement_id": req_id, "auto": staff_id is None,
                                 "diag_import_id": imp["id"]}), staff_id))
     return conn.execute(
         """UPDATE diag_imports SET status = 'imported', work_order_id = %s, file_id = %s, stage = %s, stage_from = %s,
-                  updated_at = now(), updated_by = %s WHERE id = %s RETURNING *""",
-        (wo_id, row["id"], stage, stage_from, staff_id, imp["id"])).fetchone()
+                  new_name = %s, updated_at = now(), updated_by = %s WHERE id = %s RETURNING *""",
+        (wo_id, row["id"], stage, stage_from, new_name, staff_id, imp["id"])).fetchone()
+
+
+def _report_word(auto_match: Optional[str]) -> str:
+    """The report's short name for file names: the shortest "recognise by" alternative as typed ("VDSIII, VDS" → VDS)."""
+    alts = [a.strip() for a in re.split(r"[,;|]", auto_match or "") if len(norm(a)) >= 2]
+    return min(alts, key=len) if alts else ""
+
+
+def nice_name(conn, imp: dict, word: str, stage: Optional[str], wo_id: Optional[int] = None) -> str:
+    """"<reg. no.> <report> før|etter <ddmmyy> <VIN>.pdf" (the user's order; the date = the report's print time).
+    The stage words are the Norwegian ones the reader understands in a name, like the user's own file names. The reg.
+    no. is the work order's car, else (a waiting report) a car in Carbonara with the VIN; parts not known are left out."""
+    if wo_id:
+        car = conn.execute(
+            """SELECT coalesce(cc.registration_number, v.registration_number) AS reg, coalesce(cc.vin, v.vin) AS vin
+                 FROM work_orders w LEFT JOIN vehicles v ON v.id = w.vehicle_id
+                 LEFT JOIN customer_cars cc ON cc.id = w.customer_car_id WHERE w.id = %s""", (wo_id,)).fetchone()
+    elif imp["vin"]:
+        car = conn.execute(
+            """SELECT registration_number AS reg, vin FROM customer_cars WHERE vin = %s AND registration_number IS NOT NULL
+               UNION ALL
+               SELECT registration_number, vin FROM vehicles
+                WHERE vin = %s AND deleted_at IS NULL AND registration_number IS NOT NULL
+               LIMIT 1""", (imp["vin"], imp["vin"])).fetchone()
+    else:
+        car = None
+    car = car or {}
+    when = imp["printed_at"] or imp["mtime"]
+    parts = [car.get("reg"), word, {"before": "før", "after": "etter"}.get(stage),
+             when.astimezone(OSLO).strftime("%d%m%y") if when else None, imp["vin"] or car.get("vin")]
+    name = " ".join(p for p in parts if p)
+    name = re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", name)).strip()[:180]
+    return f"{name}.pdf" if name else imp["file_name"]
 
 
 def _copy_in(path: Path) -> str:
@@ -233,11 +293,12 @@ def scan(conn) -> int:
     conn.execute(f"""DELETE FROM diag_imports WHERE status IN ('discarded', 'ignored')
                       AND updated_at < now() - interval '{KEEP_DONE_DAYS} days'""")
     filed = 0
+    cleaned: set[Path] = set()   # brands sharing a folder clean it once a round
     sets = conn.execute("SELECT * FROM doc_requirement_sets WHERE active AND import_on").fetchall()
     for s in sets:
         error = None
         try:
-            filed += _scan_set(conn, s)
+            filed += _scan_set(conn, s, cleaned)
         except FileNotFoundError:
             error = "folder_not_found"
         except PermissionError:
@@ -253,7 +314,7 @@ def scan(conn) -> int:
     return filed
 
 
-def _scan_set(conn, s: dict) -> int:
+def _scan_set(conn, s: dict, cleaned: set) -> int:
     folder = folder_for(s["import_folder"])
     if not folder.is_dir():
         raise FileNotFoundError(str(folder))
@@ -309,4 +370,107 @@ def _scan_set(conn, s: dict) -> int:
                 filed += 1
             except ValueError:
                 conn.rollback()
+    _name_waiting(conn, s["id"])
+    # Also the ones staff filed in the app since the last round.
+    _rename_files(conn, s["id"], folder)
+    if folder not in cleaned:
+        cleaned.add(folder)
+        _clean_folder(folder, settings.diag_keep_days)
     return filed
+
+
+def _free_name(folder: Path, name: str, own: Path) -> Path:
+    """name, or "name (2).pdf" … when another file already has it (`own` = the file being renamed, which may have it)."""
+    target = folder / name
+    stem, ext = os.path.splitext(name)
+    n = 2
+    while target.exists() and target != own and n < 100:
+        target = folder / f"{stem} ({n}){ext}"
+        n += 1
+    return target
+
+
+def _guess_stage(conn, r: dict) -> Optional[str]:
+    """Before / after for a waiting report's name when the file name doesn't say: an earlier report of the same kind
+    for the car the same day → after, else before (filing decides again by the work order)."""
+    when = r["printed_at"] or r["mtime"]
+    if not r["vin"] or not when:
+        return None
+    earlier = conn.execute(
+        """SELECT 1 FROM diag_imports WHERE set_id = %s AND vin = %s AND report = %s AND id <> %s
+              AND status IN ('waiting', 'imported') AND coalesce(printed_at, mtime) < %s
+              AND (coalesce(printed_at, mtime) AT TIME ZONE 'Europe/Oslo')::date
+                  = (%s::timestamptz AT TIME ZONE 'Europe/Oslo')::date""",
+        (r["set_id"], r["vin"], r["report"], r["id"], when, when)).fetchone()
+    return "after" if earlier else "before"
+
+
+def _name_waiting(conn, set_id: int) -> None:
+    """Reports with no work order to go on get their new name too (the user's choice: "just rename them and let them
+    sit"), so a program that always uses the same name never overwrites one. Filing later names them again."""
+    if settings.diag_rename != "on":
+        return
+    rows = conn.execute("SELECT * FROM diag_imports WHERE set_id = %s AND status = 'waiting' AND new_name IS NULL "
+                        "ORDER BY coalesce(printed_at, mtime), id", (set_id,)).fetchall()
+    if not rows:
+        return
+    words = {}
+    for it in _items(conn, set_id):
+        words.setdefault(norm(it["auto_match"]), _report_word(it["auto_match"]))
+    for r in rows:
+        name = nice_name(conn, r, words.get(r["report"], ""), r["stage"] or _guess_stage(conn, r))
+        conn.execute("UPDATE diag_imports SET new_name = %s WHERE id = %s", (name, r["id"]))
+    conn.commit()
+
+
+def _rename_files(conn, set_id: int, folder: Path) -> None:
+    """Give reports their new name in the folder (`new_name`, set by `attach` / `_name_waiting`). A file that is gone or
+    changed is left; new_name = file_name afterwards means "nothing (more) to do"."""
+    rows = conn.execute(
+        """SELECT * FROM diag_imports WHERE set_id = %s AND status IN ('imported', 'waiting') AND new_name IS NOT NULL
+              AND new_name <> file_name AND updated_at > now() - interval '30 days'
+            ORDER BY id""", (set_id,)).fetchall()
+    for r in rows:
+        src = folder / r["file_name"]
+        try:
+            st = src.stat() if src.is_file() else None
+            same = (st is not None and st.st_size == r["size_bytes"]
+                    and int(st.st_mtime) == int(r["mtime"].timestamp()))
+            if not same:   # deleted or replaced by another file of the same name: nothing to rename
+                conn.execute("UPDATE diag_imports SET new_name = file_name WHERE id = %s", (r["id"],))
+                conn.commit()
+                continue
+            target = _free_name(folder, r["new_name"], src)
+            if target == src:   # it already has that name ("name (2)" from an earlier round)
+                conn.execute("UPDATE diag_imports SET new_name = file_name WHERE id = %s", (r["id"],))
+                conn.commit()
+                continue
+            with conn.transaction():   # the row follows the file only if the rename worked
+                conn.execute("""UPDATE diag_imports SET file_name = %s, new_name = %s,
+                                       original_name = coalesce(original_name, file_name), renamed_at = now()
+                                 WHERE id = %s""", (target.name, target.name, r["id"]))
+                os.rename(src, target)   # keeps the file's time, so it stays known
+            conn.commit()
+        except (OSError, psycopg.Error):
+            log.warning("A diagnostic report could not be renamed in the folder", exc_info=True)
+            conn.rollback()
+            # don't try every round
+            conn.execute("UPDATE diag_imports SET new_name = file_name WHERE id = %s", (r["id"],))
+            conn.commit()
+
+
+def _clean_folder(folder: Path, days: int) -> None:
+    """Delete files directly in the folder older than `days` (by the file's time). 0 = keep everything."""
+    if not days or days <= 0:
+        return
+    cutoff = dt.datetime.now().timestamp() - days * 86400
+    removed = 0
+    for p in folder.iterdir():
+        try:
+            if p.is_file() and p.stat().st_mtime < cutoff:
+                p.unlink()
+                removed += 1
+        except OSError:
+            log.warning("An old file in the diagnostics folder could not be deleted", exc_info=True)
+    if removed:
+        log.info("Diagnostics folder: %d file(s) older than %d days deleted", removed, days)

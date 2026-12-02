@@ -1,6 +1,6 @@
 """Diagnostic reports waiting for a work order (0.79.0; app/diagimport.py does the reading and filing).
 
-A report waits when it had no VIN, or its VIN matched no or several open work orders of the brand. Staff with work order
+A report waits when it had no VIN, or its VIN matched no or several open work orders (see diagimport.matches). Staff with work order
 access see them on #/diag-reports: the file, what was recognised (type, before / after, VIN, print time) and the
 candidate work orders; they file it on one (`attach`, before / after can be changed) or discard it (the stored copy is
 deleted; the file in the folder is never touched). The page also lists the latest files filed by themselves.
@@ -15,7 +15,6 @@ from .. import diagimport, photostore
 from ..common import bad_request, conflict, not_found
 from ..db import get_conn
 from ..worktime import local
-from .doc_requirements import applicable_set
 from .work_orders import WO_SELECT, require_work_orders
 
 router = APIRouter(tags=["diagnostic reports"])
@@ -93,9 +92,7 @@ def attach_report(imp_id: int, body: AttachIn, conn=Depends(get_conn), staff=Dep
         raise not_found("Work order")
     if w["status"] not in ("open", "in_progress"):
         raise conflict("Reports can only be filed on an open work order")
-    s = applicable_set(conn, body.work_order_id)
-    if not s or s["id"] != imp["set_id"]:
-        raise bad_request("The brand's documentation requirements don't apply to that work order")
+    # Any open work order (0.80.0): under the requirement when the brand's set applies, else Photos and documents.
     try:
         row = diagimport.attach(conn, imp, body.work_order_id, staff["id"], body.stage)
     except ValueError as exc:

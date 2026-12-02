@@ -46,7 +46,7 @@ const NO = {
   'File on the work order': 'Legg på arbeidsordren', 'Search: work order no., reg. no., VIN, customer': 'Søk: arbeidsordrenr., reg.nr., VIN, kunde',
   'Report filed': 'Rapporten er lagt inn', 'Discard this report? The file in the folder is not touched.': 'Forkaste denne rapporten? Filen i mappen blir ikke rørt.',
   'No VIN was found in the report.': 'Fant ingen VIN i rapporten.',
-  'No open work order of this brand’s warranty / recall types for this VIN.': 'Ingen åpen arbeidsordre av merkets garanti- / tilbakekallingstyper for denne VIN-en.',
+  'No open work order for this VIN. It is filed by itself once the car gets one.': 'Ingen åpen arbeidsordre for denne VIN-en. Den legges inn av seg selv når bilen får en.',
   'Several open work orders for this VIN.': 'Flere åpne arbeidsordrer for denne VIN-en.', 'Before or after': 'Før eller etter',
   'Choose the work orders': 'Velg arbeidsordrene',
   'The folder was not found on the server': 'Fant ikke mappen på serveren', 'Carbonara may not read the folder': 'Carbonara har ikke lov til å lese mappen',
@@ -961,6 +961,13 @@ const NO = {
   'The workplace\'s working day (System page).': 'Arbeidsplassens arbeidsdag (Systemsiden).',
   'The end of the work period must be after the start': 'Slutten av arbeidstiden må være etter starten',
   'Enter both the start and the end of the work period': 'Fyll inn både start og slutt på arbeidstiden',
+  // System → Diagnostic reports (0.80.0; the group name is translated above)
+  'Rename filed reports': 'Gi arkiverte rapporter nytt navn',
+  'On: a report filed on a work order is renamed "reg. no., report, before / after, date, VIN" on the work order and in the folder.':
+    'På: en rapport som legges på en arbeidsordre får navnet «reg.nr., rapport, før / etter, dato, VIN» på arbeidsordren og i mappen.',
+  'Delete files in the diagnostics folder after (days)': 'Slett filer i diagnosemappen etter (dager)',
+  'Files in the brands\' folders older than this are deleted (Carbonara keeps its own copy of every report it took). 0 = never.':
+    'Filer i merkenes mapper som er eldre enn dette, slettes (Carbonara har sin egen kopi av hver rapport den har tatt). 0 = aldri.',
   'Quiet work order: amber after (days)': 'Stille arbeidsordre: gul etter (dager)',
   'Quiet work order: red after (days)': 'Stille arbeidsordre: rød etter (dager)',
   'An open work order with no activity (changes, clock, parts, notes) for this many days is marked and listed on Today.':

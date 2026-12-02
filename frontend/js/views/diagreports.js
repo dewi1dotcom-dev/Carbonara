@@ -76,7 +76,7 @@ function waitingCard(r, redraw) {
     await redraw();
   }));
   const why = !r.vin ? 'No VIN was found in the report.'
-    : !r.candidates.length ? 'No open work order of this brand’s warranty / recall types for this VIN.'
+    : !r.candidates.length ? 'No open work order for this VIN. It is filed by itself once the car gets one.'
       : 'Several open work orders for this VIN.';
   return h('section', { class: 'card' },
     h('h2', {}, h('span', { translate: 'no' }, reportName(r)), ' · ', h('span', { translate: 'no' }, r.make)),

@@ -74,13 +74,13 @@ like the one above. Never write staff PINs (e.g. the Claude test account's) into
 | Repo | GitHub, branch `main` (git user `dewi1dotcom-dev`) |
 | Containers | `db` (postgres:16), `app` (uvicorn on container port 8000 → host `APP_PORT`), `worker` (`python -m app.sync_worker`), `caddy` (built from `caddy/Dockerfile` = caddy:2.8.4-alpine + Caddyfile, HTTPS on host `HTTPS_PORT` → `app:8000`) |
 | Photos | `./data/photos` mounted at `/data/photos` in **both** `app` and `worker` (the worker deletes files during retention) |
-| Diagnostic reports (0.79.0) | `DIAG_DIR` (default `./data/diagnostics`) mounted **read-only** at `/data/diagnostics` (`DIAG_ROOT`) in the `worker` only |
+| Diagnostic reports (0.79.0) | `DIAG_DIR` (default `./data/diagnostics`) mounted at `/data/diagnostics` (`DIAG_ROOT`) in the `worker` only (writable since 0.80.0: renames + clean-up) |
 | Timezone | `TZ=Europe/Oslo` on all containers |
 
 **Environment variables** (`.env.example`, `docker-compose.yml`):
 - **Server:** `POSTGRES_PASSWORD`, `APP_PORT=8080`, `MAX_UPLOAD_MB=30`, `HTTPS_PORT=8443`.
 - `CARBONARA_HOST` is now only the fallback for System → HTTPS → **Server address** (0.39.0, see *HTTPS*).
-- `DIAG_DIR` (0.79.0): the server folder with the diagnostic programs' reports, mounted read-only in the worker.
+- `DIAG_DIR` (0.79.0): the server folder with the diagnostic programs' reports, mounted in the worker (read-only until 0.80.0).
 - **Fallbacks for System page settings** (a value saved on the System page wins):
   - `VEGVESEN_API_KEY/_URL/_AUTH_HEADER/_AUTH_SCHEME/_SYNC_DAYS`
   - `TRASH_DAYS=30`, `RETENTION_YEARS=5`
@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…075
+  migrations/           001…076
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -377,6 +377,7 @@ frontend/               no build step; plain ES modules
 | 073 | `work_order_files` | photos and documents on a work order (`file_key`, ext, name, mime, size, `is_image`, `note` ≤ 300, created by / at; ON DELETE CASCADE) |
 | 074 | `doc_requirements` | `doc_requirement_sets` (one per brand: `make` (unique ignoring case / punctuation), `active`, `job_type_ids[]`, `note`), `doc_requirement_items` (label EN + NO, `kind` photo / document, `required`, `extensions[]`, `hint`, `sort`, `active`), `work_order_files.requirement_id` |
 | 075 | `diag_imports` | `doc_requirement_sets.import_on / import_folder / import_since / import_checked_at / import_error`, `doc_requirement_items.auto_match / stage`, `diag_imports` (every file looked at: name + size + mtime unique per set, status imported / waiting / discarded / ignored, report, stage + where it came from, VIN, print time, read by name / text / ocr, `file_key`, work order + file) |
+| 076 | `diag_rename` | `diag_imports.new_name / original_name / renamed_at` (filed reports renamed in the folder) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -1675,7 +1676,8 @@ keeps checking, and new files that match a recall work order are filed as the ri
 The user's choices: before / after from "før" / "etter" in the name, else time order; no or several matches → a waiting
 list; the folder is only read; where the folder lives is not decided yet):
 - **Folder:** `DIAG_DIR` on the server (default `./data/diagnostics`; the full path in the Portainer stack is safest) is
-  mounted read-only into the `worker` at `/data/diagnostics`. Each brand picks a sub-folder on the System page (never
+  mounted into the `worker` at `/data/diagnostics` (read-only until 0.80.0; **`DIAG_DIR` goes on the stack's environment
+  variables, never on a container**: editing a container in Portainer made a copy outside the stack, 02.12.2026). Each brand picks a sub-folder on the System page (never
   outside the root). **The user's choice (01.12.2026): a server folder shared on the network** = `/srv/diagnostics`,
   shared with Samba as `diagnostics` (share login `diag`, group `diag`), `DIAG_DIR=/srv/diagnostics` in the stack, the
   diagnostic PCs map `\\192.168.10.45\diagnostics` and print the reports (Bullzip PDF Printer) into the brand's
@@ -1701,6 +1703,24 @@ list; the folder is only read; where the folder lives is not decided yet):
   else "before" when the work order has no file under the before item yet, else "after"; `work_order_files` with
   `requirement_id`, no creator, history `file_added` {auto, diag_import_id}). Oldest print time first. Discarded /
   ignored rows are forgotten after 90 days.
+- **Renamed and cleaned up (0.80.0, migration 076; the user's request: "one program puts the VIN in the name, the
+  other always says SIPS … so I can just save a file from the program in the folder"):** System → **Diagnostic reports**
+  (`diag_rename` on / off, default on; `diag_keep_days`, default 30, 0 = never). `attach` (worker or staff) names the
+  work order file `nice_name` = "<reg. no.> <report> før|etter <ddmmyy> <VIN>.pdf" (report = the shortest "recognise by"
+  word as typed, `_report_word`: "VDSIII, VDS" → VDS; date = print time, else the file's time; the stage words are
+  Norwegian like the user's own names, and the reader understands them) and sets `diag_imports.new_name`; the worker's
+  next round renames the file in the folder (`_rename_filed`, only while its size + time are unchanged; " (2)" when the
+  name is taken; `file_name` = the new name, `original_name` = the old one, `renamed_at`; a failure is logged once and not
+  retried). `_clean_folder` deletes files of any kind directly in a brand's folder older than `diag_keep_days` by the
+  file's time (copied old files go at once). Reports filed before 0.80.0 keep their names.
+  **Any open work order (0.80.0, the user's choice: the same reports are made at PDIs and services):** `matches` = the
+  car's open work orders the brand's set applies to, else **any** open / in progress work order of the car; `attach` files
+  on one the set doesn't apply to under Photos and documents (`requirement_id` NULL; before / after by earlier reports of
+  that kind on it), and staff can file a waiting report on any open work order. **Waiting reports are renamed too**
+  (`_name_waiting`: reg. no. from a car in Carbonara with the VIN, before / after from the name or guessed from an earlier
+  report of that kind for the VIN the same day; "just rename them and let them sit"), so a program that always saves
+  under the same name never overwrites one; they are filed by themselves once the car gets a work order. `new_name =
+  file_name` means nothing (more) to rename.
 - **Waiting list** `#/diag-reports` (work order access; a warn notice with the count on the Work orders page): each
   report with why it waits, the PDF, VIN, print time, how it was read, candidate work orders + search, Before / After
   override, "File on the work order" / "Discard" (deletes the stored copy only). "Filed recently" lists the last 20.
@@ -2497,6 +2517,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.77.0 | **Photos and documents on work orders:** a card on the work order page to add pictures (camera on phones) and documents (PDF, Word, Excel, text), with an optional note; tap to enlarge / open; delete by whoever added it or an admin (migration 073) |
 | 0.78.0 | **Required documentation per brand:** system admins set up, per brand and switched on one brand at a time, which photos (broken / old / new part, after repair …) and documents (diagnostic reports, logs; allowed file types) warranty / recall work orders need; the work order shows the list with an add button per item and asks before "Work done" when something is missing (migration 074) |
 | 0.79.0 | **Diagnostic reports from a folder:** per brand, the worker checks a folder for new PDF reports (e.g. VDS / SIPS before and after), recognises them by words in the name / text / OCR, finds the work order by the VIN and files them under the right requirement (before / after from the name or the order); otherwise they wait on the new Diagnostic reports page (migration 075) |
+| 0.80.0 | Diagnostic reports: a filed report is renamed "reg. no. report før/etter date VIN" on the work order and in the folder (so a program's fixed file name works; waiting reports too), reports go on any open work order of the car (PDI, service) when no warranty / recall one fits, and files older than an adjustable number of days are deleted from the folder; System → Diagnostic reports; the worker's folder is now writable (migration 076) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

@@ -231,6 +231,14 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("invoice_note", "Text at the bottom of invoices", "Invoicing",
             help="E.g. \"Ved for sen betaling beregnes forsinkelsesrente etter forsinkelsesrenteloven.\" "
                  "Printed as written (invoices are in Norwegian)."),
+    # Diagnostic reports from the brands' folders (diagimport.py, 0.80.0).
+    Setting("diag_rename", "Rename filed reports", "Diagnostic reports", default="on", choices=("on", "off"),
+            help="On: a report filed on a work order is renamed \"reg. no., report, before / after, date, VIN\" on the work "
+                 "order and in the folder."),
+    Setting("diag_keep_days", "Delete files in the diagnostics folder after (days)", "Diagnostic reports", int, 30,
+            min=0, max=3650,
+            help="Files in the brands' folders older than this are deleted (Carbonara keeps its own copy of every "
+                 "report it took). 0 = never."),
     # Data retention
     Setting("trash_days", "Keep deleted data (days)", "Data retention", int, 30, min=1, max=3650,
             help="Recently deleted cars and returned test drive customers."),
