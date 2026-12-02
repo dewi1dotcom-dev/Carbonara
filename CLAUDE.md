@@ -2283,6 +2283,21 @@ ORM. Match the surrounding code. Comments explain *why*.
   SyntaxError, and the **whole app** shows only the header. Import with `as` (`editDialog as
   pdiEditDialog`). Before handing over, check every module: imported names vs. top-level
   declarations, and that each imported name is exported by its source.
+- **Sortable lists (0.80.13, the user's request: "newest on top, but also sorting options so the list can be flipped"):**
+  `sortTable(table, items, renderRow, keys, { store, initial })` in `ui.js`: a click on a heading sorts by it, again
+  flips it (▲ / ▼; ⇅ on the others); empty values last; Norwegian text order; remembered per list in `localStorage`
+  `carbonara.sort.<store>`. Used by Work orders (and the work order cards on car / customer pages), Parts orders,
+  Invoices, Customers and Customer cars. Default newest first (highest number); the work order list's server order is
+  `w.number DESC` (before: open first by planned time).
+  **Paged (0.80.13, same release):** those five lists are sorted and paged **on the server**: `page`, `size` (50 / 100 /
+  200, `common.PAGE_SIZES`), `sort` (a name from the list's whitelist: `WO_SORT`, `ORDER_SORT`, `INVOICE_SORT`,
+  `CUSTOMER_SORT`, `CAR_SORT`; `common.order_by`, never request text in SQL) and `dir`; the answer adds `total`, `page`,
+  `pages`, `size`, `sort`, `dir` (`common.page_out`). The browser: `listState` / `listParams` (page / size / sort in the
+  address, size also in `localStorage carbonara.pagesize.<list>`), `sortTable(..., { server: { sort, dir, onSort } })`
+  (a heading click asks the server, back to page 1), `pager()` under the list ("◀ Previous · Page 2 of 7 (51–100 of 321)
+  · Next ▶ · Lines per page"; hidden when it all fits one page of 50). Filters / search go back to page 1. "Needs a look"
+  on work orders is picked in Python, so that filter reads up to 2000 rows and pages them. The work order cards on car /
+  customer pages still sort their own rows (first 20).
 - `ul.rows li` is a flex row (label left, buttons right). Wrap sentences mixing text and links
   in one `<span>`, or they split into columns.
 - A card built once must redraw dependent parts through a slot element + render function (see
@@ -2578,6 +2593,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.10 | **Work hours key figures:** expected hours, at work, on work orders, utilisation, invoiced hours, efficiency, paid by customer, not invoiced yet and labour revenue (admins), per person and in total for the chosen period |
 | 0.80.11 | Norwegian: "nybilklargjøring" → **"bilklargjøring"** everywhere (the PDI orders page, texts, notifications, order sheet / e-mail, the job type and PDI list item via migration 079), since not all cars are new |
 | 0.80.12 | The Vehicles page is called **"Cars in stock"** / **"Biler på lager"** (top menu, heading, back link, System → Teams / Modules, and texts that name the page); routes and the team menu key `vehicles` unchanged |
+| 0.80.13 | **Sortable, paged lists:** Work orders, Parts orders, Invoices, Customers and their cars show the newest on top; every column heading sorts the whole list (click again to flip); pages of 50 / 100 / 200 lines with Previous / Next |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

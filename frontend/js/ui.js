@@ -574,6 +574,109 @@ export function applyTheme(t) {
 darkQuery?.addEventListener?.('change', resolveTheme);
 resolveTheme();
 
+// ---------------------------------------------------------------- sortable list tables (0.80.13)
+
+const collator = new Intl.Collator('nb-NO', { numeric: true, sensitivity: 'base' });
+/** Compare two sort values: numbers as numbers, the rest as text (Norwegian order, "10" after "9"). */
+const sortCmp = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : collator.compare(String(a), String(b)));
+
+/** Makes a list table sortable (the user's request: newest on top, and the list can be flipped and sorted on other
+ *  columns). `items` = the row objects, `renderRow(item)` = its <tr>, `keys[i]` = the sort value of column i
+ *  (a function, or { v: function, first: 'asc' | 'desc' } for the direction of the first click; null = not
+ *  sortable). Click a heading to sort by it, again to flip it; empty values always go last. The choice is remembered
+ *  per list (`store`) in this browser. `initial` = [column, direction] before anything is chosen. */
+export function sortTable(table, items, renderRow, keys, { store, initial = [0, 'desc'], server = null } = {}) {
+  const tbody = table.querySelector('tbody');
+  const ths = [...table.querySelectorAll('thead th')];
+  // `server` (paged lists): { sort, dir, onSort(name, dir) }. The server sorts the whole list; `keys[i].name` is the
+  // column's name there. The rows are drawn as they come.
+  const fn = (k) => (server ? (k?.name ? () => 0 : null) : (typeof k === 'function' ? k : k?.v));
+  let [col, dir] = initial;
+  if (server) {
+    col = keys.findIndex((k) => k?.name === server.sort);
+    dir = server.dir || 'desc';
+  } else {
+    try {
+      const saved = JSON.parse(localStorage.getItem(`carbonara.sort.${store}`) || 'null');
+      if (Array.isArray(saved) && fn(keys[saved[0]])) [col, dir] = saved;
+    } catch { /* nothing saved */ }
+  }
+  const draw = () => {
+    const k = server ? null : fn(keys[col]);
+    const list = k ? [...items].sort((a, b) => {
+      const x = k(a); const y = k(b);
+      const ex = x == null || x === ''; const ey = y == null || y === '';
+      if (ex || ey) return ex === ey ? 0 : ex ? 1 : -1;
+      return dir === 'asc' ? sortCmp(x, y) : sortCmp(y, x);
+    }) : items;
+    tbody.replaceChildren(...list.map(renderRow));
+    ths.forEach((th, i) => {
+      th.classList.toggle('sorted', i === col);
+      if (fn(keys[i])) th.setAttribute('aria-sort', i === col ? (dir === 'asc' ? 'ascending' : 'descending') : 'none');
+      th.dataset.arrow = i === col ? (dir === 'asc' ? '▲' : '▼') : '';
+    });
+  };
+  ths.forEach((th, i) => {
+    if (!fn(keys[i])) return;
+    th.classList.add('sortable');
+    th.tabIndex = 0;
+    th.title = 'Sort';
+    const pick = () => {
+      if (col === i) dir = dir === 'asc' ? 'desc' : 'asc';
+      else { col = i; dir = keys[i]?.first || 'asc'; }
+      if (server) { server.onSort(keys[i].name, dir); return; }
+      try { localStorage.setItem(`carbonara.sort.${store}`, JSON.stringify([col, dir])); } catch { /* private mode */ }
+      draw();
+    };
+    th.addEventListener('click', pick);
+    th.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+  });
+  draw();
+  return table;
+}
+
+// ---------------------------------------------------------------- paged lists (0.80.13)
+
+export const PAGE_SIZES = [50, 100, 200];
+
+/** A list's page / page size / sort from the address (`saved` = its URLSearchParams); the page size is also
+ *  remembered per list in this browser (`store`). */
+export function listState(saved, store) {
+  let size = Number(saved.get('size'));
+  if (!PAGE_SIZES.includes(size)) {
+    try { size = Number(localStorage.getItem(`carbonara.pagesize.${store}`)); } catch { size = 0; }
+    if (!PAGE_SIZES.includes(size)) size = PAGE_SIZES[0];
+  }
+  return { page: Math.max(1, Number(saved.get('page')) || 1), size, sort: saved.get('sort') || '', dir: saved.get('dir') || '' };
+}
+
+/** The list state as query pairs (left out when they are the defaults, so the address stays short). */
+export function listParams(st) {
+  return Object.entries({ page: st.page > 1 ? st.page : '', size: st.size !== PAGE_SIZES[0] ? st.size : '', sort: st.sort, dir: st.sort ? st.dir : '' })
+    .filter(([, v]) => v);
+}
+
+/** "◀ Previous · Page 2 of 7 (321) · Next ▶ · Lines per page [50]" under a list. `data` = the server's
+ *  {total, page, pages, size}; `onChange({page, size})`. Nothing for a list that fits one page at the smallest size. */
+export function pager(data, store, onChange) {
+  if (!data || data.total == null) return null;
+  if (data.total <= PAGE_SIZES[0] && data.page <= 1) return null;
+  const sizeSel = h('select', { 'aria-label': 'Lines per page' },
+    PAGE_SIZES.map((n) => h('option', { value: n, selected: n === data.size }, String(n))));
+  sizeSel.addEventListener('change', () => {
+    const size = Number(sizeSel.value);
+    try { localStorage.setItem(`carbonara.pagesize.${store}`, String(size)); } catch { /* private mode */ }
+    onChange({ page: 1, size });
+  });
+  const first = (data.page - 1) * data.size + 1;
+  const last = Math.min(data.total, data.page * data.size);
+  return h('div', { class: 'pager no-print' },
+    h('button', { class: 'btn small', type: 'button', disabled: data.page <= 1, onClick: () => onChange({ page: data.page - 1, size: data.size }) }, '◀ Previous'),
+    h('span', {}, h('span', {}, `Page ${data.page} of ${data.pages}`), ' ', h('span', { class: 'muted small' }, `(${first}–${last} of ${data.total})`)),
+    h('button', { class: 'btn small', type: 'button', disabled: data.page >= data.pages, onClick: () => onChange({ page: data.page + 1, size: data.size }) }, 'Next ▶'),
+    h('label', { class: 'pager-size' }, h('span', {}, 'Lines per page'), sizeSel));
+}
+
 export function debounce(fn, ms) {
   let t;
   return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };

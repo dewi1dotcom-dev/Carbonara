@@ -11,6 +11,34 @@ from psycopg.types.json import Jsonb
 from .config import settings
 
 
+# --------------------------------------------------------------------------- #
+# Paged, sorted lists (0.80.13, the user's request: next page, 50 / 100 / 200 lines per page, sorting on any column).
+# The sort column is a name from the list's own whitelist (`columns`: name → SQL), never text from the request.
+# --------------------------------------------------------------------------- #
+PAGE_SIZES = (50, 100, 200)
+
+
+def paging(page: int, size: int) -> tuple[int, int, int]:
+    """(size, offset, page): `size` one of PAGE_SIZES (else the first), `page` from 1."""
+    size = size if size in PAGE_SIZES else PAGE_SIZES[0]
+    page = max(1, int(page or 1))
+    return size, (page - 1) * size, page
+
+
+def order_by(sort: Optional[str], direction: Optional[str], columns: dict[str, str], default: str, tie: str) -> tuple[str, str, str]:
+    """(SQL after ORDER BY, the sort used, the direction used). Unknown sort = the default, newest first; empty values
+    last either way; `tie` keeps the order stable between pages."""
+    if sort not in columns:
+        sort, direction = default, "desc"
+    direction = "asc" if direction == "asc" else "desc"
+    return f"{columns[sort]} {direction.upper()} NULLS LAST, {tie}", sort, direction
+
+
+def page_out(total: int, size: int, page: int, sort: str, direction: str) -> dict:
+    return {"total": total, "size": size, "page": page, "pages": max(1, -(-total // size)), "sort": sort,
+            "dir": direction}
+
+
 def not_found(what: str) -> HTTPException:
     return HTTPException(status_code=404, detail=f"{what} not found")
 

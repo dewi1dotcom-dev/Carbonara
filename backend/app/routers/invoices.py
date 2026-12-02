@@ -25,7 +25,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from ..auth import require_superadmin
-from ..common import bad_request, conflict, not_found, org_no
+from ..common import bad_request, conflict, not_found, order_by, org_no, page_out, paging
 from ..config import settings
 from ..db import get_conn
 from ..worktime import OSLO, today
@@ -529,7 +529,8 @@ LIST_SELECT = """SELECT i.id, i.number, i.kind, i.issue_date, i.due_date, i.tota
 
 
 @router.get("/invoices")
-def list_invoices(show: Literal["unpaid", "paid", "all"] = "all", q: str = "", conn=Depends(get_conn),
+def list_invoices(show: Literal["unpaid", "paid", "all"] = "all", q: str = "", page: int = 1, size: int = 50,
+                  sort: Optional[str] = None, dir: Optional[str] = None, conn=Depends(get_conn),
                   _staff=Depends(require_work_orders)):
     where, params = [], []
     open_sql = ("i.kind = 'invoice' AND i.paid_at IS NULL "
@@ -550,13 +551,30 @@ def list_invoices(show: Literal["unpaid", "paid", "all"] = "all", q: str = "", c
                       "i.car->>'parts_order' = %s"]
             params += [digits, digits, digits, digits]
         where.append("(" + " OR ".join(conds) + ")")
-    rows = conn.execute(LIST_SELECT + (" WHERE " + " AND ".join(where) if where else "")
-                        + f" ORDER BY i.number DESC LIMIT {LIST_LIMIT}", params).fetchall()
+    # 0.80.13: newest first by default, any column sorted on the server, a page at a time.
+    size, offset, page = paging(page, size)
+    order, sort, dir = order_by(sort, dir, INVOICE_SORT, "number", "i.number DESC")
+    base = LIST_SELECT + (" WHERE " + " AND ".join(where) if where else "")
+    total = conn.execute("SELECT count(*) AS n FROM (" + base + ") x", params).fetchone()["n"]
+    rows = conn.execute(base + f" ORDER BY {order} LIMIT %s OFFSET %s", (*params, size, offset)).fetchall()
     unpaid = conn.execute(f"SELECT count(*) AS n, coalesce(sum(i.total_inc), 0) AS sum FROM invoices i "
                           f"WHERE {open_sql}").fetchone()
     overdue = conn.execute(f"SELECT count(*) AS n FROM invoices i WHERE {open_sql} AND i.due_date < %s",
                            (today(),)).fetchone()
-    return {"invoices": rows, "unpaid": unpaid, "overdue": overdue["n"], "today": today()}
+    return {"invoices": rows, "unpaid": unpaid, "overdue": overdue["n"], "today": today(),
+            **page_out(total, size, page, sort, dir)}
+
+
+# The list's sortable columns (0.80.13). Status: unpaid invoices by due date, then paid, then credit notes.
+INVOICE_SORT = {
+    "number": "i.number",
+    "date": "i.issue_date",
+    "customer": "lower(i.buyer->>'name')",
+    "order": "coalesce((i.car->>'work_order')::bigint, (i.car->>'parts_order')::bigint)",
+    "total": "i.total_inc",
+    "status": "(CASE WHEN i.kind <> 'invoice' THEN 'c' WHEN i.paid_at IS NOT NULL THEN 'b' || i.paid_at::text"
+              " ELSE 'a' || i.due_date::text END)",
+}
 
 
 def _nok(x) -> str:

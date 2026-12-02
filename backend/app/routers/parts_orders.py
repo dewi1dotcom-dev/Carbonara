@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from ..common import bad_request, cap_name, conflict, not_found
+from ..common import bad_request, cap_name, conflict, not_found, order_by, page_out, paging
 from ..config import settings
 from ..db import get_conn
 from .customers import ORDERS_SELECT, EVENTS_SELECT, _names, event, require_register, touch
@@ -94,7 +94,8 @@ def _editable(order: dict) -> None:
 
 @router.get("/parts-orders")
 def list_orders(show: Literal["active", "done", "cancelled", "all"] = "active", q: str = "",
-                scope: Literal["counter", "workshop", "all"] = "counter",
+                scope: Literal["counter", "workshop", "all"] = "counter", page: int = 1, size: int = 50,
+                sort: Optional[str] = None, dir: Optional[str] = None,
                 conn=Depends(get_conn), _staff=Depends(require_register)):
     """0.60.0: by default only counter sales (orders without a work order); a work order's parts are handled on the
     work order itself."""
@@ -120,11 +121,28 @@ def list_orders(show: Literal["active", "done", "cancelled", "all"] = "active", 
             conds += ["o.order_no::text = %s", "c.customer_no::text = %s"]
             params += [digits, digits]
         where.append("(" + " OR ".join(conds) + ")")
-    rows = conn.execute(ORDERS_SELECT + (" WHERE " + " AND ".join(where) if where else "")
-                        + f" ORDER BY o.created_at DESC LIMIT {LIST_LIMIT}", params).fetchall()
+    # 0.80.13: newest first by default, any column sorted on the server, a page at a time.
+    size, offset, page = paging(page, size)
+    order, sort, dir = order_by(sort, dir, ORDER_SORT, "order", "o.order_no DESC")
+    base = ORDERS_SELECT + (" WHERE " + " AND ".join(where) if where else "")
+    total = conn.execute("SELECT count(*) AS n FROM (" + base + ") x", params).fetchone()["n"]
+    rows = conn.execute(base + f" ORDER BY {order} LIMIT %s OFFSET %s", (*params, size, offset)).fetchall()
     scope_sql = {"counter": " WHERE work_order_id IS NULL", "workshop": " WHERE work_order_id IS NOT NULL"}.get(scope, "")
     counts = conn.execute("SELECT status, count(*) AS n FROM parts_orders" + scope_sql + " GROUP BY status").fetchall()
-    return {"orders": rows, "counts": {r["status"]: r["n"] for r in counts}}
+    return {"orders": rows, "counts": {r["status"]: r["n"] for r in counts}, **page_out(total, size, page, sort, dir)}
+
+
+# The list's sortable columns (names the browser sends → SQL; 0.80.13). "lines" / "total" are ORDERS_SELECT's own
+# output columns (a bare output name is allowed in ORDER BY).
+ORDER_SORT = {
+    "order": "o.order_no",
+    "customer": "lower(coalesce(c.name, ''))",
+    "car": "coalesce(cc.registration_number, pwc.registration_number, pwv.registration_number)",
+    "status": "CASE WHEN o.invoice_id IS NOT NULL THEN 9 ELSE array_position(ARRAY['open', 'ordered', 'arrived', 'done', 'cancelled'], o.status) END",
+    "lines": "lines",
+    "total": "total_inc",
+    "created": "o.created_at",
+}
 
 
 class OrderIn(BaseModel):

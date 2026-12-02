@@ -966,6 +966,7 @@ const NO = {
   'Recall checks of cars in stock and on work orders, open recalls on Today, the PDI and the car, and Settings → Recall sources. Off hides all of it; the recalls and checks are kept.':
     'Sjekk for tilbakekallinger på biler på lager og på arbeidsordrer, åpne tilbakekallinger på «I dag», bilklargjøringen og bilen, og Innstillinger → Kilder for tilbakekallinger. Av skjuler alt dette; tilbakekallingene og sjekkene beholdes.',
   'Car note': 'Merknad om bilen',
+  'Sort': 'Sorter', 'Lines per page': 'Linjer per side', 'Next ▶': 'Neste ▶',
   // Work hours: key figures (0.80.10)
   'Key figures': 'Nøkkeltall', 'At work': 'På jobb', 'Utilisation': 'Belegg', 'Invoiced hours': 'Fakturerte timer',
   'Efficiency': 'Effektivitet', 'Paid by customer': 'Betalt av kunde', 'Not invoiced yet': 'Ikke fakturert ennå',
@@ -2089,6 +2090,7 @@ const NO_PATTERNS = [
   ['Customer {n} added', 'Kunde {1} lagt til'], ['Customer register of {}', 'Kunderegister for {1}'],
   ['Showing the latest {n} of {n}. Search to find others.', 'Viser de siste {1} av {2}. Søk for å finne andre.'],
   ['Customer no. {n}', 'Kundenr. {1}'], ['Cars ({n})', 'Biler ({1})'], ['Owner since {}', 'Eier siden {1}'],
+  ['Page {n} of {n}', 'Side {1} av {2}'], ['({n}–{n} of {n})', '({1}–{2} av {3})'],
   ['Estimate {}', 'Estimat {1}'], ['Invoiced {}', 'Fakturert {1}'],
   ['Days ({n})', 'Dager ({1})'],
   ['Yes, end at {}', 'Ja, avslutt {1}'], ['End at {}', 'Avslutt {1}'],

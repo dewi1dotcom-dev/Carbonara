@@ -1,7 +1,10 @@
 // Invoices (0.50.0): the list (#/invoices) and the invoice itself (#/invoices/:id), printed as a Norwegian A4 document.
 // Issued invoices never change; only the payment is recorded. A credit note cancels a whole invoice (the parts go back
 // into the stock and the work order can be invoiced again). Server: routers/invoices.py.
-import { api, append, busy, dateInput, debounce, fmtDate, h, openDialog, osloTodayIso, showError, toast } from '../ui.js';
+import {
+  api, append, busy, dateInput, debounce, fmtDate, h, listParams, listState, openDialog, osloTodayIso, pager, showError, sortTable,
+  toast,
+} from '../ui.js';
 import { money2 } from './parts.js';
 
 const kr = (n) => `${money2(n)} kr`;
@@ -23,6 +26,7 @@ function stateBadge(i, today) {
 export async function invoicesView(el) {
   const saved = new URLSearchParams(location.hash.split('?')[1] || '');
   const state = { show: saved.get('show') || 'all', q: saved.get('q') || '' };
+  const list = listState(saved, 'invoices');   // page, lines per page, sort (0.80.13)
   const showSel = h('select', { 'aria-label': 'Show' },
     [['all', 'All invoices'], ['unpaid', 'Not paid'], ['paid', 'Paid']].map(([v, t]) => h('option', { value: v, selected: v === state.show }, t)));
   const search = h('input', { type: 'search', value: state.q, placeholder: 'Invoice no., customer, reg. no., work order no.…', 'aria-label': 'Search invoices' });
@@ -30,14 +34,21 @@ export async function invoicesView(el) {
   let seq = 0;
   const load = async () => {
     const my = ++seq;
-    const q = new URLSearchParams(Object.entries(state).filter(([k, v]) => v && !(k === 'show' && v === 'all'))).toString();
+    const q = new URLSearchParams([...Object.entries(state).filter(([k, v]) => v && !(k === 'show' && v === 'all')),
+      ...listParams(list)]).toString();
     if (location.hash.startsWith('#/invoices')) history.replaceState(null, '', `#/invoices${q ? `?${q}` : ''}`);
-    const data = await api.get(`/invoices?show=${state.show}&q=${encodeURIComponent(state.q)}`);
-    if (my === seq) listSlot.replaceChildren(table(data));
+    const data = await api.get(`/invoices?show=${state.show}&q=${encodeURIComponent(state.q)}&page=${list.page}&size=${list.size}`
+      + (list.sort ? `&sort=${list.sort}&dir=${list.dir}` : ''));
+    if (my !== seq) return;
+    list.page = data.page;
+    listSlot.replaceChildren(table(data, {
+      onSort: (sort, dir) => { Object.assign(list, { sort, dir, page: 1 }); reload(); },
+      onPage: ({ page, size }) => { Object.assign(list, { page, size }); reload(); },
+    }));
   };
   const reload = () => load().catch(showError);
-  showSel.addEventListener('change', () => { state.show = showSel.value; reload(); });
-  search.addEventListener('input', debounce(() => { state.q = search.value.trim(); reload(); }, 300));
+  showSel.addEventListener('change', () => { state.show = showSel.value; list.page = 1; reload(); });
+  search.addEventListener('input', debounce(() => { state.q = search.value.trim(); list.page = 1; reload(); }, 300));
   const today = osloTodayIso();
   const from = dateInput({ value: `${today.slice(0, 8)}01` });
   const to = dateInput({ value: today });
@@ -60,12 +71,12 @@ export async function invoicesView(el) {
   await load();
 }
 
-function table(data) {
+function table(data, { onSort, onPage } = {}) {
   const summary = h('p', { class: 'muted small' },
     h('span', {}, 'Not paid:'), ` ${data.unpaid.n} · ${kr(data.unpaid.sum)}`,
     data.overdue ? [' · ', h('span', { class: 'badge bad' }, `${data.overdue} overdue`)] : null);
-  if (!data.invoices.length) return h('div', {}, summary, h('p', { class: 'empty' }, 'No invoices.'));
-  const rows = data.invoices.map((i) => {
+  if (!data.invoices.length) return h('div', {}, summary, h('p', { class: 'empty' }, 'No invoices.'), pager(data, 'invoices', onPage));
+  const row = (i) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', {}, h('a', { href: `#/invoices/${i.id}` }, String(i.number))),
       h('td', {}, fmtDate(i.issue_date)),
@@ -80,11 +91,21 @@ function table(data) {
     tr.addEventListener('click', (e) => { if (!e.target.closest('a')) go(); });
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     return tr;
-  });
-  return h('div', {}, summary, h('div', { class: 'table-wrap' }, h('table', { class: 'price-table parts-table' },
+  };
+  const table = h('table', { class: 'price-table parts-table' },
     h('thead', {}, h('tr', {}, h('th', {}, 'No.'), h('th', {}, 'Date'), h('th', {}, 'Customer'), h('th', {}, 'Order'),
       h('th', { class: 'num' }, 'Total inc VAT'), h('th', {}, 'Status'))),
-    h('tbody', {}, rows))));
+    h('tbody'));
+  // Newest on top; the headings sort (0.80.13). Status: credit notes, then unpaid by due date, then paid.
+  sortTable(table, data.invoices, row, [
+    { name: 'number', v: (i) => i.number, first: 'desc' },
+    { name: 'date', v: (i) => i.issue_date, first: 'desc' },
+    { name: 'customer', v: (i) => i.buyer_name },
+    { name: 'order', v: (i) => i.work_order_number ?? i.parts_order_number, first: 'desc' },
+    { name: 'total', v: (i) => Number(i.total_inc), first: 'desc' },
+    { name: 'status', v: (i) => (i.kind !== 'invoice' ? 'c' : i.paid_at ? `b${i.paid_at}` : `a${i.due_date}`) },
+  ], { store: 'invoices', server: onSort ? { sort: data.sort, dir: data.dir, onSort } : null });
+  return h('div', {}, summary, h('div', { class: 'table-wrap' }, table), pager(data, 'invoices', onPage));
 }
 
 // ---------------------------------------------------------------- #/invoices/:id

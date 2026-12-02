@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from .. import worktime
 from ..auth import require_admin, require_staff
-from ..common import bad_request, conflict, not_found
+from ..common import bad_request, conflict, not_found, order_by, page_out, paging
 from ..config import settings
 from ..db import get_conn
 from ..worktime import OSLO, local
@@ -249,7 +249,8 @@ def _labour(conn, order_ids: list[int]) -> dict[int, int]:
 @router.get("/work-orders")
 def list_orders(show: Literal["active", "attention", "done", "invoiced", "cancelled", "all"] = "active", q: str = "",
                 vehicle_id: Optional[int] = None, customer_car_id: Optional[int] = None,
-                customer_id: Optional[int] = None, conn=Depends(get_conn), _staff=Depends(require_work_orders)):
+                customer_id: Optional[int] = None, page: int = 1, size: int = 50, sort: Optional[str] = None,
+                dir: Optional[str] = None, conn=Depends(get_conn), _staff=Depends(require_work_orders)):
     where, params = [], []
     if show == "active":
         where.append("w.status IN ('open', 'in_progress')")
@@ -275,19 +276,43 @@ def list_orders(show: Literal["active", "attention", "done", "invoiced", "cancel
             conds += ["w.number::text = %s", "c.customer_no::text = %s"]
             params += [digits, digits]
         where.append("(" + " OR ".join(conds) + ")")
-    rows = conn.execute(WO_SELECT + (" WHERE " + " AND ".join(where) if where else "")
-                        + " ORDER BY (w.status IN ('open', 'in_progress')) DESC, w.planned_at NULLS LAST, "
-                          f"w.created_at DESC LIMIT {LIST_LIMIT}", params).fetchall()
-    labour = _labour(conn, [r["id"] for r in rows])
+    # 0.80.13: newest first by default, any column sorted on the server, a page at a time.
+    size, offset, page = paging(page, size)
+    order, sort, dir = order_by(sort, dir, WO_SORT, "number", "w.number DESC")
+    base = WO_SELECT + (" WHERE " + " AND ".join(where) if where else "")
     today = worktime.today()
+    if show == "attention":   # picked in Python (add_attention): read them all, then the page
+        rows = conn.execute(base + f" ORDER BY {order} LIMIT 2000", params).fetchall()
+        for r in rows:
+            add_attention(r, today)
+        rows = [r for r in rows if r["follow_up_due"] or r["quiet"] or r["not_invoiced"]]
+        total, rows = len(rows), rows[offset:offset + size]
+    else:
+        total = conn.execute("SELECT count(*) AS n FROM (" + base + ") x", params).fetchone()["n"]
+        rows = conn.execute(base + f" ORDER BY {order} LIMIT %s OFFSET %s", (*params, size, offset)).fetchall()
+        for r in rows:
+            add_attention(r, today)
+    labour = _labour(conn, [r["id"] for r in rows])
     for r in rows:
         r["labour_seconds"] = labour.get(r["id"], 0)
         r["planned_local"] = local(r["planned_at"])
-        add_attention(r, today)
-    if show == "attention":
-        rows = [r for r in rows if r["follow_up_due"] or r["quiet"] or r["not_invoiced"]]
     counts = conn.execute("SELECT status, count(*) AS n FROM work_orders GROUP BY status").fetchall()
-    return {"orders": rows, "counts": {r["status"]: r["n"] for r in counts}}
+    return {"orders": rows, "counts": {r["status"]: r["n"] for r in counts},
+            **page_out(total, size, page, sort, dir)}
+
+
+# The list's sortable columns (names the browser sends → SQL; 0.80.13). Labour sorts by the raw clocked time.
+WO_SORT = {
+    "number": "w.number",
+    "car": "coalesce(cc.registration_number, v.registration_number)",
+    "customer": "lower(c.name)",
+    "status": "array_position(ARRAY['open', 'in_progress', 'done', 'invoiced', 'cancelled'], w.status)",
+    "tasks": "((SELECT count(*) FROM jsonb_array_elements(w.tasks) x WHERE (x->>'done')::boolean)::float"
+             " / nullif(jsonb_array_length(w.tasks), 0))",
+    "labour": "(SELECT sum(extract(epoch FROM coalesce(t.ended_at, now()) - t.started_at)) FROM work_time t"
+              " WHERE t.work_order_id = w.id)",
+    "planned": "w.planned_at",
+}
 
 
 @router.get("/work-orders/attention")

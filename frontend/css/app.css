@@ -1253,3 +1253,14 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 /* Work hours: key figures (0.80.10). */
 .key-figures .total-row td { font-weight: 700; border-top: 2px solid var(--line, #8884); }
 .key-figures details ul { margin: .4rem 0 0 1.1rem; }
+
+/* Sortable list tables (0.80.13, ui.js sortTable): click a heading to sort, again to flip. */
+th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+th.sortable:hover, th.sortable:focus-visible { color: var(--link); }
+th.sortable::after { content: attr(data-arrow); margin-left: .3em; font-size: .8em; }
+th.sortable:not(.sorted)::after { content: '⇅'; opacity: .35; }
+
+/* Paged lists (0.80.13, ui.js pager): under the list. */
+.pager { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin: .75rem 0; }
+.pager .pager-size { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; }
+.pager .pager-size select { width: auto; }

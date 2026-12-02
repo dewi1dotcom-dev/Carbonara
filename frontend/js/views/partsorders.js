@@ -2,7 +2,10 @@
 // (the stock goes down then), or cancelled; with history. Server: routers/parts_orders.py.
 // 0.60.0: each line has a supply state (In stock / To order / Ordered / Arrived) and the order's status follows the lines;
 // the list shows counter sales (no work order) by default, and a counter sale is invoiced from its page.
-import { api, append, busy, canOpen, dateInput, debounce, fmtDate, h, nameInput, openDialog, showError, toast, upperInput } from '../ui.js';
+import {
+  api, append, busy, canOpen, dateInput, debounce, fmtDate, h, listParams, listState, nameInput, openDialog, pager, showError,
+  sortTable, toast, upperInput,
+} from '../ui.js';
 import {
   ORDER_STATUS, canEditOrders, carTitle, historyList, newOrderDialog, orderBadge, pickCustomer,
 } from './customers.js';
@@ -16,8 +19,9 @@ export async function partsOrdersView(el) {
   const saved = new URLSearchParams(location.hash.split('?')[1] || '');
   // 0.64.1: the Parts menu opens this page, showing all parts orders (counter sales and work orders') by default.
   const state = { show: saved.get('show') || 'active', scope: saved.get('scope') || 'all', q: saved.get('q') || '' };
-  const query = () => new URLSearchParams(Object.entries(state)
-    .filter(([k, v]) => v && !(k === 'show' && v === 'active') && !(k === 'scope' && v === 'all'))).toString();
+  const list = listState(saved, 'parts-orders');   // page, lines per page, sort (0.80.13)
+  const query = () => new URLSearchParams([...Object.entries(state)
+    .filter(([k, v]) => v && !(k === 'show' && v === 'active') && !(k === 'scope' && v === 'all')), ...listParams(list)]).toString();
   const scopeSel = h('select', { 'aria-label': 'Which orders' },
     [['counter', 'Counter sales'], ['workshop', 'For work orders'], ['all', 'All parts orders']]
       .map(([v, t]) => h('option', { value: v, selected: v === state.scope }, t)));
@@ -31,13 +35,19 @@ export async function partsOrdersView(el) {
     const my = ++seq;
     const q = query();
     if (location.hash.startsWith('#/parts-orders')) history.replaceState(null, '', `#/parts-orders${q ? `?${q}` : ''}`);
-    const data = await api.get(`/parts-orders?show=${state.show}&scope=${state.scope}&q=${encodeURIComponent(state.q)}`);
-    if (my === seq) listSlot.replaceChildren(ordersTable(data));
+    const data = await api.get(`/parts-orders?show=${state.show}&scope=${state.scope}&q=${encodeURIComponent(state.q)}`
+      + `&page=${list.page}&size=${list.size}` + (list.sort ? `&sort=${list.sort}&dir=${list.dir}` : ''));
+    if (my !== seq) return;
+    list.page = data.page;
+    listSlot.replaceChildren(ordersTable(data, {
+      onSort: (sort, dir) => { Object.assign(list, { sort, dir, page: 1 }); reload(); },
+      onPage: ({ page, size }) => { Object.assign(list, { page, size }); reload(); },
+    }));
   };
   const reload = () => load().catch(showError);
-  showSel.addEventListener('change', () => { state.show = showSel.value; reload(); });
-  scopeSel.addEventListener('change', () => { state.scope = scopeSel.value; reload(); });
-  search.addEventListener('input', debounce(() => { state.q = search.value.trim(); reload(); }, 300));
+  showSel.addEventListener('change', () => { state.show = showSel.value; list.page = 1; reload(); });
+  scopeSel.addEventListener('change', () => { state.scope = scopeSel.value; list.page = 1; reload(); });
+  search.addEventListener('input', debounce(() => { state.q = search.value.trim(); list.page = 1; reload(); }, 300));
   append(el,
     h('div', { class: 'page-head' },
       h('div', {}, h('h1', {}, 'Parts orders'),
@@ -57,13 +67,13 @@ function toOrderBadge(o) {
   return h('span', { class: 'block' }, h('span', { class: 'badge bad' }, n > 1 ? `Order parts (${n})` : 'Order parts'));
 }
 
-function ordersTable(data) {
+function ordersTable(data, { onSort, onPage } = {}) {
   const c = data.counts || {};
   const waiting = ACTIVE.filter((s) => c[s]);
   const summary = h('p', { class: 'muted small' }, waiting.length
     ? waiting.map((s, i) => [i ? ' · ' : '', h('span', {}, ORDER_STATUS[s]), `: ${c[s]}`]) : 'No orders waiting.');
-  if (!data.orders.length) return h('div', {}, summary, h('p', { class: 'empty' }, 'No parts orders.'));
-  const rows = data.orders.map((o) => {
+  if (!data.orders.length) return h('div', {}, summary, h('p', { class: 'empty' }, 'No parts orders.'), pager(data, 'parts-orders', onPage));
+  const row = (o) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', {}, h('a', { href: `#/parts-orders/${o.id}` }, `#${o.order_no}`)),
       h('td', {}, o.customer_name ? h('span', { translate: 'no' }, o.customer_name)
@@ -79,12 +89,23 @@ function ordersTable(data) {
     tr.addEventListener('click', (e) => { if (!e.target.closest('a')) go(); });
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     return tr;
-  });
-  return h('div', {}, summary,
-    h('div', { class: 'table-wrap' }, h('table', { class: 'price-table parts-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Order'), h('th', {}, 'Customer'), h('th', {}, 'Car'), h('th', {}, 'Status'),
-        h('th', { class: 'num' }, 'Lines'), h('th', { class: 'num' }, 'Total inc VAT'), h('th', {}, 'Created'))),
-      h('tbody', {}, rows))));
+  };
+  const table = h('table', { class: 'price-table parts-table' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Order'), h('th', {}, 'Customer'), h('th', {}, 'Car'), h('th', {}, 'Status'),
+      h('th', { class: 'num' }, 'Lines'), h('th', { class: 'num' }, 'Total inc VAT'), h('th', {}, 'Created'))),
+    h('tbody'));
+  // Newest on top; the headings sort (0.80.13).
+  const STATUS_SORT = ['open', 'ordered', 'arrived', 'done', 'cancelled'];
+  sortTable(table, data.orders, row, [
+    { name: 'order', v: (o) => o.order_no, first: 'desc' },
+    { name: 'customer', v: (o) => o.customer_name || (o.work_order_number ? `#${o.work_order_number}` : null) },
+    { name: 'car', v: (o) => o.registration_number },
+    { name: 'status', v: (o) => (o.invoice_id ? 9 : STATUS_SORT.indexOf(o.status)) },
+    { name: 'lines', v: (o) => Number(o.lines), first: 'desc' },
+    { name: 'total', v: (o) => Number(o.total_inc), first: 'desc' },
+    { name: 'created', v: (o) => o.created_at, first: 'desc' },
+  ], { store: 'parts-orders', server: onSort ? { sort: data.sort, dir: data.dir, onSort } : null });
+  return h('div', {}, summary, h('div', { class: 'table-wrap' }, table), pager(data, 'parts-orders', onPage));
 }
 
 // ---------------------------------------------------------------- #/parts-orders/:id

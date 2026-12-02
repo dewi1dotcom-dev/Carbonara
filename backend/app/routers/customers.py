@@ -20,7 +20,8 @@ from pydantic import BaseModel, Field
 
 from .. import vegvesen, vinlib
 from ..auth import require_admin, require_staff
-from ..common import bad_request, cap_name, clean_phone, conflict, log_event, not_found, org_no
+from ..common import (bad_request, cap_name, clean_phone, conflict, log_event, not_found, order_by, org_no, page_out,
+                      paging)
 from ..config import settings
 from ..db import get_conn
 from .rentals import registry_values
@@ -166,7 +167,8 @@ CURRENT_CARS = """(SELECT coalesce(json_agg(json_build_object('id', cc.id, 'regi
 
 
 @router.get("/customers")
-def list_customers(q: str = "", conn=Depends(get_conn), _staff=Depends(require_register)):
+def list_customers(q: str = "", page: int = 1, size: int = 50, sort: Optional[str] = None, dir: Optional[str] = None,
+                   conn=Depends(get_conn), _staff=Depends(require_register)):
     where, params = [], []
     for tok in q.split()[:5]:
         like = "%" + re.sub(r"([%_\\])", r"\\\1", tok) + "%"
@@ -184,13 +186,35 @@ def list_customers(q: str = "", conn=Depends(get_conn), _staff=Depends(require_r
                                        AND (cc.registration_number LIKE %s OR cc.vin LIKE %s))""")
             params += [f"%{key}%", f"%{key}%"]
         where.append("(" + " OR ".join(conds) + ")")
+    # 0.80.13: newest customer first by default, any column sorted on the server, a page at a time.
+    size, offset, page = paging(page, size)
+    order, sort, dir = order_by(sort, dir, CUSTOMER_SORT, "number", "c.customer_no DESC")
+    where_sql = ('WHERE ' + ' AND '.join(where)) if where else ''
+    total = conn.execute(f"SELECT count(*) AS n FROM customers c {where_sql}", params).fetchone()["n"]
     rows = conn.execute(
-        f"""SELECT c.id, c.customer_no, c.kind, c.name, c.phone, c.email, c.city, {CURRENT_CARS} AS cars,
-                   count(*) OVER () AS total
-              FROM customers c {('WHERE ' + ' AND '.join(where)) if where else ''}
-             ORDER BY c.updated_at DESC LIMIT {LIST_LIMIT}""", params).fetchall()
-    return {"customers": rows, "total": rows[0]["total"] if rows else 0, "limit": LIST_LIMIT, "company": company(),
-            "retention_years": settings.retention_years}
+        f"""SELECT c.id, c.customer_no, c.kind, c.name, c.phone, c.email, c.city, {CURRENT_CARS} AS cars
+              FROM customers c {where_sql}
+             ORDER BY {order} LIMIT %s OFFSET %s""", (*params, size, offset)).fetchall()
+    return {"customers": rows, "limit": size, "company": company(), "retention_years": settings.retention_years,
+            **page_out(total, size, page, sort, dir)}
+
+
+# The lists' sortable columns (0.80.13).
+CUSTOMER_SORT = {
+    "number": "c.customer_no",
+    "name": "lower(c.name)",
+    "phone": "c.phone",
+    "cars": "(SELECT min(cc.registration_number) FROM car_ownerships o JOIN customer_cars cc ON cc.id = o.car_id"
+            " WHERE o.customer_id = c.id AND o.ended_at IS NULL)",
+    "city": "lower(c.city)",
+}
+CAR_SORT = {
+    "changed": "cc.updated_at",
+    "reg": "cc.registration_number",
+    "car": "lower(coalesce(cc.make, '') || ' ' || coalesce(cc.model, ''))",
+    "owner": "lower(c.name)",
+    "open": "open_work_orders",
+}
 
 
 @router.post("/customers", status_code=201)
@@ -485,8 +509,11 @@ def _find(conn, reg: str, vin: str) -> Optional[dict]:
 
 
 @router.get("/customer-cars")
-def list_cars(q: str = "", conn=Depends(get_conn), _staff=Depends(require_register)):
+def list_cars(q: str = "", page: int = 1, size: int = 50, sort: Optional[str] = None, dir: Optional[str] = None,
+              conn=Depends(get_conn), _staff=Depends(require_register)):
     """The register's cars (0.53.0, "Cars" on the Customers page): reg. no., VIN, make / model, owner's name or no."""
+    size, offset, page = paging(page, size)   # 0.80.13; default: the latest changed first, as before
+    order, sort, dir = order_by(sort, dir, CAR_SORT, "changed", "cc.id DESC")
     where, params = [], []
     for tok in q.split()[:5]:
         like = "%" + re.sub(r"([%_\\])", r"\\\1", tok) + "%"
@@ -511,8 +538,13 @@ def list_cars(q: str = "", conn=Depends(get_conn), _staff=Depends(require_regist
               LEFT JOIN car_ownerships o ON o.car_id = cc.id AND o.ended_at IS NULL
               LEFT JOIN customers c ON c.id = o.customer_id
               {('WHERE ' + ' AND '.join(where)) if where else ''}
-             ORDER BY cc.updated_at DESC LIMIT {LIST_LIMIT}""", params).fetchall()
-    return {"cars": rows, "total": rows[0]["total"] if rows else 0, "limit": LIST_LIMIT}
+             ORDER BY {order} LIMIT %s OFFSET %s""", (*params, size, offset)).fetchall()
+    # count(*) OVER () is counted before LIMIT / OFFSET; an empty page past the end counts again.
+    total = rows[0]["total"] if rows else conn.execute(
+        f"""SELECT count(*) AS n FROM customer_cars cc LEFT JOIN car_ownerships o ON o.car_id = cc.id AND o.ended_at IS NULL
+              LEFT JOIN customers c ON c.id = o.customer_id {('WHERE ' + ' AND '.join(where)) if where else ''}""",
+        params).fetchone()["n"]
+    return {"cars": rows, "limit": size, **page_out(total, size, page, sort, dir)}
 
 
 @router.get("/customer-cars/find")

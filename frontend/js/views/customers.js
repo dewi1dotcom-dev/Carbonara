@@ -2,8 +2,8 @@
 // owned each car when, with history. A car from the car database can be copied in when the customer agrees.
 // Server: routers/customers.py. Parts orders: views/partsorders.js.
 import {
-  api, append, busy, canOpen, canSee, debounce, euStatus, fmtDate, h, nameInput, openDialog, session, showError,
-  toast,
+  api, append, busy, canOpen, canSee, debounce, euStatus, fmtDate, h, listParams, listState, nameInput, openDialog, pager,
+  session, showError, sortTable, toast,
 } from '../ui.js';
 import { field, fmtMoney } from './parts.js';
 import { newWorkOrderDialog, workOrdersCard } from './workorders.js';
@@ -351,8 +351,11 @@ export async function customersView(el) {
   const saved = new URLSearchParams(location.hash.split('?')[1] || '');
   let q = saved.get('q') || '';
   const tab = saved.get('tab') === 'cars' ? 'cars' : 'customers';
-  const path = (t, text) => `/${t === 'cars' ? 'customer-cars' : 'customers'}?q=${encodeURIComponent(text)}`;
-  const [first, info] = await Promise.all([api.get(path(tab, q)), tab === 'cars' ? api.get('/customers?q=') : null]);
+  const store = tab === 'cars' ? 'customer-cars' : 'customers';
+  const list = listState(saved, store);   // page, lines per page, sort (0.80.13)
+  const path = (t, text) => `/${t === 'cars' ? 'customer-cars' : 'customers'}?q=${encodeURIComponent(text)}`
+    + `&page=${list.page}&size=${list.size}` + (list.sort ? `&sort=${list.sort}&dir=${list.dir}` : '');
+  const [first, info] = await Promise.all([api.get(path(tab, q)), tab === 'cars' ? api.get('/customers?q=&size=50') : null]);
   const meta = info || first;
   const company = meta.company;
   const search = h('input', {
@@ -360,13 +363,22 @@ export async function customersView(el) {
     placeholder: tab === 'cars' ? 'Reg. no., VIN, make, model, owner…' : 'Name, customer no., phone, e-mail, reg. no.…',
   });
   const listSlot = h('div');
-  const draw = (data) => listSlot.replaceChildren(tab === 'cars' ? carTable(data) : customerTable(data));
-  const hashFor = (t, text) => {
-    const p = new URLSearchParams({ ...(t === 'cars' ? { tab: 'cars' } : {}), ...(text ? { q: text } : {}) }).toString();
+  const hashFor = (t, text, withList = false) => {
+    const p = new URLSearchParams([...Object.entries({ ...(t === 'cars' ? { tab: 'cars' } : {}), ...(text ? { q: text } : {}) }),
+      ...(withList ? listParams(list) : [])]).toString();
     return `#/customers${p ? `?${p}` : ''}`;
+  };
+  const paging = {
+    onSort: (sort, dir) => { Object.assign(list, { sort, dir, page: 1 }); reload(); },
+    onPage: ({ page, size }) => { Object.assign(list, { page, size }); reload(); },
+  };
+  const draw = (data) => {
+    list.page = data.page || 1;
+    listSlot.replaceChildren(tab === 'cars' ? carTable(data, paging) : customerTable(data, paging));
   };
   const reload = async () => {
     const my = ++seq;
+    if (location.hash.startsWith('#/customers')) history.replaceState(null, '', hashFor(tab, q, true));
     try {
       const data = await api.get(path(tab, q));
       if (my === seq) draw(data);
@@ -375,7 +387,7 @@ export async function customersView(el) {
   let seq = 0;
   search.addEventListener('input', debounce(() => {
     q = search.value.trim();
-    if (location.hash.startsWith('#/customers')) history.replaceState(null, '', hashFor(tab, q));
+    list.page = 1;
     reload();
   }, 300));
   const tabBtn = (t, label) => h('a', { class: `tab${t === tab ? ' active' : ''}`, href: hashFor(t, '') }, label);
@@ -442,9 +454,9 @@ function registryCard(car, rerender) {
 }
 
 /** The register's cars: reg. no., car, owner, open work orders. */
-function carTable(data) {
-  if (!data.cars.length) return h('p', { class: 'empty' }, 'No cars found.');
-  const rows = data.cars.map((car) => {
+function carTable(data, { onSort, onPage } = {}) {
+  if (!data.cars.length) return h('div', {}, h('p', { class: 'empty' }, 'No cars found.'), pager(data, 'customer-cars', onPage));
+  const row = (car) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', {}, h('a', { href: `#/customer-cars/${car.id}`, class: 'mono' }, car.registration_number || '–'),
         car.vin ? h('span', { class: 'muted small block mono' }, car.vin) : null),
@@ -457,18 +469,23 @@ function carTable(data) {
     tr.addEventListener('click', (e) => { if (!e.target.closest('a')) go(); });
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     return tr;
-  });
-  return h('div', {},
-    h('div', { class: 'table-wrap' }, h('table', { class: 'price-table parts-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Reg. no.'), h('th', {}, 'Car'), h('th', {}, 'Owner'), h('th', { class: 'num' }, 'Open work orders'))),
-      h('tbody', {}, rows))),
-    data.total > data.cars.length
-      ? h('p', { class: 'muted small' }, `Showing the latest ${data.cars.length} of ${data.total}. Search to find others.`) : null);
+  };
+  const table = h('table', { class: 'price-table parts-table' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Reg. no.'), h('th', {}, 'Car'), h('th', {}, 'Owner'), h('th', { class: 'num' }, 'Open work orders'))),
+    h('tbody'));
+  // The headings sort (0.80.13); before a choice: as the server sends them (latest changed first).
+  sortTable(table, data.cars, row, [
+    { name: 'reg', v: (car) => car.registration_number },
+    { name: 'car', v: (car) => [carTitle(car), car.model_year].filter(Boolean).join(' ') },
+    { name: 'owner', v: (car) => car.owner_name },
+    { name: 'open', v: (car) => Number(car.open_work_orders) || null, first: 'desc' },
+  ], { store: 'customer-cars', initial: [-1, 'desc'], server: onSort ? { sort: data.sort, dir: data.dir, onSort } : null });
+  return h('div', {}, h('div', { class: 'table-wrap' }, table), pager(data, 'customer-cars', onPage));
 }
 
-function customerTable(data) {
-  if (!data.customers.length) return h('p', { class: 'empty' }, 'No customers found.');
-  const rows = data.customers.map((c) => {
+function customerTable(data, { onSort, onPage } = {}) {
+  if (!data.customers.length) return h('div', {}, h('p', { class: 'empty' }, 'No customers found.'), pager(data, 'customers', onPage));
+  const row = (c) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', { class: 'mono' }, String(c.customer_no)),
       h('td', {}, h('a', { href: `#/customers/${c.id}`, translate: 'no' }, c.name),
@@ -480,14 +497,20 @@ function customerTable(data) {
     tr.addEventListener('click', (e) => { if (!e.target.closest('a')) go(); });
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     return tr;
-  });
-  return h('div', {},
-    h('div', { class: 'table-wrap' }, h('table', { class: 'price-table parts-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Customer no.'), h('th', {}, 'Name'), h('th', {}, 'Phone'), h('th', {}, 'Cars'),
-        h('th', {}, 'City'))),
-      h('tbody', {}, rows))),
-    data.total > data.customers.length
-      ? h('p', { class: 'muted small' }, `Showing the latest ${data.customers.length} of ${data.total}. Search to find others.`) : null);
+  };
+  const table = h('table', { class: 'price-table parts-table' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Customer no.'), h('th', {}, 'Name'), h('th', {}, 'Phone'), h('th', {}, 'Cars'),
+      h('th', {}, 'City'))),
+    h('tbody'));
+  // Newest customer on top; the headings sort (0.80.13).
+  sortTable(table, data.customers, row, [
+    { name: 'number', v: (c) => c.customer_no, first: 'desc' },
+    { name: 'name', v: (c) => c.name },
+    { name: 'phone', v: (c) => c.phone },
+    { name: 'cars', v: (c) => c.cars.map((car) => car.registration_number || carTitle(car)).join(', ') },
+    { name: 'city', v: (c) => c.city },
+  ], { store: 'customers', server: onSort ? { sort: data.sort, dir: data.dir, onSort } : null });
+  return h('div', {}, h('div', { class: 'table-wrap' }, table), pager(data, 'customers', onPage));
 }
 
 // ---------------------------------------------------------------- #/customers/:id

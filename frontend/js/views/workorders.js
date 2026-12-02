@@ -2,7 +2,8 @@
 // labour time (the clock on the order; breaks taken off) + parts (parts orders tied to it). Who worked when is shown to
 // admins only. Server: routers/work_orders.py.
 import {
-  api, append, busy, canOpen, canSee, dateInput, debounce, fmtDate, h, openDialog, osloTodayIso, session, showError, timeInput, toast,
+  api, append, busy, canOpen, canSee, dateInput, debounce, fmtDate, h, listParams, listState, openDialog, osloTodayIso, pager,
+  session, showError, sortTable, timeInput, toast,
 } from '../ui.js';
 import { carTitle, orderBadge, pickCustomer } from './customers.js';
 import { entryDialog, fmtDuration, fmtLocal } from './hours.js';
@@ -36,7 +37,9 @@ const carLine = (o) => [o.registration_number, carTitle(o)].filter(Boolean).join
 export async function workOrdersView(el) {
   const saved = new URLSearchParams(location.hash.split('?')[1] || '');
   const state = { show: saved.get('show') || 'active', q: saved.get('q') || '' };
-  const query = () => new URLSearchParams(Object.entries(state).filter(([k, v]) => v && !(k === 'show' && v === 'active'))).toString();
+  const list = listState(saved, 'work-orders');   // page, lines per page, sort (0.80.13)
+  const query = () => new URLSearchParams([...Object.entries(state).filter(([k, v]) => v && !(k === 'show' && v === 'active')),
+    ...listParams(list)]).toString();
   const showSel = h('select', { 'aria-label': 'Show' },
     [['active', 'Not done yet'], ['attention', 'Needs a look'], ['done', 'Done'], ['invoiced', 'Invoiced'],
       ['cancelled', 'Cancelled'], ['all', 'All work orders']]
@@ -48,12 +51,18 @@ export async function workOrdersView(el) {
     const my = ++seq;
     const q = query();
     if (location.hash.startsWith('#/work-orders')) history.replaceState(null, '', `#/work-orders${q ? `?${q}` : ''}`);
-    const data = await api.get(`/work-orders?show=${state.show}&q=${encodeURIComponent(state.q)}`);
-    if (my === seq) listSlot.replaceChildren(ordersTable(data));
+    const data = await api.get(`/work-orders?show=${state.show}&q=${encodeURIComponent(state.q)}&page=${list.page}&size=${list.size}`
+      + (list.sort ? `&sort=${list.sort}&dir=${list.dir}` : ''));
+    if (my !== seq) return;
+    list.page = data.page;   // past the last page: the server gives the last one
+    listSlot.replaceChildren(ordersTable(data, {
+      onSort: (sort, dir) => { Object.assign(list, { sort, dir, page: 1 }); reload(); },
+      onPage: ({ page, size }) => { Object.assign(list, { page, size }); reload(); },
+    }));
   };
   const reload = () => load().catch(showError);
-  showSel.addEventListener('change', () => { state.show = showSel.value; reload(); });
-  search.addEventListener('input', debounce(() => { state.q = search.value.trim(); reload(); }, 300));
+  showSel.addEventListener('change', () => { state.show = showSel.value; list.page = 1; reload(); });
+  search.addEventListener('input', debounce(() => { state.q = search.value.trim(); list.page = 1; reload(); }, 300));
   const diagSlot = h('div');
   append(el,
     h('div', { class: 'page-head' },
@@ -76,12 +85,14 @@ export async function workOrdersView(el) {
   await load();
 }
 
-function ordersTable(data) {
+function ordersTable(data, { onSort, onPage } = {}) {
   const c = data.counts || {};
   const summary = h('p', { class: 'muted small' }, ACTIVE.some((s) => c[s])
     ? ACTIVE.filter((s) => c[s]).map((s, i) => [i ? ' · ' : '', h('span', {}, WO_STATUS[s]), `: ${c[s]}`]) : 'No work orders waiting.');
-  if (!data.orders.length) return h('div', {}, summary, h('p', { class: 'empty' }, 'No work orders.'));
-  return h('div', {}, summary, workOrderTable(data.orders));
+  if (!data.orders.length) return h('div', {}, summary, h('p', { class: 'empty' }, 'No work orders.'), pager(data, 'work-orders', onPage));
+  return h('div', {}, summary,
+    workOrderTable(data.orders, 'work-orders', { sort: data.sort, dir: data.dir, onSort }),
+    pager(data, 'work-orders', onPage));
 }
 
 // ---------------------------------------------------------------- not forgotten (0.61.0)
@@ -266,9 +277,11 @@ function approvalCard(o, editable, rerender) {
       'If it isn\'t signed before the car is delivered, the kiosk asks the customer when they deliver the car.') : null);
 }
 
-/** The table of work orders (list page, car pages, customer pages). */
-export function workOrderTable(orders) {
-  const rows = orders.map((o) => {
+const STATUS_ORDER = ['open', 'in_progress', 'done', 'invoiced', 'cancelled'];
+
+/** The table of work orders (list page, car pages, customer pages). Newest on top; the headings sort (0.80.13). */
+export function workOrderTable(orders, store = 'work-orders', server = null) {
+  const row = (o) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', {}, h('a', { href: `#/work-orders/${o.id}` }, `#${o.number}`)),
       h('td', {}, o.registration_number ? h('span', { class: 'mono' }, o.registration_number) : '–',
@@ -286,11 +299,22 @@ export function workOrderTable(orders) {
     tr.addEventListener('click', (e) => { if (!e.target.closest('a')) go(); });
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
     return tr;
-  });
-  return h('div', { class: 'table-wrap' }, h('table', { class: 'price-table parts-table' },
+  };
+  const table = h('table', { class: 'price-table parts-table' },
     h('thead', {}, h('tr', {}, h('th', {}, 'No.'), h('th', {}, 'Car'), h('th', {}, 'Customer'), h('th', {}, 'Status'),
       h('th', { class: 'num' }, 'Tasks'), h('th', { class: 'num' }, 'Labour'), h('th', {}, 'Planned'))),
-    h('tbody', {}, rows)));
+    h('tbody'));
+  // server (the paged list page): the server sorts the whole list; elsewhere (car / customer cards) the rows here.
+  sortTable(table, orders, row, [
+    { name: 'number', v: (o) => o.number, first: 'desc' },
+    { name: 'car', v: (o) => o.registration_number },
+    { name: 'customer', v: (o) => o.customer_name },
+    { name: 'status', v: (o) => STATUS_ORDER.indexOf(o.status) },
+    { name: 'tasks', v: (o) => (o.task_count ? o.tasks_done / o.task_count : null), first: 'desc' },
+    { name: 'labour', v: (o) => Number(o.labour_seconds) || null, first: 'desc' },
+    { name: 'planned', v: (o) => o.planned_local, first: 'desc' },
+  ], { store, server: server?.onSort ? server : null });
+  return h('div', { class: 'table-wrap' }, table);
 }
 
 /** "Work orders" card for a car page or a customer page (only for teams that see Work orders). */
@@ -302,7 +326,7 @@ export async function workOrdersCard(filter, newArgs, { hideEmpty = false } = {}
   return h('section', { class: 'card' },
     h('div', { class: 'card-head' }, h('h2', {}, `Work orders (${data.orders.length})`),
       newArgs ? h('button', { class: 'btn small', type: 'button', onClick: () => newWorkOrderDialog(newArgs) }, '+ New work order') : null),
-    data.orders.length ? workOrderTable(data.orders.slice(0, 20)) : h('p', { class: 'empty' }, 'No work orders.'));
+    data.orders.length ? workOrderTable(data.orders.slice(0, 20), 'work-orders-card') : h('p', { class: 'empty' }, 'No work orders.'));
 }
 
 // ---------------------------------------------------------------- parts ready (0.55.1)
