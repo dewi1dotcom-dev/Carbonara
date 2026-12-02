@@ -665,7 +665,7 @@ function overviewCard(v, rerender) {
 // separate nodes so each translates.
 const KM_SOURCE = {
   inspection: 'from the arrival inspection', service: 'from the service',
-  test_drive: 'from a test drive', pdi: 'from the PDI', ad: 'from the finn.no ad',
+  test_drive: 'from a test drive', pdi: 'from the PDI', ad: 'from the finn.no ad', work_order: 'from a work order',
 };
 const mileageRow = (m) => (m ? h('span', { class: 'inline' },
   h('span', {}, fmtKm(m.km)),

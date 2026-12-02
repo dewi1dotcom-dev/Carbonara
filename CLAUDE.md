@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…076
+  migrations/           001…077
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -378,6 +378,7 @@ frontend/               no build step; plain ES modules
 | 074 | `doc_requirements` | `doc_requirement_sets` (one per brand: `make` (unique ignoring case / punctuation), `active`, `job_type_ids[]`, `note`), `doc_requirement_items` (label EN + NO, `kind` photo / document, `required`, `extensions[]`, `hint`, `sort`, `active`), `work_order_files.requirement_id` |
 | 075 | `diag_imports` | `doc_requirement_sets.import_on / import_folder / import_since / import_checked_at / import_error`, `doc_requirement_items.auto_match / stage`, `diag_imports` (every file looked at: name + size + mtime unique per set, status imported / waiting / discarded / ignored, report, stage + where it came from, VIN, print time, read by name / text / ocr, `file_key`, work order + file) |
 | 076 | `diag_rename` | `diag_imports.new_name / original_name / renamed_at` (filed reports renamed in the folder) |
+| 077 | `work_order_km` | `work_orders.km_at / km_by` (when / who entered the mileage; existing values get the last change time) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -1610,6 +1611,12 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
     (`otherOpenNotice`) with links (#no, status, title · mechanic, planned) in "New work order" once the car is chosen
     (never blocks; the links close the dialog), and at the top of an open / in progress work order page (`other_open` in
     `GET /work-orders/{id}`).
+  - **Mileage (0.80.3, migration 077; the user's request: "mileage should be logged and also saved as car information"):**
+    `work_orders.km` (+ `km_at` / `km_by`, set in `PATCH /work-orders/{id}` when km changes). The work order page's Mileage
+    row has "Record mileage" / "Change" (`askMileage` in `workorders.js`), and "✓ Work done" asks for it when none is
+    recorded ("Mark done without mileage" allowed; closing the dialog cancels). The customer register car page shows the
+    latest reading on its info card with "Earlier readings" (`mileage` from `GET /customer-cars/{id}`, not cancelled work
+    orders); a car in stock gets it as a mileage source (`LATEST_KM_SQL` 'work_order').
   - **Labour** = clocked time minus breaks (`_labour`). Everyone with access sees the total, "Expected done" (estimate − time
     so far from now, or from the planned start, skipping breaks: `worktime.add_work`) and "Over the estimate". **Who worked
     when only for admins** (Labour card, "+ Add time" / change / delete through `/hours/entries`).
@@ -2528,6 +2535,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.0 | Diagnostic reports: a filed report is renamed "reg. no. report før/etter date VIN" on the work order and in the folder (so a program's fixed file name works; waiting reports too), reports go on any open work order of the car (PDI, service) when no warranty / recall one fits, and files older than an adjustable number of days are deleted from the folder; System → Diagnostic reports; the worker's folder is now writable (migration 076) |
 | 0.80.1 | System page: "First parts order number" in a new Parts group, "First work order number" moved to Work orders, the Work hours group renamed "Working days and hours", Market data and Recalls (new on / off: `module_recalls`) under Modules; a search box on Settings and System. Customer page and customer car page: "+ New work order" (the work order dialog; on a customer's page their cars are offered first, `carChoices`) instead of "+ New parts order" (counter sales still start on the Parts orders page) |
 | 0.80.2 | System page: "Studded tyre region" moved under Modules; the "Wheels" card is gone |
+| 0.80.3 | **Mileage on work orders:** "Record mileage" on the work order, asked at "Work done" when missing (with when / who, migration 077); the customer register car shows its latest mileage and earlier readings; a car in stock counts it as a mileage source |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

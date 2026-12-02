@@ -598,6 +598,7 @@ export async function customerCarView(el, [id], host = el) {
         row('Model year', car.model_year),
         row('Colour', car.color),
         row('Fuel', car.fuel_type),
+        row('Mileage', mileageValue(car.mileage)),
         row('Note', car.note && h('span', { class: 'pre-line', translate: 'no' }, car.note)),
         row('From the car database', car.vehicle_id
           ? h('span', {}, canOpen(`#/vehicles/${car.vehicle_id}`) ? h('a', { href: `#/vehicles/${car.vehicle_id}` }, 'Open in Vehicles') : 'Yes',
@@ -615,6 +616,23 @@ export async function customerCarView(el, [id], host = el) {
     h('section', { class: 'card' }, h('h2', {}, 'Parts orders'), ordersList(car.orders)),
     h('section', { class: 'card' }, h('h2', {}, 'History'), historyList(car.events)),
     session.me?.is_admin ? h('div', { class: 'actions spread' }, del, h('span')) : null);
+}
+
+// ---------------------------------------------------------------- mileage (0.80.3)
+
+/** The car's latest mileage from its work orders, with the history folded under it (the user's request: mileage logged
+ *  on work orders and shown as car information). list = GET /customer-cars/{id} mileage, newest first. */
+function mileageValue(list) {
+  if (!list?.length) return h('span', { class: 'muted' }, 'Not recorded yet (it is recorded on work orders)');
+  const km = (n) => `${Number(n).toLocaleString('nb-NO')} km`;
+  const line = (m) => h('span', {},
+    h('a', { href: `#/work-orders/${m.work_order_id}` }, `#${m.work_order_number}`),
+    m.at ? ` · ${fmtDate(m.at, false)}` : '', m.by_name ? h('span', { translate: 'no' }, ` · ${m.by_name}`) : null);
+  const [last, ...older] = list;
+  return h('span', {},
+    h('strong', {}, km(last.km)), ' ', h('span', { class: 'muted small' }, line(last)),
+    older.length ? h('details', { class: 'small' }, h('summary', {}, `Earlier readings (${older.length})`),
+      h('ul', { class: 'plain' }, older.map((m) => h('li', {}, km(m.km), ' ', h('span', { class: 'muted' }, line(m)))))) : null);
 }
 
 // ---------------------------------------------------------------- new parts order

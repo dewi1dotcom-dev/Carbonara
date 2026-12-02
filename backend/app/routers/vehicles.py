@@ -45,6 +45,9 @@ SELECT km, at, source FROM (
     UNION ALL
     SELECT listed_km, listed_km_at, 'ad'  -- the car's ad (0.45.0)
       FROM vehicles WHERE id = %(v)s AND listed_km IS NOT NULL AND listed_km_at IS NOT NULL
+    UNION ALL
+    SELECT km, km_at, 'work_order'  -- a work order on the car in stock, e.g. its PDI (0.80.3)
+      FROM work_orders WHERE vehicle_id = %(v)s AND km IS NOT NULL AND km_at IS NOT NULL AND status <> 'cancelled'
 ) m
 ORDER BY at DESC, km DESC
 LIMIT 1"""

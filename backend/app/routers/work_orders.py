@@ -440,8 +440,10 @@ def get_order(wo_id: int, conn=Depends(get_conn), staff=Depends(require_work_ord
     out = conn.execute(WO_SELECT + " WHERE w.id = %s", (wo_id,)).fetchone()
     extra = conn.execute(
         """SELECT cs.name AS created_by_name, us.name AS updated_by_name, ds.name AS done_by_name,
-                  c.phone AS customer_phone, p.status AS pdi_status, pr.name AS parts_ready_by_name
+                  c.phone AS customer_phone, p.status AS pdi_status, pr.name AS parts_ready_by_name,
+                  ks.name AS km_by_name
              FROM work_orders w LEFT JOIN staff cs ON cs.id = w.created_by LEFT JOIN staff us ON us.id = w.updated_by
+             LEFT JOIN staff ks ON ks.id = w.km_by
              LEFT JOIN staff ds ON ds.id = w.done_by LEFT JOIN customers c ON c.id = w.customer_id
              LEFT JOIN pdi_orders p ON p.id = w.pdi_order_id
              LEFT JOIN staff pr ON pr.id = w.parts_ready_by
@@ -479,7 +481,7 @@ def get_order(wo_id: int, conn=Depends(get_conn), staff=Depends(require_work_ord
             "expected_done": _expected_done(conn, o, labour), "parts_orders": parts, "parts_lines": lines,
             "parts_total_ex": parts_total, "events": events, "hours_enabled": hours_enabled(),
             "files": files, "doc_requirements": doc_status(conn, wo_id, files),
-            "km": o["km"], "extra_lines": o["extra_lines"], "billing": invoices.billing(conn, o),
+            "km": o["km"], "km_at": o["km_at"], "extra_lines": o["extra_lines"], "billing": invoices.billing(conn, o),
             "invoices": invoices.work_order_invoices(conn, wo_id),
             "recall": recall_info(conn, wo_id), "approval": _approval_status(conn, wo_id),
             "other_open": open_on_car(conn, o["vehicle_id"], o["customer_car_id"], wo_id)
@@ -549,8 +551,13 @@ def edit_order(wo_id: int, body: WorkOrderPatch, conn=Depends(get_conn), staff=D
     if not changed:
         return {"id": wo_id}
     sets = ", ".join(f"{f} = %s" for f in changed)
+    if "km" in changed:   # 0.80.3: when and by whom, for the car's mileage history
+        sets += ", km_at = " + ("now()" if new["km"] is not None else "NULL") + ", km_by = %s"
+        vals = [*[new[f] for f in changed], staff["id"] if new["km"] is not None else None]
+    else:
+        vals = [new[f] for f in changed]
     conn.execute(f"UPDATE work_orders SET {sets}, updated_at = now(), updated_by = %s WHERE id = %s",
-                 (*[new[f] for f in changed], staff["id"], wo_id))
+                 (*vals, staff["id"], wo_id))
     data = {"fields": changed}
     for f in ("estimated_minutes", "planned_at", "assigned_to", "labour_rate", "billed_minutes", "labour_discount", "km",
               "customer_id", "job_type_id", "place_id"):  # short values and ids; texts are never logged

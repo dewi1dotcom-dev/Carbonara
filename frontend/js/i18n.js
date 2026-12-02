@@ -965,6 +965,15 @@ const NO = {
   'Working days and hours': 'Arbeidsdager og arbeidstid',
   'Recall checks of cars in stock and on work orders, open recalls on Today, the PDI and the car, and Settings → Recall sources. Off hides all of it; the recalls and checks are kept.':
     'Sjekk for tilbakekallinger på biler på lager og på arbeidsordrer, åpne tilbakekallinger på «I dag», nybilklargjøringen og bilen, og Innstillinger → Kilder for tilbakekallinger. Av skjuler alt dette; tilbakekallingene og sjekkene beholdes.',
+  // Mileage on work orders and customer cars (0.80.3)
+  'Not recorded': 'Ikke registrert', 'Record mileage': 'Registrer kilometerstand', 'Mileage saved': 'Kilometerstand lagret',
+  'Mileage before marking the work done': 'Kilometerstand før arbeidet merkes som utført',
+  'The mileage is saved on the car, with this work order.': 'Kilometerstanden lagres på bilen, sammen med denne arbeidsordren.',
+  'Save and mark done': 'Lagre og merk som utført', 'Mark done without mileage': 'Merk som utført uten kilometerstand',
+  'Type the mileage, or mark the work done without it': 'Skriv inn kilometerstanden, eller merk arbeidet som utført uten den',
+  'Check the mileage': 'Sjekk kilometerstanden', 'e.g. 45 300': 'f.eks. 45 300',
+  'Not recorded yet (it is recorded on work orders)': 'Ikke registrert ennå (den registreres på arbeidsordrer)',
+  'from a work order': 'fra en arbeidsordre',
   // Settings / System search, parts order numbers (0.80.1)
   'Search the settings…': 'Søk i innstillingene…', 'Search the settings': 'Søk i innstillingene',
   'First parts order number': 'Første delebestillingsnummer',
@@ -2038,6 +2047,7 @@ const NO_PATTERNS = [
   ['Customer {n} added', 'Kunde {1} lagt til'], ['Customer register of {}', 'Kunderegister for {1}'],
   ['Showing the latest {n} of {n}. Search to find others.', 'Viser de siste {1} av {2}. Søk for å finne andre.'],
   ['Customer no. {n}', 'Kundenr. {1}'], ['Cars ({n})', 'Biler ({1})'], ['Owner since {}', 'Eier siden {1}'],
+  ['Earlier readings ({n})', 'Tidligere avlesninger ({1})'],
   ['Earlier cars ({n})', 'Tidligere biler ({1})'], ['Customer agreed {}', 'Kunden samtykket {1}'],
   ['Parts order #{n}', 'Delebestilling #{1}'], ['{n} line(s)', '{1} linje(r)'], ['({} reserved)', '({1} reservert)'],
   ['{} reserved on parts orders · {} available', '{1} reservert på delebestillinger · {2} tilgjengelig'], ['{} reserved', '{1} reservert'],

@@ -375,6 +375,38 @@ function otherOpenNotice(list, inDialog = false) {
       : 'Check that nothing is forgotten and that the car isn’t booked twice.'));
 }
 
+/** The car's mileage on a work order (0.80.3; saved on the car's record through the work order). Resolves the km, null
+ *  ("Mark done without mileage", or an emptied field when changing it), or undefined when the dialog is closed.
+ *  `skip`: asked at "Work done", with a way on without a mileage. */
+function askMileage(o, { skip = true } = {}) {
+  return new Promise((resolve) => {
+    let finished = false;
+    const finish = (v) => { if (finished) return; finished = true; resolve(v); close(); };
+    const input = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', value: o.km ?? '', placeholder: 'e.g. 45 300' });
+    const save = h('button', { class: 'btn primary', type: 'submit' }, skip ? 'Save and mark done' : 'Save');
+    const without = skip ? h('button', { class: 'link', type: 'button', onClick: () => finish(null) }, 'Mark done without mileage') : null;
+    const form = h('form', {},
+      h('p', { class: 'muted small' }, 'The mileage is saved on the car, with this work order.'),
+      field('Mileage (km)', input),
+      h('div', { class: 'actions spread' }, without || h('span'), save));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const raw = input.value.replace(/\D/g, '');
+      if (!raw) {
+        if (skip) { toast('Type the mileage, or mark the work done without it', 'error'); return; }
+        finish(null);
+        return;
+      }
+      const km = Number(raw);
+      if (km > 5000000) { toast('Check the mileage', 'error'); return; }
+      finish(km);
+    });
+    const { dialog, close } = openDialog(skip ? 'Mileage before marking the work done' : 'Mileage', form);
+    dialog.addEventListener('close', () => finish(undefined));
+    setTimeout(() => input.focus(), 0);
+  });
+}
+
 /** New work order. `car` = { vehicle_id | customer_car_id, text } to skip the car search. */
 export async function newWorkOrderDialog(car = null, prefill = {}) {
   let chosen = car;
@@ -549,6 +581,12 @@ export async function workOrderView(el, [id], host = el) {
       // 0.78.0: the brand's required documentation (never blocks; the factory decides what it accepts).
       const missing = to === 'done' ? (o.doc_requirements?.missing || []).length : 0;
       if (missing && !confirm(`${missing} required documentation items are missing. Mark the work as done anyway?`)) return;
+      // 0.80.3: the mileage goes on the car's record; ask for it when the work is done and none is recorded.
+      if (to === 'done' && o.km == null && (o.vehicle_id || o.customer_car_id)) {
+        const km = await askMileage(o);
+        if (km === undefined) return;   // closed: nothing done
+        if (km !== null) await api.patch(`/work-orders/${o.id}`, { km });
+      }
       await api.post(`/work-orders/${o.id}/status`, { status: to });
       toast('Saved', 'success');
       clockChanged();
@@ -556,6 +594,19 @@ export async function workOrderView(el, [id], host = el) {
     }));
     return b;
   };
+  // 0.80.3 (the user's request): mileage logged on the work order and shown on the car (customer register / Vehicles).
+  const mileageValue = h('span', { class: 'inline' },
+    o.km != null ? h('span', {}, `${Number(o.km).toLocaleString('nb-NO')} km`) : h('span', { class: 'muted' }, 'Not recorded'),
+    o.km != null && o.km_at ? h('span', { class: 'muted small' }, `${fmtDate(o.km_at)}${o.km_by_name ? ` · ${o.km_by_name}` : ''}`) : null,
+    editable ? h('button', { class: 'link small no-print', type: 'button', onClick: async () => {
+      try {
+        const km = await askMileage(o, { skip: false });
+        if (km === undefined || km === o.km) return;
+        await api.patch(`/work-orders/${o.id}`, { km });
+        toast('Mileage saved', 'success');
+        await rerender();
+      } catch (e) { showError(e); }
+    } }, o.km != null ? 'Change' : 'Record mileage') : null);
   const actions = {
     open: [status('done', '✓ Work done', 'btn primary'), status('cancelled', 'Cancel work order', 'link danger', 'Cancel this work order?')],
     in_progress: [status('done', '✓ Work done', 'btn primary'), status('open', 'Back to open', 'link'),
@@ -630,7 +681,7 @@ export async function workOrderView(el, [id], host = el) {
       h('dl', { class: 'kv' },
         row('Car', carValue),
         row('Customer', custValue),
-        row('Mileage', o.km != null && `${Number(o.km).toLocaleString('nb-NO')} km`),
+        row('Mileage', mileageValue),
         row('Job type', o.job_type_id && h('span', { class: 'inline' },
           h('span', { class: 'pl-swatch', style: `background:${o.job_type_color}` }),
           h('span', { translate: 'no' }, jobTypeName({ name: o.job_type_name, name_no: o.job_type_name_no })))),

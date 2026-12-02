@@ -546,7 +546,14 @@ def get_car(car_id: int, conn=Depends(get_conn), _staff=Depends(require_register
     events = conn.execute(EVENTS_SELECT + """ WHERE e.car_id = %s
                           OR e.order_id IN (SELECT id FROM parts_orders WHERE car_id = %s)
                           ORDER BY e.created_at DESC LIMIT 100""", (car_id, car_id)).fetchall()
-    return {**car, "owners": owners, "orders": orders, "events": _names(conn, events)}
+    # 0.80.3 (the user's request): the mileage recorded on the car's work orders, newest first; the first is the
+    # car's latest mileage on its info card.
+    mileage = conn.execute(
+        """SELECT w.km, w.km_at AS at, w.id AS work_order_id, w.number AS work_order_number, s.name AS by_name
+             FROM work_orders w LEFT JOIN staff s ON s.id = w.km_by
+            WHERE w.customer_car_id = %s AND w.km IS NOT NULL AND w.status <> 'cancelled'
+            ORDER BY w.km_at DESC NULLS LAST, w.id DESC LIMIT 50""", (car_id,)).fetchall()
+    return {**car, "owners": owners, "orders": orders, "events": _names(conn, events), "mileage": mileage}
 
 
 @router.put("/customer-cars/{car_id}")
