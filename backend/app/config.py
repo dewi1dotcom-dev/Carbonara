@@ -123,11 +123,6 @@ SETTINGS: tuple[Setting, ...] = (
             help="Shown on the rental privacy notice."),
     Setting("rental_address", "Postal address", "Rental cars",
             help="Shown on the rental privacy notice."),
-    # Summer / winter wheels warnings (common.tyre_warning)
-    Setting("tyre_region", "Studded tyre region", "Wheels", default="south", choices=("south", "north"),
-            help="The studded tyre season for the summer / winter wheels warnings. South and Central Norway: "
-                 "1 November to the first Sunday after Easter Monday. Nordland, Troms and Finnmark: "
-                 "16 October to 30 April."),
     # HTTPS: the address staff type at this location; the caddy container makes its certificate for it
     # (caddyhost.py → caddy/start.sh). Saved here, it survives redeploys; the env var is the stack fallback.
     Setting("carbonara_host", "Server address", "HTTPS", pattern=HOST_PATTERN,
@@ -161,6 +156,12 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("recall_check_days", "Check cars in storage for recalls every (days)", "Modules", int, 30, min=1, max=365,
             help="Also checked after the arrival inspection and when a PDI is booked. Only cars whose make has a "
                  "recall source (Settings → Recall sources) are checked."),
+    # Summer / winter wheels warnings (common.tyre_warning); under Modules since 0.80.2 (the user's request; the
+    # "Wheels" card of its own is gone).
+    Setting("tyre_region", "Studded tyre region", "Modules", default="south", choices=("south", "north"),
+            help="The studded tyre season for the summer / winter wheels warnings. South and Central Norway: "
+                 "1 November to the first Sunday after Easter Monday. Nordland, Troms and Finnmark: "
+                 "16 October to 30 April."),
     # Customer register (routers/customers.py, 0.48.0). Can belong to another company than the car stock (e.g. the
     # workshop next door): its name is shown on the register and in the consent when a car is copied into it.
     Setting("customers_company", "Company name", "Customer register",

@@ -856,7 +856,7 @@ the server is LAN-only, so no customer phones / public internet).
   - **Modules (0.48.0):** `module_cars` / `module_workshop` / `module_rental` (on / off; see *Customer register + parts orders*),
     `module_hms` (0.68.0, default **off**; see *HSE / HMS*)
   - **Customer register (0.48.0):** company name, phone, e-mail, postal address (empty company = Company), first customer number
-  - **Wheels (0.29.0):** studded tyre region (`tyre_region` south / north; readable names via `CHOICE_LABEL` in `system.js`)
+  - **Wheels (0.29.0; under Modules since 0.80.2, no "Wheels" card any more):** studded tyre region (`tyre_region` south / north; readable names via `CHOICE_LABEL` in `system.js`)
   - **Data retention**
 - **Where a value comes from:** `settings.<name>` = DB `app_settings`, else env `NAME`, else
   default. Cached 20 s per process (the worker too). **Always read settings at call time;
@@ -2527,6 +2527,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.79.0 | **Diagnostic reports from a folder:** per brand, the worker checks a folder for new PDF reports (e.g. VDS / SIPS before and after), recognises them by words in the name / text / OCR, finds the work order by the VIN and files them under the right requirement (before / after from the name or the order); otherwise they wait on the new Diagnostic reports page (migration 075) |
 | 0.80.0 | Diagnostic reports: a filed report is renamed "reg. no. report før/etter date VIN" on the work order and in the folder (so a program's fixed file name works; waiting reports too), reports go on any open work order of the car (PDI, service) when no warranty / recall one fits, and files older than an adjustable number of days are deleted from the folder; System → Diagnostic reports; the worker's folder is now writable (migration 076) |
 | 0.80.1 | System page: "First parts order number" in a new Parts group, "First work order number" moved to Work orders, the Work hours group renamed "Working days and hours", Market data and Recalls (new on / off: `module_recalls`) under Modules; a search box on Settings and System. Customer page and customer car page: "+ New work order" (the work order dialog; on a customer's page their cars are offered first, `carChoices`) instead of "+ New parts order" (counter sales still start on the Parts orders page) |
+| 0.80.2 | System page: "Studded tyre region" moved under Modules; the "Wheels" card is gone |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
