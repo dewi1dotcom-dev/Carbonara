@@ -373,7 +373,7 @@ export async function customersView(el) {
     onPage: ({ page, size }) => { Object.assign(list, { page, size }); reload(); },
   };
   const draw = (data) => {
-    list.page = data.page || 1;
+    if (data.total && data.page > data.pages) { list.page = data.pages; reload(); return; }   // past the last page (an old link)
     listSlot.replaceChildren(tab === 'cars' ? carTable(data, paging) : customerTable(data, paging));
   };
   const reload = async () => {

@@ -2298,6 +2298,10 @@ ORM. Match the surrounding code. Comments explain *why*.
   · Next ▶ · Lines per page"; hidden when it all fits one page of 50). Filters / search go back to page 1. "Needs a look"
   on work orders is picked in Python, so that filter reads up to 2000 rows and pages them. The work order cards on car /
   customer pages still sort their own rows (first 20).
+  **Parts store (0.80.15):** `GET /parts` takes the same `page` / `size` / `sort` / `dir` (`PARTS_SORT`: number, name,
+  location, stock, price, price_inc). Without a sort it keeps the 0.64.0 order (exact / starting part number, then most
+  sold and most recently used; `sort` = "popular" in the answer), and the page offers "Most used first" to go back to it.
+  The part pickers on work orders / parts orders use that default order (first 12).
 - `ul.rows li` is a flex row (label left, buttons right). Wrap sentences mixing text and links
   in one `<span>`, or they split into columns.
 - A card built once must redraw dependent parts through a slot element + render function (see
@@ -2594,6 +2598,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.11 | Norwegian: "nybilklargjøring" → **"bilklargjøring"** everywhere (the PDI orders page, texts, notifications, order sheet / e-mail, the job type and PDI list item via migration 079), since not all cars are new |
 | 0.80.12 | The Vehicles page is called **"Cars in stock"** / **"Biler på lager"** (top menu, heading, back link, System → Teams / Modules, and texts that name the page); routes and the team menu key `vehicles` unchanged |
 | 0.80.13 | **Sortable, paged lists:** Work orders, Parts orders, Invoices, Customers and their cars show the newest on top; every column heading sorts the whole list (click again to flip); pages of 50 / 100 / 200 lines with Previous / Next |
+| 0.80.14 | Paged lists: a page past the end (an old link) jumps to the last page instead of showing an empty list. Verified live: all 64 sort column / direction combinations on the five lists, odd page sizes and unknown sort names fall back safely |
+| 0.80.15 | Parts store: sortable columns (part number, name, location, in stock, prices) over the whole list, pages of 50 / 100 / 200; the default stays "most used first" |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

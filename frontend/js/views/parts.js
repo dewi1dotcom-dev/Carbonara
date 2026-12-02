@@ -1,7 +1,10 @@
 // Parts store (delelager, 0.47.0): part numbers, names, prices ex / inc VAT, shelf locations and stock, with every
 // stock change in the part's history. Cost price, margin and stock value only for admins and the parts team (the team
 // with the "Parts" menu item; the server decides: `editor`). Server: routers/parts.py.
-import { api, append, busy, debounce, fmtDate, h, nameInput, openDialog, showError, toast, upperInput } from '../ui.js';
+import {
+  api, append, busy, debounce, fmtDate, h, listParams, listState, nameInput, openDialog, pager, showError, sortTable, toast,
+  upperInput,
+} from '../ui.js';
 
 const UNITS = ['pcs', 'set', 'l', 'm', 'kg'];
 const UNIT_NAME = { pcs: 'Pieces (pcs)', set: 'Sets (set)', l: 'Litres (l)', m: 'Metres (m)', kg: 'Kilograms (kg)' };
@@ -41,14 +44,17 @@ function stockBadge(p) {
 export async function partsView(el) {
   const saved = new URLSearchParams(location.hash.split('?')[1] || '');
   const state = { q: saved.get('q') || '', show: saved.get('show') || 'all', make: saved.get('make') || '' };
-  const query = () => {
+  const list = listState(saved, 'parts');   // page, lines per page, sort (0.80.15)
+  const query = (withList = true) => {
     const p = new URLSearchParams();
     if (state.q.trim()) p.set('q', state.q.trim());
     if (state.show !== 'all') p.set('show', state.show);
     if (state.make) p.set('make', state.make);
+    if (withList) listParams(list).forEach(([k, v]) => p.set(k, v));
     return p.toString();
   };
-  let data = await api.get(`/parts?${query()}`);
+  const apiQuery = () => `/parts?${query(false)}&page=${list.page}&size=${list.size}` + (list.sort ? `&sort=${list.sort}&dir=${list.dir}` : '');
+  let data = await api.get(apiQuery());
   const editor = data.editor;
 
   const search = h('input', { type: 'search', placeholder: 'Part number, name, location…', value: state.q, 'aria-label': 'Search parts' });
@@ -66,8 +72,9 @@ export async function partsView(el) {
     const q = query();
     if (!location.hash.startsWith('#/parts')) return; // the person has left the page
     history.replaceState(null, '', `#/parts${q ? `?${q}` : ''}`); // keeps the search on reload / back (no new render)
-    const fresh = await api.get(`/parts?${q}`);
+    const fresh = await api.get(apiQuery());
     if (my !== seq) return; // a newer search already answered
+    if (fresh.total && fresh.page > fresh.pages) { list.page = fresh.pages; return reload(); }   // past the last page
     data = fresh;
     draw();
   };
@@ -75,13 +82,17 @@ export async function partsView(el) {
   const draw = () => {
     makeSel.replaceChildren(h('option', { value: '' }, 'All makes'),
       ...data.makes.map((m) => h('option', { value: m, selected: m === state.make, translate: 'no' }, m)));
-    exportLink.href = `/api/parts/export?${query()}`;
+    exportLink.href = `/api/parts/export?${query(false)}`;
     statsSlot.replaceChildren(statsLine(data, (show) => { state.show = show; showSel.value = show; safeReload(); }));
-    listSlot.replaceChildren(partsTable(data, (id) => partDialog(id, data, safeReload)));
+    listSlot.replaceChildren(partsTable(data, (id) => partDialog(id, data, safeReload), {
+      onSort: (sort, dir) => { Object.assign(list, { sort, dir, page: 1 }); safeReload(); },
+      onPage: ({ page, size }) => { Object.assign(list, { page, size }); safeReload(); },
+      onPopular: () => { Object.assign(list, { sort: '', dir: '', page: 1 }); safeReload(); },
+    }));
   };
-  search.addEventListener('input', debounce(() => { state.q = search.value; safeReload(); }, 300));
-  showSel.addEventListener('change', () => { state.show = showSel.value; safeReload(); });
-  makeSel.addEventListener('change', () => { state.make = makeSel.value; safeReload(); });
+  search.addEventListener('input', debounce(() => { state.q = search.value; list.page = 1; safeReload(); }, 300));
+  showSel.addEventListener('change', () => { state.show = showSel.value; list.page = 1; safeReload(); });
+  makeSel.addEventListener('change', () => { state.make = makeSel.value; list.page = 1; safeReload(); });
 
   append(el,
     h('div', { class: 'page-head' },
@@ -118,9 +129,11 @@ function popularLine(p, days) {
     p.last_used ? h('span', { class: 'muted' }, `last used ${fmtDate(p.last_used, false)}`) : null);
 }
 
-function partsTable(data, open) {
-  if (!data.parts.length) return h('p', { class: 'empty' }, data.stats.parts ? 'No parts match.' : 'No parts yet.');
-  const rows = data.parts.map((p) => {
+function partsTable(data, open, { onSort, onPage, onPopular } = {}) {
+  if (!data.parts.length) {
+    return h('div', {}, h('p', { class: 'empty' }, data.stats.parts ? 'No parts match.' : 'No parts yet.'), pager(data, 'parts', onPage));
+  }
+  const row = (p) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', {}, h('span', { class: 'mono', translate: 'no' }, p.part_number)),
       h('td', {}, h('span', { translate: 'no' }, p.name),
@@ -134,15 +147,27 @@ function partsTable(data, open) {
     tr.addEventListener('click', () => open(p.id));
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(p.id); });
     return tr;
-  });
+  };
+  const table = h('table', { class: 'price-table parts-table' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Part number'), h('th', {}, 'Name'), h('th', {}, 'Location'),
+      h('th', { class: 'num' }, 'In stock'), h('th', { class: 'num col-ex' }, 'Price ex VAT'), h('th', { class: 'num' }, 'Price inc VAT'))),
+    h('tbody'));
+  // 0.80.15: a heading sorts the whole list on the server; without one, the popular parts first (0.64.0).
+  sortTable(table, data.parts, row, [
+    { name: 'number', v: (p) => p.part_key },
+    { name: 'name', v: (p) => p.name },
+    { name: 'location', v: (p) => p.location },
+    { name: 'stock', v: (p) => Number(p.quantity), first: 'desc' },
+    { name: 'price', v: (p) => Number(p.sale_price), first: 'desc' },
+    { name: 'price_inc', v: (p) => Number(p.sale_price_inc), first: 'desc' },
+  ], { store: 'parts', server: onSort ? { sort: data.sort, dir: data.dir, onSort } : null });
+  const popular = data.sort === 'popular';
   return h('div', {},
-    h('p', { class: 'muted small' }, 'The most sold and most recently used parts are listed first.'),
-    h('div', { class: 'table-wrap' }, h('table', { class: 'price-table parts-table' },
-      h('thead', {}, h('tr', {}, h('th', {}, 'Part number'), h('th', {}, 'Name'), h('th', {}, 'Location'),
-        h('th', { class: 'num' }, 'In stock'), h('th', { class: 'num col-ex' }, 'Price ex VAT'), h('th', { class: 'num' }, 'Price inc VAT'))),
-      h('tbody', {}, rows))),
-    data.total > data.parts.length
-      ? h('p', { class: 'muted small' }, `Showing the first ${data.parts.length} of ${data.total}. Search to narrow it down.`) : null);
+    h('p', { class: 'muted small' }, popular ? 'The most sold and most recently used parts are listed first. Click a column heading to sort by it.'
+      : h('span', {}, h('span', {}, 'Sorted by the column you chose.'), ' ',
+        h('button', { class: 'link', type: 'button', onClick: onPopular }, 'Most used first'))),
+    h('div', { class: 'table-wrap' }, table),
+    pager(data, 'parts', onPage));
 }
 
 // ---------------------------------------------------------------- one part

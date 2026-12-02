@@ -40,7 +40,7 @@ export async function invoicesView(el) {
     const data = await api.get(`/invoices?show=${state.show}&q=${encodeURIComponent(state.q)}&page=${list.page}&size=${list.size}`
       + (list.sort ? `&sort=${list.sort}&dir=${list.dir}` : ''));
     if (my !== seq) return;
-    list.page = data.page;
+    if (data.total && data.page > data.pages) { list.page = data.pages; return load(); }   // past the last page (an old link)
     listSlot.replaceChildren(table(data, {
       onSort: (sort, dir) => { Object.assign(list, { sort, dir, page: 1 }); reload(); },
       onPage: ({ page, size }) => { Object.assign(list, { page, size }); reload(); },

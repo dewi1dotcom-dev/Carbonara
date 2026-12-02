@@ -967,6 +967,8 @@ const NO = {
     'Sjekk for tilbakekallinger på biler på lager og på arbeidsordrer, åpne tilbakekallinger på «I dag», bilklargjøringen og bilen, og Innstillinger → Kilder for tilbakekallinger. Av skjuler alt dette; tilbakekallingene og sjekkene beholdes.',
   'Car note': 'Merknad om bilen',
   'Sort': 'Sorter', 'Lines per page': 'Linjer per side', 'Next ▶': 'Neste ▶',
+  'The most sold and most recently used parts are listed first. Click a column heading to sort by it.': 'De mest solgte og sist brukte delene vises først. Klikk på en kolonneoverskrift for å sortere etter den.',
+  'Sorted by the column you chose.': 'Sortert etter kolonnen du valgte.', 'Most used first': 'Mest brukte først',
   // Work hours: key figures (0.80.10)
   'Key figures': 'Nøkkeltall', 'At work': 'På jobb', 'Utilisation': 'Belegg', 'Invoiced hours': 'Fakturerte timer',
   'Efficiency': 'Effektivitet', 'Paid by customer': 'Betalt av kunde', 'Not invoiced yet': 'Ikke fakturert ennå',

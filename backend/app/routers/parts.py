@@ -24,7 +24,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from ..auth import require_staff
-from ..common import bad_request, cap_name, conflict, not_found, patch_fields, update_row
+from ..common import bad_request, cap_name, conflict, not_found, order_by, page_out, paging, patch_fields, update_row
 from ..db import get_conn
 
 router = APIRouter(tags=["parts"])
@@ -136,23 +136,31 @@ def _where(q: str, show: str, make: str) -> tuple[list[str], list]:
 
 @router.get("/parts")
 def list_parts(request: Request, q: str = "", show: Literal["all", "stock", "low", "out"] = "all", make: str = "",
+               page: int = 1, size: int = 50, sort: Optional[str] = None, dir: Optional[str] = None,
                conn=Depends(get_conn)):
     editor = _editor(request.state.staff)
     where, params = _where(q, show, make)
     qk = part_key(q.strip()) if len(q.split()) == 1 else ""
-    # 0.64.0: after an exact / starting part number, the popular parts first: most sold in the last 90 days, then the
-    # most recently used (sold or looked up), then by part number.
+    size, offset, page = paging(page, size)   # 0.80.15: pages of 50 / 100 / 200
+    if sort in PARTS_SORT:   # a column chosen (a heading clicked): that order for the whole list
+        order, sort, dir = order_by(sort, dir, PARTS_SORT, "number", "p.part_key")
+        order_params = []
+    else:
+        # 0.64.0 (the default): after an exact / starting part number, the popular parts first: most sold in the last
+        # 90 days, then the most recently used (sold or looked up), then by part number.
+        order = ("(p.part_key = %s) DESC, (%s <> '' AND p.part_key LIKE %s) DESC, greatest(coalesce(s.n, 0), 0) DESC, "
+                 "greatest(p.looked_up_at, s.at) DESC NULLS LAST, p.part_key")
+        order_params, sort, dir = [qk, qk, qk + "%"], "popular", "desc"
+    total = conn.execute(f"SELECT count(*) AS n FROM parts p WHERE {' AND '.join(where)}", params).fetchone()["n"]
     rows = conn.execute(
         f"""WITH sold AS (SELECT part_id, sum(-change) AS n, max(created_at) AS at FROM part_movements
                            WHERE kind IN ('out', 'order', 'order_return') AND created_at > now() - interval '{POPULAR_DAYS} days'
                            GROUP BY part_id)
-            SELECT {PART_COLS}, {RESERVED_SQL} AS reserved, count(*) OVER () AS total,
+            SELECT {PART_COLS}, {RESERVED_SQL} AS reserved,
                    greatest(coalesce(s.n, 0), 0) AS sold_recent, greatest(p.looked_up_at, s.at) AS last_used
               FROM parts p LEFT JOIN sold s ON s.part_id = p.id WHERE {' AND '.join(where)}
-             ORDER BY (p.part_key = %s) DESC, (%s <> '' AND p.part_key LIKE %s) DESC,
-                      greatest(coalesce(s.n, 0), 0) DESC, greatest(p.looked_up_at, s.at) DESC NULLS LAST, p.part_key
-             LIMIT {LIST_LIMIT}""",
-        [*params, qk, qk, qk + "%"]).fetchall()
+             ORDER BY {order} LIMIT %s OFFSET %s""",
+        [*params, *order_params, size, offset]).fetchall()
     stats = conn.execute(
         """SELECT count(*) AS parts,
                   count(*) FILTER (WHERE min_quantity > 0 AND quantity <= min_quantity) AS low,
@@ -168,13 +176,24 @@ def list_parts(request: Request, q: str = "", show: Literal["all", "stock", "low
             GROUP BY lower(make) ORDER BY lower(min(make))""").fetchall()]
     return {
         "parts": [_out(r, editor) for r in rows],
-        "total": rows[0]["total"] if rows else 0,
-        "limit": LIST_LIMIT,
+        "limit": size,
+        **page_out(total, size, page, sort, dir),
         "stats": stats,
         "makes": makes,
         "editor": editor,
         "popular_days": POPULAR_DAYS,
     }
+
+
+# The parts list's sortable columns (0.80.15). Default (no column chosen): the popular parts first, as before.
+PARTS_SORT = {
+    "number": "p.part_key",
+    "name": "lower(p.name)",
+    "location": "lower(p.location)",
+    "stock": "p.quantity",
+    "price": "p.sale_price",
+    "price_inc": "p.sale_price * (1 + coalesce(p.vat_rate, 25) / 100)",
+}
 
 
 def looked_up(conn, part_id: int) -> None:

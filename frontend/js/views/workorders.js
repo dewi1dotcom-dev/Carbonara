@@ -54,7 +54,7 @@ export async function workOrdersView(el) {
     const data = await api.get(`/work-orders?show=${state.show}&q=${encodeURIComponent(state.q)}&page=${list.page}&size=${list.size}`
       + (list.sort ? `&sort=${list.sort}&dir=${list.dir}` : ''));
     if (my !== seq) return;
-    list.page = data.page;   // past the last page: the server gives the last one
+    if (data.total && data.page > data.pages) { list.page = data.pages; return load(); }   // past the last page (an old link)
     listSlot.replaceChildren(ordersTable(data, {
       onSort: (sort, dir) => { Object.assign(list, { sort, dir, page: 1 }); reload(); },
       onPage: ({ page, size }) => { Object.assign(list, { page, size }); reload(); },
