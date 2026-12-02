@@ -1239,3 +1239,7 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 /* The mechanic's reply on the invoice (0.80.4): "Utført arbeid" under the lines, as on the PDF. */
 .inv-work-done { margin: .8rem 0 1rem; }
 .inv-work-done p { margin: .2rem 0 0; }
+
+/* Work hours (0.80.8): * after a day / time changed afterwards; the work hours reminder bars over every page. */
+.edited-mark { color: var(--link); font-weight: 700; margin-left: .2em; cursor: help; }
+.hours-orders { margin-top: .8rem; }

@@ -1,7 +1,7 @@
 """Work hours (0.49.0): start and end of each person's working day, and the clock on work orders.
 
-- Everyone starts / ends their own day and stops their own clock (⏱ in the top bar, `/hours/me`). They see only
-  today's state; **only admins see the hours** (`/hours` list, corrections, export).
+- Everyone starts / ends their own day and stops their own clock (⏱ in the top bar, `/hours/me`). Admins see and
+  correct everyone's hours (`/hours` list, corrections, export); since 0.80.8 everyone else sees their own, read-only.
 - Breaks: the System page's fixed breaks are copied onto the day when it starts; an admin can change one day's breaks.
   They are taken off the worked time and off the time on work orders (worktime.py).
 - One running clock per person (unique index); ending the day stops it. Work days are deleted after retention_years
@@ -73,7 +73,7 @@ def _day_out(conn, row: dict) -> dict:
         "breaks": list(row["breaks"]), "note": row.get("note"),
         "worked_seconds": worktime.worked_seconds(row["started_at"], row["ended_at"], breaks_for),
         "break_seconds": worktime.break_seconds(row["started_at"], row["ended_at"] or datetime.now(OSLO), breaks_for),
-        "edited_at": row.get("edited_at"),
+        "edited_at": row.get("edited_at"), "edited_by": row.get("edited_by"),
     }
 
 
@@ -85,16 +85,68 @@ RUNNING_SELECT = """SELECT t.id, t.started_at, t.work_order_id, w.number, w.titl
                      WHERE t.staff_id = %s AND t.ended_at IS NULL"""
 
 
+# --------------------------------------------------------------------------- #
+# Within working hours (0.80.8, the user's rules): everyone starts and ends their day within their working hours
+# (their own work period, 👤 → Notifications, else the System page's working day; working days only).
+# - logged in during working hours without a started day → a reminder bar (`remind_start`);
+# - "End my day" more than LATE_END_MINUTES after the end of working hours → the browser asks: now, the end of
+#   working hours, or another time (`POST /hours/day/end` {end});
+# - a day not ended (`open_days`) or a clock left running from an earlier day (`stale_clock`) → asked the next time
+#   the person opens Carbonara: when did the work end (`/hours/close-day`, `/hours/close-clock`).
+# Times set that way are marked as changed afterwards (edited_at / edited_by = the person), shown with * on #/hours.
+# --------------------------------------------------------------------------- #
+
+LATE_END_MINUTES = 60
+
+
+def _period(conn, staff_id: int) -> tuple[int, int]:
+    from ..push import work_period   # push imports nothing from here
+    row = conn.execute("SELECT push_prefs FROM staff WHERE id = %s", (staff_id,)).fetchone() or {}
+    return work_period({"push_prefs": row.get("push_prefs")})
+
+
+def _at(day: date, minutes: int) -> datetime:
+    return datetime.combine(day, datetime.min.time(), OSLO) + timedelta(minutes=minutes)
+
+
+def _hhmm(minutes: int) -> str:
+    minutes = max(0, min(minutes, 23 * 60 + 59))   # a suggestion after a start just before midnight stays valid
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
 @router.get("/hours/me")
 def my_state(conn=Depends(get_conn), staff=Depends(require_staff)):
-    """Today's state for the ⏱ button: day started / ended, the running work order clock. No history."""
-    row = conn.execute("SELECT * FROM work_days WHERE staff_id = %s AND day = %s",
-                       (staff["id"], worktime.today())).fetchone()
+    """Today's state for the ⏱ button: day started / ended, the running work order clock, and what needs an answer
+    (reminder to start, earlier days not ended, a clock left running). No history."""
+    today = worktime.today()
+    row = conn.execute("SELECT * FROM work_days WHERE staff_id = %s AND day = %s", (staff["id"], today)).fetchone()
     running = conn.execute(RUNNING_SELECT, (staff["id"],)).fetchone()
+    start_min, end_min = _period(conn, staff["id"])
+    now = datetime.now(OSLO)
+    working_day = worktime.is_working_day(today)
+    stale = None
     if running:
-        running["start"] = local(running.pop("started_at"))
+        started = running.pop("started_at")
+        running["start"] = local(started)
+        sday = started.astimezone(OSLO).date()
+        if sday < today:   # left running from an earlier day
+            stale = {**running, "suggested_end": _hhmm(max(end_min, started.astimezone(OSLO).hour * 60
+                                                            + started.astimezone(OSLO).minute + 1)),
+                     "day": sday.isoformat()}
+    open_days = []
+    for d in conn.execute("SELECT * FROM work_days WHERE staff_id = %s AND day < %s AND ended_at IS NULL "
+                          "ORDER BY day", (staff["id"], today)).fetchall():
+        s = d["started_at"].astimezone(OSLO)
+        open_days.append({"id": d["id"], "day": d["day"].isoformat(), "start": local(d["started_at"]),
+                          "suggested_end": _hhmm(max(end_min, s.hour * 60 + s.minute + 1))})
+    mins = now.hour * 60 + now.minute
     return {"enabled": enabled(), "day": _day_out(conn, row) if row else None, "running": running,
-            "default_breaks": worktime.default_breaks()}
+            "default_breaks": worktime.default_breaks(),
+            "period": {"start": _hhmm(start_min), "end": _hhmm(end_min)}, "working_day": working_day,
+            "remind_start": enabled() and working_day and not row and start_min <= mins < end_min,
+            "late_end": enabled() and bool(row) and not (row or {}).get("ended_at")
+                        and mins > end_min + LATE_END_MINUTES,
+            "open_days": open_days if enabled() else [], "stale_clock": stale}
 
 
 @router.post("/hours/day/start")
@@ -104,19 +156,94 @@ def day_start(conn=Depends(get_conn), staff=Depends(require_staff)):
     return my_state(conn, staff)
 
 
+class EndIn(BaseModel):
+    end: Optional[str] = None   # "hh:mm" today, earlier than now (asked when ending late); None = now
+
+
 @router.post("/hours/day/end")
-def day_end(conn=Depends(get_conn), staff=Depends(require_staff)):
+def day_end(body: Optional[EndIn] = None, conn=Depends(get_conn), staff=Depends(require_staff)):
     _require_enabled()
     row = conn.execute("SELECT * FROM work_days WHERE staff_id = %s AND day = %s FOR UPDATE",
                        (staff["id"], worktime.today())).fetchone()
     if not row or row["ended_at"]:
         raise conflict("Your working day hasn't been started today")
     now = datetime.now(OSLO)
-    stop_running(conn, staff["id"], now)
-    if now - row["started_at"] < timedelta(minutes=1):
+    at, edited = now, False
+    if body and (body.end or "").strip():
+        at = _end_time(row["day"], body.end, row["started_at"])
+        edited = at < now - timedelta(minutes=1)
+    stop_running(conn, staff["id"], at)
+    if at - row["started_at"] < timedelta(minutes=1):
         conn.execute("DELETE FROM work_days WHERE id = %s", (row["id"],))  # started by mistake
+    elif edited:   # an end time chosen afterwards: marked * on #/hours
+        conn.execute("UPDATE work_days SET ended_at = %s, edited_at = now(), edited_by = %s WHERE id = %s",
+                     (at, staff["id"], row["id"]))
     else:
-        conn.execute("UPDATE work_days SET ended_at = %s WHERE id = %s", (now, row["id"]))
+        conn.execute("UPDATE work_days SET ended_at = %s WHERE id = %s", (at, row["id"]))
+    return my_state(conn, staff)
+
+
+def _end_time(day: date, hhmm: str, started: datetime) -> datetime:
+    """An end time chosen afterwards: on that day, after the start, not in the future."""
+    try:
+        at = worktime.parse_local(day.isoformat(), hhmm)
+    except ValueError as exc:
+        raise bad_request(str(exc))
+    if at <= started:
+        raise bad_request("The end must be after the start")
+    if at > datetime.now(OSLO):
+        raise bad_request("The end can't be later than now")
+    return at
+
+
+class CloseIn(BaseModel):
+    id: int
+    end: str   # "hh:mm" on that day
+
+
+@router.post("/hours/close-day")
+def close_day(body: CloseIn, conn=Depends(get_conn), staff=Depends(require_staff)):
+    """A day of mine from an earlier date that wasn't ended: when did the work end (marked as changed afterwards).
+    A clock of mine still running from that day stops at the same time, unless it started later."""
+    row = conn.execute("SELECT * FROM work_days WHERE id = %s AND staff_id = %s FOR UPDATE",
+                       (body.id, staff["id"])).fetchone()
+    if not row:
+        raise not_found("Work day")
+    if row["ended_at"]:
+        return my_state(conn, staff)
+    at = _end_time(row["day"], body.end, row["started_at"])
+    conn.execute("UPDATE work_days SET ended_at = %s, edited_at = now(), edited_by = %s WHERE id = %s",
+                 (at, staff["id"], row["id"]))
+    clock = conn.execute("SELECT id, started_at FROM work_time WHERE staff_id = %s AND ended_at IS NULL FOR UPDATE",
+                         (staff["id"],)).fetchone()
+    if clock and clock["started_at"].astimezone(OSLO).date() == row["day"] and clock["started_at"] < at:
+        conn.execute("UPDATE work_time SET ended_at = %s, edited_at = now(), edited_by = %s WHERE id = %s",
+                     (at, staff["id"], clock["id"]))
+    return my_state(conn, staff)
+
+
+class CloseClockIn(BaseModel):
+    id: int
+    day: Optional[str] = None   # ISO date; default the day the clock started
+    end: str
+
+
+@router.post("/hours/close-clock")
+def close_clock(body: CloseClockIn, conn=Depends(get_conn), staff=Depends(require_staff)):
+    """My clock on a work order left running from an earlier day: when did the work end."""
+    row = conn.execute("SELECT * FROM work_time WHERE id = %s AND staff_id = %s FOR UPDATE",
+                       (body.id, staff["id"])).fetchone()
+    if not row:
+        raise not_found("Time entry")
+    if row["ended_at"]:
+        return my_state(conn, staff)
+    try:
+        day = date.fromisoformat(body.day) if body.day else row["started_at"].astimezone(OSLO).date()
+    except ValueError:
+        raise bad_request("Check the dates")
+    at = _end_time(day, body.end, row["started_at"])
+    conn.execute("UPDATE work_time SET ended_at = %s, edited_at = now(), edited_by = %s WHERE id = %s",
+                 (at, staff["id"], row["id"]))
     return my_state(conn, staff)
 
 
@@ -154,15 +281,17 @@ def _report(conn, d1: date, d2: date, staff_id: Optional[int]) -> list[dict]:
              WHERE t.started_at >= %s AND t.started_at < %s{who.replace('staff_id', 't.staff_id')}
              ORDER BY t.started_at""", (lo, hi, *([staff_id] if staff_id else []))).fetchall()
     ids = {r["staff_id"] for r in days} | {r["staff_id"] for r in entries}
+    editors = {r["edited_by"] for r in days + entries if r.get("edited_by")}   # * changed afterwards (0.80.8)
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM staff WHERE id = ANY(%s)",
-                                                      (list(ids),)).fetchall()}
+                                                      (list(ids | editors),)).fetchall()}
     people: dict[int, dict] = {}
     for sid in ids:
         people[sid] = {"staff_id": sid, "name": names.get(sid, "?"), "days": {}, "worked_seconds": 0,
                        "order_seconds": 0}
     for r in days:
         p = people[r["staff_id"]]
-        p["days"][r["day"]] = {**_day_out(conn, r), "entries": [], "order_seconds": 0}
+        p["days"][r["day"]] = {**_day_out(conn, r), "entries": [], "order_seconds": 0,
+                               "edited_by_name": names.get(r["edited_by"]) if r.get("edited_by") else None}
     breaks_cache: dict[int, worktime.BreaksFor] = {}
     for t in entries:
         p = people[t["staff_id"]]
@@ -173,7 +302,9 @@ def _report(conn, d1: date, d2: date, staff_id: Optional[int]) -> list[dict]:
         secs = worktime.worked_seconds(t["started_at"], t["ended_at"], bf)
         day["entries"].append({"id": t["id"], "work_order_id": t["work_order_id"], "number": t["number"],
                                "title": t["title"], "start": local(t["started_at"]), "end": local(t["ended_at"]),
-                               "seconds": secs, "note": t["note"], "running": t["ended_at"] is None})
+                               "seconds": secs, "note": t["note"], "running": t["ended_at"] is None,
+                               "edited_at": t.get("edited_at"),
+                               "edited_by_name": names.get(t["edited_by"]) if t.get("edited_by") else None})
         day["order_seconds"] += secs
     out = []
     for p in people.values():
@@ -186,10 +317,15 @@ def _report(conn, d1: date, d2: date, staff_id: Optional[int]) -> list[dict]:
 
 @router.get("/hours")
 def hours_report(start: Optional[str] = None, end: Optional[str] = None, staff_id: Optional[int] = None,
-                 conn=Depends(get_conn), _admin=Depends(require_admin)):
+                 conn=Depends(get_conn), me=Depends(require_staff)):
+    """Admins: everyone's hours. Everyone else (0.80.8, the user's request): only their own, read-only."""
     d1, d2 = _range(start, end)
-    staff = conn.execute("SELECT id, name FROM staff WHERE deleted_at IS NULL AND active ORDER BY lower(name)").fetchall()
-    return {"start": d1, "end": d2, "people": _report(conn, d1, d2, staff_id), "staff": staff,
+    admin = bool(me.get("is_admin"))
+    if not admin:
+        staff_id = me["id"]
+    staff = (conn.execute("SELECT id, name FROM staff WHERE deleted_at IS NULL AND active ORDER BY lower(name)").fetchall()
+             if admin else [{"id": me["id"], "name": me["name"]}])
+    return {"start": d1, "end": d2, "people": _report(conn, d1, d2, staff_id), "staff": staff, "admin": admin,
             "default_breaks": worktime.default_breaks(), "enabled": enabled()}
 
 
@@ -199,17 +335,20 @@ def _hours(seconds: int) -> str:
 
 @router.get("/hours/export")
 def hours_export(start: Optional[str] = None, end: Optional[str] = None, staff_id: Optional[int] = None,
-                 conn=Depends(get_conn), _admin=Depends(require_admin)):
-    """CSV for payroll (semicolons, decimal commas, BOM: opens in Excel)."""
+                 conn=Depends(get_conn), me=Depends(require_staff)):
+    """CSV for payroll (semicolons, decimal commas, BOM: opens in Excel). Non-admins: their own hours only."""
     d1, d2 = _range(start, end)
+    if not me.get("is_admin"):
+        staff_id = me["id"]
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["Name", "Date", "Start", "End", "Breaks", "Hours worked", "Hours on work orders", "Note"])
+    w.writerow(["Name", "Date", "Start", "End", "Breaks", "Hours worked", "Hours on work orders", "Note",
+                "Changed afterwards"])
     for p in _report(conn, d1, d2, staff_id):
         for d in p["days"]:
             w.writerow([p["name"], d["day"].strftime("%d.%m.%Y"), (d["start"] or "")[11:], (d["end"] or "")[11:],
                         ", ".join(d["breaks"]), _hours(d["worked_seconds"]), _hours(d["order_seconds"]),
-                        (d["note"] or "").replace("\n", " ")])
+                        (d["note"] or "").replace("\n", " "), "*" if d.get("edited_at") else ""])
         w.writerow([p["name"], "Total", "", "", "", _hours(p["worked_seconds"]), _hours(p["order_seconds"]), ""])
     name = f"work-hours-{d1.isoformat()}-{d2.isoformat()}.csv"
     return Response("﻿" + buf.getvalue(), media_type="text/csv; charset=utf-8",

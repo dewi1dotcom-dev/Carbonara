@@ -45,7 +45,7 @@ export const session = { me: null };
 /** Does the user's team give them this top menu item? (server: auth.menu_for; Today and private messages always.)
  *  Only hides menu items and blocks pages in the app; the server doesn't lock the data. */
 export const canSee = (nav) => !session.me || nav === 'today' || nav === 'messages' || nav === 'notes'
-  || (nav === 'hours' && !!session.me.is_admin) // #/hours: work hours, admins only (not a menu item)
+  || nav === 'hours' // #/hours: admins see everyone's work hours, others their own (0.80.8; not a menu item)
   || (session.me.menu ?? []).includes(nav);
 
 export const api = {

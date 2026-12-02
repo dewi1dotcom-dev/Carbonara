@@ -404,7 +404,7 @@ frontend/               no build step; plain ES modules
   Today and Settings) · `#/kiosk` (staff preview of the kiosk form).
 - **Parts store:** `#/parts` (top menu "Parts" / "Delelager"; filters in the hash, e.g. `#/parts?q=…&show=low`).
 - **Customers:** `#/customers` · `#/customers/:id` · `#/customer-cars/:id` (nav `customers`). **Parts orders:** `#/parts-orders` · `#/parts-orders/:id` (nav `parts`).
-- **Work orders:** `#/work-orders` · `#/work-orders/:id` · `#/parts-import/:id` (a web shop cart from Sidekick, 0.76.0) (nav `work_orders`). **Invoices:** `#/invoices` · `#/invoices/:id` (nav `work_orders`). **Planner:** `#/planner?team=&start=&days=` (nav `planner`). **Work hours:** the ⏱ button (every user) · `#/hours` (admins only: `canSee('hours')`).
+- **Work orders:** `#/work-orders` · `#/work-orders/:id` · `#/parts-import/:id` (a web shop cart from Sidekick, 0.76.0) (nav `work_orders`). **Invoices:** `#/invoices` · `#/invoices/:id` (nav `work_orders`). **Planner:** `#/planner?team=&start=&days=` (nav `planner`). **Work hours:** the ⏱ button (every user) · `#/hours` (admins: everyone; others: their own since 0.80.8).
 - **Private messages:** `#/messages` (people) · `#/messages/:staffId` (conversation); the 💬 button in the top bar, every
   user whatever the team (`canSee` always allows `messages`).
 - **My notes:** the 📝 panel (any page) · `#/notes` (the same as a page; reminder notifications open it); `canSee` always
@@ -1651,6 +1651,19 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
     days (start, end, breaks, worked, on work orders; "Not ended" days marked) with the work order entries under each day;
     "+ Add a day", change / delete a day (`/hours/days`), change entries; "⬇ Export (CSV)" for payroll (`GET /hours/export`;
     semicolons, decimal hours with comma, BOM). Max 62 days per view.
+  - **Within working hours (0.80.8, the user's rules):** working hours = the person's own work period (👤 →
+    Notifications, `push.work_period`), else System → Working days and hours; working days only (`is_working_day`).
+    `GET /hours/me` adds `period`, `remind_start` (inside working hours, day not started → ⏱ bar "You haven't started your
+    working day" + "▶ Start my day" over every page, `hoursBars` / `hoursNotifyEl` in `app.js`), `late_end` (more than
+    `LATE_END_MINUTES` = 60 after the end → "End my day" asks: now / the end of working hours / another time,
+    `POST /hours/day/end {end}`), `open_days` (earlier days not ended) and `stale_clock` (a clock left running from an
+    earlier day): a bar + `closeDialog` (opened by itself once per tab and day, `sessionStorage carbonara.hoursAsked`)
+    asks when the work ended (`POST /hours/close-clock`, `/hours/close-day`; closing a day also stops a clock of that
+    day). Times set afterwards get `edited_at / edited_by` = the person. No push notification for these.
+  - **#/hours for everyone (0.80.8):** non-admins see their own hours read-only ("My work hours"; the server forces
+    `staff_id`, also in the CSV export), with "Work orders in this period" (time per work order). Every day / work order
+    time changed afterwards has a * (`editedMark`, tooltip who + when; `edited_by_name` from `_report`); the CSV has a
+    "Changed afterwards" column. Corrections stay admin-only.
   - **Retention:** the worker deletes `work_days` older than `retention_years` (`hours.purge_old_days`); `work_time` stays
     with the work order.
 
@@ -2547,6 +2560,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.5 | Fix: parts orders of a work order on a car in stock (Vehicles) showed no car (a parts order can only point to a customer register car); `ORDERS_SELECT` and the parts order page now take the work order's car (reg. no., make / model, VIN, year), also in the search |
 | 0.80.6 | Car page (Vehicles): the "🛠 New work order" quick action removed (the PDI order fills that role for cars in stock); the Work orders card still shows when the car has work orders |
 | 0.80.7 | Work order page: the customer register car's note shown as "Car note" above Mileage (`car_note` in `GET /work-orders/{id}`), and a "📝 Car note" badge on the folded car line |
+| 0.80.8 | **Work hours within working hours:** a reminder bar when inside working hours without a started day; "End my day" more than an hour late asks for the right time; a day not ended or a clock left running is asked about the next time Carbonara is opened; * on everything changed afterwards on #/hours; everyone sees their own hours and work orders there |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

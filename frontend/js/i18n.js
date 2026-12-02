@@ -966,6 +966,21 @@ const NO = {
   'Recall checks of cars in stock and on work orders, open recalls on Today, the PDI and the car, and Settings → Recall sources. Off hides all of it; the recalls and checks are kept.':
     'Sjekk for tilbakekallinger på biler på lager og på arbeidsordrer, åpne tilbakekallinger på «I dag», nybilklargjøringen og bilen, og Innstillinger → Kilder for tilbakekallinger. Av skjuler alt dette; tilbakekallingene og sjekkene beholdes.',
   'Car note': 'Merknad om bilen',
+  // Work hours within working hours, own hours for everyone (0.80.8)
+  'My work hours': 'Mine arbeidstimer', 'Working day': 'Arbeidsdag', 'Enter the time': 'Skriv inn klokkeslettet',
+  'Working hours:': 'Arbeidstid:', 'Another time': 'Et annet klokkeslett', 'End at this time': 'Avslutt på dette klokkeslettet',
+  'Set the end time': 'Sett sluttiden', 'When did the work end?': 'Når sluttet arbeidet?',
+  'Your working hours end at': 'Arbeidstiden din slutter', 'It is now': 'Klokken er nå',
+  'Is that right, or did you finish earlier and forget to end your day?': 'Stemmer det, eller sluttet du tidligere og glemte å avslutte dagen?',
+  'Choose when the work ended. It is marked as changed afterwards in the work hours.': 'Velg når arbeidet sluttet. Det merkes som endret i etterkant i arbeidstimene.',
+  'when did you finish?': 'når sluttet du?', 'Clock on work order': 'Klokke på arbeidsordre', 'running since': 'gått siden',
+  'when did the work end?': 'når sluttet arbeidet?', 'An earlier working day or clock was not ended.': 'En tidligere arbeidsdag eller klokke ble ikke avsluttet.',
+  '* = changed afterwards (hover for who and when)': '* = endret i etterkant (hold musen over for hvem og når)',
+  'Start and end of each person’s day and the time on work orders. Breaks are taken off. Only administrators see everyone’s hours.':
+    'Start og slutt på hver persons arbeidsdag og tiden på arbeidsordrer. Pauser er trukket fra. Bare administratorer ser alles timer.',
+  'Your working days and the time you worked on work orders. Breaks are taken off. Ask an administrator to correct something.':
+    'Arbeidsdagene dine og tiden du har jobbet på arbeidsordrer. Pauser er trukket fra. Be en administrator om å rette noe.',
+  "The end can't be later than now": 'Slutten kan ikke være senere enn nå',
   // Internal notes, mechanic's reply on the invoice (0.80.4)
   'Internal notes': 'Interne notater', 'Internal notes changed': 'Interne notater endret', 'Save note': 'Lagre notat',
   'Notes for the staff: not shown to the customer': 'Notater for de ansatte: vises ikke for kunden',
@@ -2053,6 +2068,11 @@ const NO_PATTERNS = [
   ['Customer {n} added', 'Kunde {1} lagt til'], ['Customer register of {}', 'Kunderegister for {1}'],
   ['Showing the latest {n} of {n}. Search to find others.', 'Viser de siste {1} av {2}. Søk for å finne andre.'],
   ['Customer no. {n}', 'Kundenr. {1}'], ['Cars ({n})', 'Biler ({1})'], ['Owner since {}', 'Eier siden {1}'],
+  ['Yes, end at {}', 'Ja, avslutt {1}'], ['End at {}', 'Avslutt {1}'],
+  ['Your working day {} was not ended', 'Arbeidsdagen din {1} ble ikke avsluttet'],
+  ['The clock on work order #{n} is still running from an earlier day', 'Klokken på arbeidsordre #{1} går fortsatt fra en tidligere dag'],
+  ["You haven't started your working day (working hours {})", 'Du har ikke startet arbeidsdagen din (arbeidstid {1})'],
+  ['Changed afterwards {}', 'Endret i etterkant {1}'], ['Work orders in this period ({n})', 'Arbeidsordrer i perioden ({1})'],
   ['Earlier readings ({n})', 'Tidligere avlesninger ({1})'],
   ['Earlier cars ({n})', 'Tidligere biler ({1})'], ['Customer agreed {}', 'Kunden samtykket {1}'],
   ['Parts order #{n}', 'Delebestilling #{1}'], ['{n} line(s)', '{1} linje(r)'], ['({} reserved)', '({1} reservert)'],

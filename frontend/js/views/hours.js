@@ -1,7 +1,9 @@
 // Work hours (0.49.0): the ⏱ button (start / end my day, the running work order clock) and the admins' #/hours page.
 // Everyone starts and ends their own day; only admins see the hours (list, corrections, CSV export).
 // Breaks (System page → Work hours) are taken off the worked time on the server (worktime.py). Server: routers/hours.py.
-import { api, append, busy, canSee, dateInput, h, openDialog, osloTodayIso, session, showError, timeInput, toast } from '../ui.js';
+import {
+  api, append, busy, canSee, dateInput, fmtDate, h, openDialog, osloTodayIso, session, showError, timeInput, toast,
+} from '../ui.js';
 
 /** 8100 → "2 h 15 min", 2700 → "45 min". */
 export function fmtDuration(seconds) {
@@ -24,36 +26,127 @@ const changed = () => window.dispatchEvent(new Event('carbonara:clock-changed'))
 
 // ---------------------------------------------------------------- ⏱ in the top bar
 
+/** "End my day" (0.80.8, the user's rule): more than an hour after the end of working hours, ask whether ending now is
+ *  right, or end at the end of working hours / another time. Resolves the new state (unchanged when closed). */
+async function endDay(st) {
+  if (!st.late_end) return api.post('/hours/day/end');
+  const choice = await lateEndDialog(st);
+  if (choice === undefined) return st;
+  return api.post('/hours/day/end', choice ? { end: choice } : {});
+}
+
+/** Resolves null (end now), "hh:mm" (that time today) or undefined (closed). */
+function lateEndDialog(st) {
+  return new Promise((resolve) => {
+    let finished = false;
+    const finish = (v) => { if (finished) return; finished = true; resolve(v); close(); };
+    const now = new Date().toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Oslo' });
+    const other = timeInput({ value: st.period.end });
+    const body = h('div', {},
+      h('p', {}, h('span', {}, 'Your working hours end at'), ` ${st.period.end}. `, h('span', {}, 'It is now'), ` ${now}.`),
+      h('p', { class: 'muted small' }, 'Is that right, or did you finish earlier and forget to end your day?'),
+      h('div', { class: 'actions left' },
+        h('button', { class: 'btn primary', type: 'button', onClick: () => finish(null) }, `Yes, end at ${now}`),
+        h('button', { class: 'btn', type: 'button', onClick: () => finish(st.period.end) }, `End at ${st.period.end}`)),
+      h('div', { class: 'field' }, h('label', {}, 'Another time'), h('div', { class: 'inline' }, other,
+        h('button', { class: 'btn', type: 'button', onClick: () => {
+          if (!other.value) { toast('Enter the time', 'error'); return; }
+          finish(other.value);
+        } }, 'End at this time'))));
+    const { dialog, close } = openDialog('End my day', body);
+    dialog.addEventListener('close', () => finish(undefined));
+  });
+}
+
+/** A day not ended / a clock left running from an earlier day (0.80.8): when did the work end? Marked as changed
+ *  afterwards on #/hours. `done` runs after saving. */
+export function closeDialog(st, done) {
+  const day = (iso) => iso.slice(0, 10).split('-').reverse().join('.');
+  const c = st.stale_clock;
+  const clockEnd = c ? timeInput({ value: c.suggested_end, required: true }) : null;
+  const days = (st.open_days || []).map((d) => ({ d, input: timeInput({ value: d.suggested_end, required: true }) }));
+  const ok = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+  const form = h('form', {},
+    h('p', { class: 'muted small' }, 'Choose when the work ended. It is marked as changed afterwards in the work hours.'),
+    ...days.map(({ d, input }) => h('div', { class: 'field' },
+      h('label', {}, h('span', {}, 'Working day'), ` ${day(d.day)}, `, h('span', {}, 'started'), ` ${hhmm(d.start)}: `,
+        h('span', {}, 'when did you finish?')), input)),
+    c ? h('div', { class: 'field' },
+      h('label', {}, h('span', {}, 'Clock on work order'), ` #${c.number}`, c.title ? h('span', { translate: 'no' }, ` ${c.title}`) : null,
+        ', ', h('span', {}, 'running since'), ` ${day(c.start)} ${hhmm(c.start)}: `, h('span', {}, 'when did the work end?')),
+      clockEnd) : null,
+    h('div', { class: 'actions' }, ok));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if ([clockEnd, ...days.map((x) => x.input)].some((i) => i && !i.value)) { toast('Enter the time', 'error'); return; }
+    busy(ok, async () => {
+      if (c) await api.post('/hours/close-clock', { id: c.id, day: c.day, end: clockEnd.value });
+      for (const { d, input } of days) await api.post('/hours/close-day', { id: d.id, end: input.value });
+      close();
+      toast('Saved', 'success');
+      changed();
+      await done?.();
+    });
+  });
+  const { close } = openDialog('When did the work end?', form);
+}
+
+/** The reminder bars over every page (0.80.8): not started within working hours, a day not ended, a clock left
+ *  running. `refresh` redraws them. */
+export function hoursBars(st, refresh) {
+  if (!st) return [];
+  const bars = [];
+  if (st.open_days?.length || st.stale_clock) {
+    const what = st.open_days?.length
+      ? `Your working day ${st.open_days.map((d) => d.day.split('-').reverse().join('.')).join(', ')} was not ended`
+      : `The clock on work order #${st.stale_clock.number} is still running from an earlier day`;
+    bars.push(h('div', { class: 'notify-bar warn' }, h('span', {}, '⏱ ', what),
+      h('button', { class: 'btn primary small', type: 'button', onClick: () => closeDialog(st, refresh) }, 'Set the end time')));
+  }
+  if (st.remind_start) {
+    const b = h('button', { class: 'btn primary small', type: 'button' }, '▶ Start my day');
+    b.addEventListener('click', () => busy(b, async () => { await api.post('/hours/day/start'); changed(); await refresh(); }));
+    bars.push(h('div', { class: 'notify-bar' },
+      h('span', {}, '⏱ ', `You haven't started your working day (working hours ${st.period.start}–${st.period.end})`), b));
+  }
+  return bars;
+}
+
 /** The ⏱ panel: my day and my running clock. */
 export async function clockPanel() {
   let st;
   try { st = await api.get('/hours/me'); } catch (e) { showError(e); return; }
   const body = h('div');
   const { close } = openDialog('Work hours', body);
-  const act = (label, cls, path) => {
+  const act = (label, cls, run) => {
     const b = h('button', { class: cls, type: 'button' }, label);
     b.addEventListener('click', () => busy(b, async () => {
-      st = await api.post(path);
+      st = await run();
       changed();
       draw();
     }));
     return b;
   };
+  const post = (path) => () => api.post(path);
   const draw = () => {
     const day = st.day;
     const r = st.running;
     body.replaceChildren(...[
       !st.enabled ? h('div', { class: 'notice' }, 'Work hours are switched off (System page).') : null,
+      st.enabled && (st.open_days?.length || st.stale_clock) ? h('div', { class: 'notice warn' },
+        h('span', {}, 'An earlier working day or clock was not ended.'), ' ',
+        h('button', { class: 'link', type: 'button', onClick: () => { close(); closeDialog(st, () => changed()); } }, 'Set the end time')) : null,
       st.enabled ? h('section', { class: 'clock-box' },
         h('h3', {}, 'My working day'),
         !day ? h('p', { class: 'muted' }, 'Not started today.')
           : day.end ? h('p', {}, h('span', {}, 'Started'), ` ${hhmm(day.start)} · `, h('span', {}, 'ended'), ` ${hhmm(day.end)}`)
             : h('p', {}, h('span', {}, 'Started at'), ` ${hhmm(day.start)}`),
+        st.period ? h('p', { class: 'muted small' }, h('span', {}, 'Working hours:'), ` ${st.period.start}–${st.period.end}`) : null,
         day?.breaks?.length ? h('p', { class: 'muted small' }, h('span', {}, 'Breaks today:'), ` ${day.breaks.join(', ')}`) : null,
         h('div', { class: 'actions left' },
-          !day ? act('▶ Start my day', 'btn primary', '/hours/day/start')
-            : day.end ? act('▶ Start again', 'btn', '/hours/day/start')
-              : act('■ End my day', 'btn danger', '/hours/day/end'))) : null,
+          !day ? act('▶ Start my day', 'btn primary', post('/hours/day/start'))
+            : day.end ? act('▶ Start again', 'btn', post('/hours/day/start'))
+              : act('■ End my day', 'btn danger', () => endDay(st)))) : null,
       h('section', { class: 'clock-box' },
         h('h3', {}, 'Work order clock'),
         r ? h('p', {},
@@ -61,16 +154,15 @@ export async function clockPanel() {
           h('span', { translate: 'no' }, [r.title, [r.make, r.model].filter(Boolean).join(' '), r.registration_number].filter(Boolean).join(' · ')),
           h('span', { class: 'muted small block' }, h('span', {}, 'Running since'), ` ${hhmm(r.start)}`))
           : h('p', { class: 'muted' }, 'No clock running. Start it on a work order.'),
-        r ? h('div', { class: 'actions left' }, act('■ Stop clock', 'btn', '/hours/clock/stop')) : null),
+        r ? h('div', { class: 'actions left' }, act('■ Stop clock', 'btn', post('/hours/clock/stop'))) : null),
       h('div', { class: 'actions left' },
         canSee('work_orders') ? h('a', { class: 'btn', href: '#/work-orders', onClick: () => close() }, 'Work orders') : null,
-        session.me?.is_admin ? h('a', { class: 'btn', href: '#/hours', onClick: () => close() }, 'All work hours') : null),
+        h('a', { class: 'btn', href: '#/hours', onClick: () => close() }, session.me?.is_admin ? 'All work hours' : 'My work hours')),
     ].filter(Boolean));
   };
   draw();
 }
-
-// ---------------------------------------------------------------- #/hours (admins)
+// ---------------------------------------------------------------- #/hours (admins: everyone; others: their own, 0.80.8)
 
 const addDays = (iso, n) => {
   const d = new Date(`${iso}T12:00:00Z`);
@@ -84,10 +176,6 @@ const mondayOf = (iso) => {
 const isoNo = (iso) => iso.split('-').reverse().join('.');
 
 export async function hoursView(el, _params, host = el) {
-  if (!session.me?.is_admin) {
-    append(el, h('h1', {}, 'Work hours'), h('div', { class: 'card notice warn' }, 'Only an administrator can see the work hours.'));
-    return;
-  }
   const saved = new URLSearchParams(location.hash.split('?')[1] || '');
   const start = saved.get('start') || mondayOf(osloTodayIso());
   const end = saved.get('end') || addDays(start, 6);
@@ -106,21 +194,24 @@ export async function hoursView(el, _params, host = el) {
   };
   const from = dateInput({ value: data.start });
   const to = dateInput({ value: data.end });
-  const person = h('select', { 'aria-label': 'Person' }, h('option', { value: '' }, 'Everyone'),
+  const admin = !!data.admin;
+  const person = !admin ? null : h('select', { 'aria-label': 'Person' }, h('option', { value: '' }, 'Everyone'),
     data.staff.map((s) => h('option', { value: s.id, selected: String(s.id) === who, translate: 'no' }, s.name)));
   from.addEventListener('change', () => from.value && go(from.value, to.value || from.value));
   to.addEventListener('change', () => to.value && go(from.value || to.value, to.value));
-  person.addEventListener('change', () => go(data.start, data.end, person.value));
+  person?.addEventListener('change', () => go(data.start, data.end, person.value));
   const days = (Date.parse(data.end) - Date.parse(data.start)) / 86400000 + 1;
   const exportHref = `/api/hours/export?start=${data.start}&end=${data.end}${who ? `&staff_id=${who}` : ''}`;
 
   append(el,
     h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Work hours'),
-        h('div', { class: 'muted' }, 'Start and end of each person’s day and the time on work orders. Breaks are taken off. Only administrators see this page.')),
+      h('div', {}, h('h1', {}, admin ? 'Work hours' : 'My work hours'),
+        h('div', { class: 'muted' }, admin
+          ? 'Start and end of each person’s day and the time on work orders. Breaks are taken off. Only administrators see everyone’s hours.'
+          : 'Your working days and the time you worked on work orders. Breaks are taken off. Ask an administrator to correct something.')),
       h('div', { class: 'row-actions' },
         h('a', { class: 'btn', href: exportHref }, '⬇ Export (CSV)'),
-        h('button', { class: 'btn primary', type: 'button', onClick: () => dayDialog(null, data, rerender) }, '+ Add a day'))),
+        admin ? h('button', { class: 'btn primary', type: 'button', onClick: () => dayDialog(null, data, rerender) }, '+ Add a day') : null)),
     !data.enabled ? h('div', { class: 'card notice' }, 'Work hours are switched off on the System page: nobody can start their day now.') : null,
     h('div', { class: 'toolbar hours-toolbar' },
       h('button', { class: 'btn', type: 'button', onClick: () => go(addDays(data.start, -days), addDays(data.end, -days)) }, '◀'),
@@ -128,22 +219,29 @@ export async function hoursView(el, _params, host = el) {
       h('button', { class: 'btn', type: 'button', onClick: () => go(addDays(data.start, days), addDays(data.end, days)) }, '▶'),
       h('button', { class: 'link', type: 'button', onClick: () => { const m = mondayOf(osloTodayIso()); go(m, addDays(m, 6)); } }, 'This week'),
       person),
-    h('p', { class: 'muted small' }, h('span', {}, 'Breaks (System page):'), ` ${data.default_breaks.join(', ') || '–'}`),
-    data.people.length ? data.people.map((p) => personCard(p, data, rerender))
+    h('p', { class: 'muted small' }, h('span', {}, 'Breaks (System page):'), ` ${data.default_breaks.join(', ') || '–'}`,
+      ' · ', h('span', {}, '* = changed afterwards (hover for who and when)')),
+    data.people.length ? data.people.map((p) => personCard(p, data, rerender, admin))
       : h('p', { class: 'empty' }, `No hours ${isoNo(data.start)} – ${isoNo(data.end)}.`));
 }
 
-function personCard(p, data, rerender) {
+/** * after a day or a time on a work order that was changed afterwards (0.80.8, the user's request): by an admin, or by
+ *  the person answering when the work ended. */
+const editedMark = (x) => (x.edited_at ? h('span', {
+  class: 'edited-mark', title: `Changed afterwards ${fmtDate(x.edited_at)}${x.edited_by_name ? ` · ${x.edited_by_name}` : ''}`,
+}, '*') : null);
+
+function personCard(p, data, rerender, admin) {
   const rows = p.days.map((d) => [
     h('tr', { class: d.end || !d.start ? '' : 'open-day' },
-      h('td', { class: 'nowrap' }, isoNo(String(d.day))),
+      h('td', { class: 'nowrap' }, isoNo(String(d.day)), editedMark(d)),
       h('td', {}, d.start ? hhmm(d.start) : h('span', { class: 'muted' }, '–')),
       h('td', {}, d.end ? hhmm(d.end) : d.start ? h('span', { class: 'badge warn' }, 'Not ended') : '–'),
       h('td', { class: 'small' }, d.breaks.join(', ') || '–'),
       h('td', { class: 'num' }, d.start ? fmtDuration(d.worked_seconds) : '–'),
       h('td', { class: 'num' }, d.order_seconds ? fmtDuration(d.order_seconds) : '–'),
-      h('td', { class: 'no-print nowrap' },
-        d.id ? h('button', { class: 'link small', type: 'button', onClick: () => dayDialog({ ...d, staff_id: p.staff_id, name: p.name }, data, rerender) }, 'change')
+      h('td', { class: 'no-print nowrap' }, !admin ? null
+        : d.id ? h('button', { class: 'link small', type: 'button', onClick: () => dayDialog({ ...d, staff_id: p.staff_id, name: p.name }, data, rerender) }, 'change')
           : h('button', { class: 'link small', type: 'button', onClick: () => dayDialog({ new_for: p.staff_id, day: String(d.day) }, data, rerender) }, '+ day'))),
     d.note ? h('tr', { class: 'sub-row' }, h('td'), h('td', { colspan: 6, class: 'muted small pre-line', translate: 'no' }, d.note)) : null,
     ...d.entries.map((t) => h('tr', { class: 'sub-row' },
@@ -152,10 +250,11 @@ function personCard(p, data, rerender) {
         h('a', { href: `#/work-orders/${t.work_order_id}` }, `#${t.number}`), ' ',
         t.title ? h('span', { translate: 'no' }, t.title) : null, ' ',
         h('span', { class: 'muted' }, `${hhmm(t.start)}–${t.end ? hhmm(t.end) : ''}`),
+        editedMark(t),
         t.running ? [' ', h('span', { class: 'badge good' }, 'Running')] : null),
       h('td'),
       h('td', { class: 'num small' }, fmtDuration(t.seconds)),
-      h('td', { class: 'no-print' }, t.running ? null
+      h('td', { class: 'no-print' }, t.running || !admin ? null
         : h('button', { class: 'link small', type: 'button', onClick: () => entryDialog({ ...t, staff_id: p.staff_id }, rerender) }, 'change')))),
   ]);
   return h('section', { class: 'card' },
@@ -165,7 +264,26 @@ function personCard(p, data, rerender) {
     h('div', { class: 'table-wrap' }, h('table', { class: 'price-table hours-table' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Date'), h('th', {}, 'Start'), h('th', {}, 'End'), h('th', {}, 'Breaks'),
         h('th', { class: 'num' }, 'Worked'), h('th', { class: 'num' }, 'Work orders'), h('th', { class: 'no-print' }))),
-      h('tbody', {}, rows.flat().filter(Boolean)))));
+      h('tbody', {}, rows.flat().filter(Boolean)))),
+    workOrderSummary(p));
+}
+
+/** The work orders worked on in the period, with the time on each (0.80.8: everyone's own work order history). */
+function workOrderSummary(p) {
+  const by = new Map();
+  p.days.forEach((d) => d.entries.forEach((t) => {
+    const w = by.get(t.work_order_id) || { id: t.work_order_id, number: t.number, title: t.title, seconds: 0 };
+    w.seconds += t.seconds;
+    by.set(t.work_order_id, w);
+  }));
+  if (!by.size) return null;
+  const list = [...by.values()].sort((a, b) => b.number - a.number);
+  return h('details', { class: 'hours-orders' },
+    h('summary', {}, `Work orders in this period (${list.length})`),
+    h('ul', { class: 'rows' }, list.map((w) => h('li', {},
+      h('span', {}, h('a', { href: `#/work-orders/${w.id}` }, `#${w.number}`), ' ',
+        w.title ? h('span', { translate: 'no' }, w.title) : null),
+      h('span', { class: 'nowrap' }, fmtDuration(w.seconds))))));
 }
 
 const fieldEl = (label, input, hint) => h('div', { class: 'field' }, h('label', {}, label), input,

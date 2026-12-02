@@ -18,7 +18,7 @@ import { partsOrdersView, partsOrderView } from './views/partsorders.js';
 import { partsCartView } from './views/partscart.js';
 import { diagReportsView } from './views/diagreports.js';
 import { customerCarView, customersView, customerView } from './views/customers.js';
-import { clockPanel, hoursView } from './views/hours.js';
+import { clockPanel, closeDialog, hoursBars, hoursView } from './views/hours.js';
 import { invoicesView, invoiceView } from './views/invoices.js';
 import { plannerView } from './views/planner.js';
 import { workOrdersView, workOrderView } from './views/workorders.js';
@@ -65,7 +65,7 @@ const routes = [
   [/^#\/work-orders\/(\d+)$/, workOrderView, 'work_orders'],
   [/^#\/parts-import\/(\d+)$/, partsCartView, 'work_orders'], // parts from a web shop's cart (Sidekick, 0.76.0)
   [/^#\/diag-reports$/, diagReportsView, 'work_orders'], // diagnostic reports waiting for a work order (0.79.0)
-  [/^#\/hours$/, hoursView, 'hours'], // work hours of everyone: admins only (canSee)
+  [/^#\/hours$/, hoursView, 'hours'], // work hours: admins everyone's, others their own (0.80.8)
   [/^#\/planner$/, plannerView, 'planner'], // the team's calendar: a line per person, jobs over the day
   [/^#\/invoices$/, invoicesView, 'work_orders'], // invoices + credit notes from work orders
   [/^#\/invoices\/(\d+)$/, invoiceView, 'work_orders'],
@@ -204,8 +204,13 @@ const clockButton = h('button', {
   onClick: clockPanel,
 }, '⏱');
 
+// Work hours reminders over every page (0.80.8, the user's rules): not started within working hours, an earlier day
+// not ended, a clock left running. Its own element before the 🔔 bar (refreshNotify redraws that one).
+const hoursNotifyEl = h('div', { class: 'hours-notify no-print' });
+notifyEl.before(hoursNotifyEl);
+
 async function refreshClock() {
-  if (!session.me) return;
+  if (!session.me) { hoursNotifyEl.replaceChildren(); return; }
   let st;
   try { st = await api.get('/hours/me'); } catch { return; }
   clockButton.hidden = !st.enabled && !st.running;
@@ -213,6 +218,14 @@ async function refreshClock() {
   clockButton.classList.toggle('on', on);
   clockButton.classList.toggle('running', !!st.running);
   clockButton.title = st.running ? `Clock running: #${st.running.number}` : on ? 'Working day started' : 'Work hours';
+  hoursNotifyEl.replaceChildren(...hoursBars(st, refreshClock));
+  // A day not ended / a clock left running: asked once per browser tab and day, when no other dialog is open.
+  const key = `${osloTodayIso()}:${(st.open_days || []).map((d) => d.id).join(',')}:${st.stale_clock?.id ?? ''}`;
+  if ((st.open_days?.length || st.stale_clock) && sessionStorage.getItem('carbonara.hoursAsked') !== key
+      && !document.querySelector('dialog[open]')) {
+    sessionStorage.setItem('carbonara.hoursAsked', key);
+    closeDialog(st, refreshClock);
+  }
 }
 setInterval(refreshClock, 60 * 1000);
 window.addEventListener('carbonara:clock-changed', refreshClock);
@@ -343,6 +356,7 @@ function boot() {
       document.body.classList.toggle('logged-out', !state.me);
       if (!state.me) {
         refreshNotify(); // clears the bar
+        refreshClock(); // clears the work hours reminders (0.80.8)
         // Whoever logs in next starts on Today, not on the page the last user had open
         // (e.g. System, which a regular user may not see). replaceState: no hashchange.
         if ((location.hash || '#/') !== '#/') history.replaceState(null, '', `${location.pathname}${location.search}#/`);
