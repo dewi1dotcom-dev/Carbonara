@@ -831,7 +831,10 @@ the server is LAN-only, so no customer phones / public internet).
   or in `.card-head`) is closed until its heading is clicked (`initFoldCards` in `ui.js`, started once in `app.js` after
   the translator; a MutationObserver on `#app` also covers cards drawn later and pages that redraw). Open cards are kept
   in `localStorage` `carbonara.open.<page>` by the heading's letters (counts ignored). Cards without an h2 (notices)
-  always show. Another page = add it to `FOLD_PAGES`.
+  always show. Another page = add it to `FOLD_PAGES`. **Search (0.80.1, the user's request):** a box under the page heading
+  (`searchBox`, text kept per page in `searchText` across redraws): every word must be in a card's (translated) text;
+  matching cards open, others get `search-miss` (hidden); in a card whose heading doesn't match, only matching
+  `.sys-row` / `ul.rows > li` rows show.
 - **Organisation numbers (0.48.4):** `privacy_org_no`, `delivery_org_no`, `rental_org_no`, `customers_org_no` (9 digits,
   `ORG_NO_PATTERN`), sent as `org_no` in each `_privacy()` / `company()` block (`common.org_no` formats "123 456 789") and
   shown after the company name: privacy notices "(org.nr. …)", storage report, PDI order sheet and e-mail signature.
@@ -843,8 +846,13 @@ the server is LAN-only, so no customer phones / public internet).
     privacy notice (empty company name = Company is used)
   - **Rental cars (0.28.1):** the same four fields for the rental privacy notice
   - **HTTPS (0.39.0):** server address (`carbonara_host`), shown inside the HTTPS card, not as its own card
-  - **Recalls (0.41.0):** `recall_check_days` (default 30): how often a car in storage is due for a recall check
-  - **Market data (0.46.0):** `market_data` off / on (choice labels Off / On); `/auth/state` sends `me.market_data`
+  - **Recalls (0.41.0; under Modules since 0.80.1):** `recall_check_days` (default 30): how often a car in storage is due for a recall check.
+    **`module_recalls` (0.80.1, default on, the user's request):** off = `recalls.recalls_on()` false and `RECALLS_ON_SQL`
+    (reads `app_settings` itself, since `covered_sql` / `DUE_WHERE` / `OPEN_COUNT_SQL` / `OPEN_RECALLS_JSON` are built at
+    import) in every covered / open-recall SQL: nothing due, no badges, no work order recall box (`recall_info` None), no
+    planner ⚠, Today / notifications / PDI lists empty, Sidekick's car list empty; `/auth/state` `me.recalls` hides the car
+    page card (`recallsOn()` in `recalls.js`) and Settings → Recall sources. Data kept.
+  - **Market data (0.46.0; under Modules since 0.80.1, "(test)" dropped from its name and the Vehicles link):** `market_data` off / on (choice labels Off / On); `/auth/state` sends `me.market_data`
   - **Modules (0.48.0):** `module_cars` / `module_workshop` / `module_rental` (on / off; see *Customer register + parts orders*),
     `module_hms` (0.68.0, default **off**; see *HSE / HMS*)
   - **Customer register (0.48.0):** company name, phone, e-mail, postal address (empty company = Company), first customer number
@@ -921,7 +929,7 @@ the server is LAN-only, so no customer phones / public internet).
     Friday includes Monday) that aren't prepared. Refreshed on every navigation, every 15 min
     and on the `carbonara:pdi-changed` event. Also sent to phones from 0.38.0 (`pdi_prep`, see *Phone / PC
     notifications*).
-  - **How early (0.74.0, the user's request):** System → Work hours → "Prepare the car: working days before the PDI"
+  - **How early (0.74.0, the user's request):** System → Working days and hours → "Prepare the car: working days before the PDI"
     (`pdi_prep_days`, default 1, 0–10). `pdi.prep_until(today)` = `worktime.add_working_days(today, n)` (real working days:
     `is_working_day` = Monday–Friday + weekend work, not a public holiday of the ticked countries); used by
     `GET /pdi/prepare-due` and the `pdi_prep` notification. The Today "PDI tomorrow" block is unchanged.
@@ -1419,7 +1427,7 @@ to take notes, pin cars and other things to remember, quick and easy"):
   listings** (building a finn.no scraper was declined: finn.no's terms / robots.txt and the database right in
   åndsverkloven § 24, with the risk on the dealer's FINN account); the user brings a **CSV file** made elsewhere, so
   where the file comes from is the user's responsibility. The same import fits licensed data later.
-  - **On / off:** System → Market data (`market_data`, default off). Off: `/api/market*` answer 404, the page shows a
+  - **On / off:** System → Modules → Market data (`market_data`, default off). Off: `/api/market*` answer 404, the page shows a
     notice, the Vehicles link and the car page card are hidden; imported data stays. The browser learns it from
     `/auth/state` (`me.market_data`), so a change shows after a reload.
   - **Import (admins, `POST /market/import`, multipart `file`, ≤ 10 MB / 50 000 rows):** comma / semicolon / tab
@@ -1521,7 +1529,7 @@ customers deleted after `retention_years`, and modules + another company + conse
 - **Who:** admins and teams with Customers or Parts (`customers._access`, a server lock: personal data). Orders are changed
   only by the parts team (`parts._editor`).
 - **Parts orders** (`#/parts-orders`, `#/parts-orders/:id`, nav `parts`; from the Parts page, a customer or a car):
-  order no. (max + 1), customer (required), car (optional, one of the customer's), reference, note. Lines = a part from
+  order no. (max + 1, at least System → Parts → `parts_order_number_start`, 0.80.1), customer (required), car (optional, one of the customer's), reference, note. Lines = a part from
   the store (number, name, unit, sales price and VAT copied; the same part again adds to its line) or free text.
   Status open → ordered (from the supplier) → arrived → **done = handed out**: every stock line is taken out of the
   stock (`part_movements` kind `order` with `order_id`; refused when a part has too little: "register as received or
@@ -1583,7 +1591,7 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
 "one clock running at a time"):
 - **Work orders** (top menu "Work orders" / "Arbeidsordrer", team key `work_orders`, in the Workshop module; migration 047
   gave it to teams with Parts or Customers). Access on the server: admins + teams with Work orders, Customers or Parts
-  (`work_orders._access`; customer data). Number = max + 1, at least System → Work hours → `work_order_number_start`.
+  (`work_orders._access`; customer data). Number = max + 1, at least System → Work orders → `work_order_number_start` (under Work hours until 0.80.1).
   - **The car:** from Vehicles (`vehicle_id`, e.g. a PDI) or the customer register (`customer_car_id`; the customer = its
     current owner). New: "+ New work order" (car search over both: reg. no., VIN, owner's name), "🛠 New work order" on the
     vehicle page, "+ New work order" on a customer car page. A "Work orders" card on customer / customer car pages, and on
@@ -1615,8 +1623,8 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
     the number then links to the work order on the PDI card / PDI orders page.
   - History `work_order_events` (created, updated with field names + estimate / planned / mechanic values, tasks n/m,
     status, parts_order); never texts. Clock starts / stops are not in the history (hours are admin-only).
-- **Work hours** (System → Work hours: `work_hours` on / off (default on), `work_breaks` (default "11:30-12:00", several
-  comma-separated, `BREAKS_PATTERN`), `work_order_number_start`):
+- **Work hours** (System → Working days and hours: `work_hours` on / off (default on), `work_breaks` (default "11:30-12:00", several
+  comma-separated, `BREAKS_PATTERN`); the work order number start moved to System → Work orders in 0.80.1):
   - **⏱ in the top bar** (before 📝; marked while the day is started, a dot while a clock runs; hidden when off and no clock):
     "Start my day" / "End my day" (`POST /hours/day/start|end`; one `work_days` row per person and day, an ended day can be
     started again, a day ended within a minute is dropped), the running clock with "Stop clock". Staff see only today's start
@@ -2034,7 +2042,7 @@ team"):
 - **Lines** = the team's members + people added − people taken off (`planner_rows`; "Lines" dialog: order ↑↓, remove,
   add anyone active).
 - **Jobs** = work orders assigned to a line's person with a planned start (not cancelled), length = the estimate (1 h when
-  none), laid out by `worktime.work_segments`: only inside the **working day** (System → Work hours: `planner_day_start`
+  none), laid out by `worktime.work_segments`: only inside the **working day** (System → Working days and hours: `planner_day_start`
   07:00, `planner_day_end` 15:30; Monday–Friday), breaks skipped; a job past the end of the day continues the next working
   day (drawn with a dashed left edge). One bar per day from its first to its last piece (spans the break, like the old
   system). Overlapping jobs on a line are stacked. Colours: open blue, in progress green, done / invoiced grey, PDI pink.
@@ -2045,7 +2053,7 @@ team"):
   (`newWorkOrderDialog(car, {planned, assigned_to, onDone})`), "+ Absence", or put a job from "Not planned" there.
   **Not planned** (in the top row between the calendar and the chart since 0.59.8: two rows that scroll sideways + a search kept across redraws; before, a card under the board): active work orders without a time / person on this planner; drag onto a line
   (pointer events, works with touch) or tap to plan.
-- **Public holidays (0.71.0, the user's request):** System → Work hours → "Public holidays: Norway / Sweden / Denmark"
+- **Public holidays (0.71.0, the user's request):** System → Working days and hours → "Public holidays: Norway / Sweden / Denmark"
   (`holidays_no` / `_se` / `_dk`, on / off each, default off; several on = the days of all). `worktime.holidays_on(day)` (the
   official days only, from `common.easter_sunday`; Denmark's Store bededag before 2024; not Christmas Eve, New Year's Eve,
   Midsummer Eve or Danish Constitution Day) makes `free_intervals` return nothing, so jobs skip them like weekends
@@ -2056,7 +2064,7 @@ team"):
 - **Weekends hidden (0.71.1, the user's request):** Options → "Show Saturday and Sunday" (per browser, `hideWeekends()`); unticked,
   `data.days` is filtered before the board is drawn (the one / three day views fetch enough days for that many weekdays;
   a weekend start moves to Monday; ◀ ▶ step over weekends). The month calendar is unchanged.
-- **Weekend work (0.72.0, the user's request: "some might work on Saturday or Sunday"):** System → Work hours → "Saturday is a
+- **Weekend work (0.72.0, the user's request: "some might work on Saturday or Sunday"):** System → Working days and hours → "Saturday is a
   working day" / "Sunday is a working day" (`work_saturday` / `work_sunday`, default off; the same working day and breaks).
   `worktime.is_work_weekday` in `free_intervals`, so jobs are laid out on them, they have available hours and "Expected
   done" counts them; `weekend_work` {sat, sun} in `GET /planner` → `offWeekend()` in `planner.js`: such a day isn't greyed
@@ -2497,13 +2505,13 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.70.6 | Label scan on slanted photos: the picture is turned level along the "Art." line and read again (text + barcode), pieces of one line are put together, and when only part of the art. no. is read the supplier's products starting with it are listed to pick from; barcode numbers are no longer sent to the supplier's search (it doesn't know them) |
 | 0.70.7 | New work order: the mechanic who last logged time on the car's work orders is suggested (with a "Last worked on this car" hint) |
 | 0.70.8 | Work orders: a warning with links when the same car has other open work orders (in "New work order" and on the work order page), so nothing is forgotten or booked twice |
-| 0.71.0 | **Public holidays in the Planner:** Norway, Sweden and Denmark each switched on / off on System → Work hours; those days are days off like weekends (jobs skip them, no available hours, the name shown on the day) |
+| 0.71.0 | **Public holidays in the Planner:** Norway, Sweden and Denmark each switched on / off on System → Working days and hours; those days are days off like weekends (jobs skip them, no available hours, the name shown on the day) |
 | 0.71.1 | Planner: "Show Saturday and Sunday" in Options (ticked by default, kept per browser, `localStorage` `carbonara.planner.noWeekends`); unticked, the board shows weekdays only (one / three day views = that many weekdays, a weekend start moves to Monday, ◀ ▶ skip weekends); the month calendar keeps every day |
-| 0.72.0 | **Weekend work:** Saturday and Sunday can each be turned on as working days on System → Work hours (same hours and breaks); the Planner then books work on them like any other working day |
+| 0.72.0 | **Weekend work:** Saturday and Sunday can each be turned on as working days on System → Working days and hours (same hours and breaks); the Planner then books work on them like any other working day |
 | 0.73.0 | **Planner without work orders + bookings:** teams with Planner but not Work orders can use the planner (workshop jobs shown as blocks without customer details); every team gets its own booking types (e.g. everyday tasks, test drives with a car from stock, meetings) and books them on the planner, with double-booking warnings for cars and "Start test drive" from the booking; customer name + phone deleted automatically (migration 069) |
 | 0.73.1 | New arrival: the inspector is the logged-in user (shown as text, no dropdown; `POST /intake` takes it from the session, `IntakeIn.inspector_id` ignored), like "Moved by" (0.32.2) and "Received by" (0.22.4) |
 | 0.73.2 | Every "who did it" is the logged-in user: test drive / rental "Handed out by", damage repaired, mark as registered and Statens vegvesen "Checked by" show the name instead of a dropdown; completing an inspection, its photos, delete / restore a car, undo repaired and unmark registered also take the person from the session |
-| 0.74.0 | **PDI preparation:** how many working days before the PDI the "prepare the car" reminder comes is set on System → Work hours (weekend work and public holidays counted); a booked PDI's preparation can be put on any team's planner (from the PDI date dialog, the PDI card or the PDI orders page) and shows there with ✅ once prepared (migration 070) |
+| 0.74.0 | **PDI preparation:** how many working days before the PDI the "prepare the car" reminder comes is set on System → Working days and hours (weekend work and public holidays counted); a booked PDI's preparation can be put on any team's planner (from the PDI date dialog, the PDI card or the PDI orders page) and shows there with ✅ once prepared (migration 070) |
 | 0.74.1 | Fix: the app didn't start after 0.73.2 / 0.74.0 (HTTP 502): `request: Request` came after parameters with defaults in the test drive, rental and inspection photo routes; backend files are now syntax-checked with Inkscape's Python before handing over |
 | 0.74.2 | PDI preparation as "PDI Prep · reg. no. (or VIN) · customer" in Not planned on every team's planner, dragged onto a line (instead of the dialog / tick from 0.74.0) |
 | 0.74.3 | The 🔔 "prepare the car" bar is hidden on the planner page (still on every other page) |
@@ -2518,6 +2526,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.78.0 | **Required documentation per brand:** system admins set up, per brand and switched on one brand at a time, which photos (broken / old / new part, after repair …) and documents (diagnostic reports, logs; allowed file types) warranty / recall work orders need; the work order shows the list with an add button per item and asks before "Work done" when something is missing (migration 074) |
 | 0.79.0 | **Diagnostic reports from a folder:** per brand, the worker checks a folder for new PDF reports (e.g. VDS / SIPS before and after), recognises them by words in the name / text / OCR, finds the work order by the VIN and files them under the right requirement (before / after from the name or the order); otherwise they wait on the new Diagnostic reports page (migration 075) |
 | 0.80.0 | Diagnostic reports: a filed report is renamed "reg. no. report før/etter date VIN" on the work order and in the folder (so a program's fixed file name works; waiting reports too), reports go on any open work order of the car (PDI, service) when no warranty / recall one fits, and files older than an adjustable number of days are deleted from the folder; System → Diagnostic reports; the worker's folder is now writable (migration 076) |
+| 0.80.1 | System page: "First parts order number" in a new Parts group, "First work order number" moved to Work orders, the Work hours group renamed "Working days and hours", Market data and Recalls (new on / off: `module_recalls`) under Modules; a search box on Settings and System. Customer page and customer car page: "+ New work order" (the work order dialog; on a customer's page their cars are offered first, `carChoices`) instead of "+ New parts order" (counter sales still start on the Parts orders page) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

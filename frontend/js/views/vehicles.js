@@ -6,7 +6,7 @@ import { editDialog as pdiEditDialog, pdiBanner, pdiCard } from './pdi.js';
 import { photosCard } from './carphotos.js';
 import { marketCard, marketOn } from './market.js';
 import { priceCard, priceValue } from './prices.js';
-import { recallBadge, recallsCard } from './recalls.js';
+import { recallBadge, recallsCard, recallsOn } from './recalls.js';
 import { batteryCard, storageCard } from './storagecare.js';
 import { newWorkOrderDialog, workOrdersCard } from './workorders.js';
 import {
@@ -54,7 +54,7 @@ export async function vehiclesView(el) {
       h('div', {}, h('h1', {}, 'Vehicles'),
         h('a', { href: '#/vehicles/deleted', class: 'small' }, '🗑 Recently deleted'), ' · ',
         h('a', { href: '#/prices', class: 'small' }, '💰 Price overview'),
-        marketOn() ? [' · ', h('a', { href: '#/market', class: 'small' }, '📈 Market prices (test)')] : null),
+        marketOn() ? [' · ', h('a', { href: '#/market', class: 'small' }, '📈 Market prices')] : null),
       // Same as on Today / Arrivals (a smoother workflow); only for teams that can open the arrival inspection.
       canOpen('#/intake') ? h('a', { class: 'btn primary big', href: '#/intake' }, '+ New arrival') : null),
     h('div', { class: 'toolbar' }, search, statusSel, conditionSel),
@@ -862,7 +862,7 @@ export async function vehicleView(el, [id], host = el) {
   const [v, pdiData, pdiOpts, care, charging, docs, recallData, photos, market] = await Promise.all([
     api.get(`/vehicles/${id}`), api.get(`/vehicles/${id}/pdi`), api.get('/pdi/options'),
     api.get(`/vehicles/${id}/storage-care`), api.get(`/vehicles/${id}/battery-charging`),
-    api.get(`/vehicles/${id}/documents`), api.get(`/vehicles/${id}/recalls`), api.get(`/vehicles/${id}/photos`),
+    api.get(`/vehicles/${id}/documents`), recallsOn() ? api.get(`/vehicles/${id}/recalls`) : null, api.get(`/vehicles/${id}/photos`),
     marketOn() ? api.get(`/vehicles/${id}/market`).catch(() => null) : null]);
   const rerender = async () => {
     try {
@@ -895,7 +895,7 @@ export async function vehicleView(el, [id], host = el) {
     photosCard(v, photos, rerender), // the car's own photos (from its finn.no ad, or added here)
     arrivalPhotosCard(v),
     documentsCard(v, docs, rerender),
-    recallsCard(v, recallData, rerender), // before the PDI: open recalls go with the PDI order
+    recallData ? recallsCard(v, recallData, rerender) : null, // before the PDI: open recalls go with the PDI order
     pdiCard(v, pdiData, pdiOpts, rerender),
     await workOrdersCard({ vehicle_id: v.id }, null, { hideEmpty: true }), // only when the car has work orders
     storageCard(v, care, rerender),

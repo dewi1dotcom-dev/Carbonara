@@ -421,7 +421,8 @@ export async function newWorkOrderDialog(car = null, prefill = {}) {
     if (chosen) {
       carSlot.replaceChildren(h('div', { class: 'inline' },
         h('strong', { translate: 'no' }, chosen.text),
-        car ? null : h('button', { class: 'link small', type: 'button', onClick: () => { chosen = null; drawCar(); } }, 'change')));
+        car && !prefill.carChoices?.length ? null
+          : h('button', { class: 'link small', type: 'button', onClick: () => { chosen = null; drawCar(); } }, 'change')));
       return;
     }
     const q = h('input', { type: 'search', placeholder: 'Reg. no., VIN or the owner’s name…', 'aria-label': 'Find the car', autocomplete: 'off' });
@@ -447,8 +448,13 @@ export async function newWorkOrderDialog(car = null, prefill = {}) {
         ].filter(Boolean));
       } catch (e) { showError(e); }
     }, 250));
-    carSlot.replaceChildren(q, res);
-    setTimeout(() => q.focus(), 0);
+    // From a customer's page (0.80.1): their cars first, the search for any other car under them.
+    const mine = (prefill.carChoices || []).length
+      ? h('ul', { class: 'rows pick-list', translate: 'no' }, prefill.carChoices.map((c) => h('li', {},
+        h('button', { class: 'link pick', type: 'button', onClick: () => { chosen = c; drawCar(); } }, c.text))))
+      : null;
+    carSlot.replaceChildren(...[mine, q, res].filter(Boolean));
+    if (!mine) setTimeout(() => q.focus(), 0);
   };
   drawCar();
 

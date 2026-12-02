@@ -12,8 +12,11 @@ const REASON = {
 const RESULT = { none: 'No open recalls', found: 'Recalls found', error: 'Could not check' };
 const STATUS = { open: 'Open', done: 'Done', not_applicable: 'Doesn’t apply' };
 
+/** The Recalls module is on (System → Modules, 0.80.1; on unless switched off). */
+export const recallsOn = () => session.me?.recalls !== false;
+
 /** "⚠ Open recall" badge for car cards and the car page (n = number of open recalls). */
-export const recallBadge = (n) => (n > 0
+export const recallBadge = (n) => (n > 0 && recallsOn()
   ? h('span', { class: 'badge bad' }, n === 1 ? '⚠ Open recall' : `⚠ Open recalls: ${n}`) : null);
 
 /** The source's lookup address with the car filled in ({vin}, {reg}). */
@@ -300,6 +303,7 @@ function foundDialog(sourceId, save) {
 // ---------------------------------------------------------------- Settings → Recall sources
 
 export async function renderRecallSources(box) {
+  if (!recallsOn()) { box.replaceChildren(); return; }   // the Recalls module is off
   const sources = await api.get('/recall-sources?include_inactive=true');
   const admin = !!session.me?.is_admin;
   const redraw = () => renderRecallSources(box).catch(showError);

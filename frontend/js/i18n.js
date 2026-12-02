@@ -961,6 +961,15 @@ const NO = {
   'The workplace\'s working day (System page).': 'Arbeidsplassens arbeidsdag (Systemsiden).',
   'The end of the work period must be after the start': 'Slutten av arbeidstiden må være etter starten',
   'Enter both the start and the end of the work period': 'Fyll inn både start og slutt på arbeidstiden',
+  // System → Modules: Recalls (0.80.1); the group "Working days and hours" (was "Work hours")
+  'Working days and hours': 'Arbeidsdager og arbeidstid',
+  'Recall checks of cars in stock and on work orders, open recalls on Today, the PDI and the car, and Settings → Recall sources. Off hides all of it; the recalls and checks are kept.':
+    'Sjekk for tilbakekallinger på biler på lager og på arbeidsordrer, åpne tilbakekallinger på «I dag», nybilklargjøringen og bilen, og Innstillinger → Kilder for tilbakekallinger. Av skjuler alt dette; tilbakekallingene og sjekkene beholdes.',
+  // Settings / System search, parts order numbers (0.80.1)
+  'Search the settings…': 'Søk i innstillingene…', 'Search the settings': 'Søk i innstillingene',
+  'First parts order number': 'Første delebestillingsnummer',
+  'New parts orders (counter sales and parts on work orders) get the next free number from here (higher than any number in use).':
+    'Nye delebestillinger (disksalg og deler på arbeidsordrer) får neste ledige nummer herfra (høyere enn alle numre som er i bruk).',
   // System → Diagnostic reports (0.80.0; the group name is translated above)
   'Rename filed reports': 'Gi arkiverte rapporter nytt navn',
   'On: a report filed on a work order is renamed "reg. no., report, before / after, date, VIN" on the work order and in the folder.':

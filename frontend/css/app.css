@@ -18,6 +18,10 @@ body.fold-page section.card.foldable > h2::before, body.fold-page section.card.f
   content: "▸"; display: inline-block; width: 1.1em; color: var(--muted); transition: transform .15s;
 }
 body.fold-page section.card.foldable.open > h2::before, body.fold-page section.card.foldable.open > .card-head h2::before { transform: rotate(90deg); }
+/* Search on Settings and System (0.80.1): cards and rows that don't match are hidden while there is text in the box. */
+body.fold-page .search-miss { display: none !important; }
+.settings-search { margin: 0 0 1rem; }
+.settings-search input[type=search] { width: 100%; max-width: 32rem; }
 
 /* Brand colours (carbonara-colors.txt). Light: background #FBF7EC, secondary surface
    #EFE8D4, text #1C1B19, muted #4A4538, accent #F5B800. The accent is too pale for text on

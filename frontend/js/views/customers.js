@@ -6,7 +6,12 @@ import {
   toast,
 } from '../ui.js';
 import { field, fmtMoney } from './parts.js';
-import { workOrdersCard } from './workorders.js';
+import { newWorkOrderDialog, workOrdersCard } from './workorders.js';
+
+/** A register car as the New work order dialog's car: "reg. no. · make model · owner". */
+const carChoice = (car, ownerName) => ({
+  customer_car_id: car.id, text: [car.registration_number, carTitle(car), ownerName].filter(Boolean).join(' · '),
+});
 
 export const ORDER_STATUS = {
   open: 'Open', ordered: 'Ordered from supplier', arrived: 'Arrived', done: 'Handed out', cancelled: 'Cancelled',
@@ -507,7 +512,10 @@ export async function customerView(el, [id], host = el) {
       h('div', {}, h('h1', { translate: 'no' }, c.name),
         h('div', { class: 'muted' }, `Customer no. ${c.customer_no}`, c.kind === 'company' ? [' · ', h('span', {}, 'Company')] : null)),
       h('div', { class: 'row-actions' },
-        canEditOrders() ? h('button', { class: 'btn', type: 'button', onClick: () => newOrderDialog({ customer: c }) }, '+ New parts order') : null,
+        // 0.80.1 (the user's request): a work order instead of a parts order (parts are added on the work order).
+        canSee('work_orders') ? h('button', { class: 'btn', type: 'button', onClick: () => newWorkOrderDialog(
+          current.length === 1 ? carChoice(current[0], c.name) : null,
+          { carChoices: current.map((car) => carChoice(car, c.name)) }) }, '+ New work order') : null,
         h('button', { class: 'btn', type: 'button', onClick: () => customerForm(c, rerender) }, 'Edit'))),
     h('section', { class: 'card' },
       h('dl', { class: 'kv' },
@@ -577,8 +585,8 @@ export async function customerCarView(el, [id], host = el) {
       h('div', {}, h('h1', { translate: 'no' }, carTitle(car)),
         car.registration_number ? h('div', { class: 'reg-big mono' }, car.registration_number) : null),
       h('div', { class: 'row-actions' },
-        canEditOrders() && owner ? h('button', { class: 'btn', type: 'button',
-          onClick: () => newOrderDialog({ customer: { id: owner.customer_id, name: owner.name }, carId: car.id }) }, '+ New parts order') : null,
+        canSee('work_orders') ? h('button', { class: 'btn', type: 'button',
+          onClick: () => newWorkOrderDialog(carChoice(car, owner?.name)) }, '+ New work order') : null,
         h('button', { class: 'btn', type: 'button', onClick: changeOwner }, 'Change owner'),
         h('button', { class: 'btn', type: 'button', onClick: () => carForm(null, car, rerender) }, 'Edit'))),
     h('section', { class: 'card' },

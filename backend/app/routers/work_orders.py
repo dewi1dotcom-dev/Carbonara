@@ -874,7 +874,7 @@ def recall_info(conn, wo_id: int) -> Optional[dict]:
              LEFT JOIN customer_cars cc ON cc.id = w.customer_car_id
              LEFT JOIN staff s ON s.id = w.recall_checked_by
             WHERE w.id = %s""", (wo_id,)).fetchone()
-    if not r:
+    if not r or not recalls.recalls_on():   # the Recalls module is off (0.80.1): no recall box
         return None
     sources = recalls.sources_for_make(conn, r["make"])
     open_recalls = conn.execute(

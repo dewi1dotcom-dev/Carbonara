@@ -598,6 +598,25 @@ const openCards = (page) => {
   try { return new Set(JSON.parse(localStorage.getItem(`carbonara.open.${page}`) || '[]')); } catch { return new Set(); }
 };
 
+// Search on the fold pages (0.80.1, the user's request): one box under the page heading. Every word typed must be in
+// a card's text (headings, labels, help texts, choices; in the user's language, since it reads the translated page).
+// Matching cards open, the others are hidden; inside a card whose heading doesn't match, only the matching rows show.
+const searchText = {};   // per page, so the box keeps its text when the page redraws after a save
+const normText = (s) => (s || '').toLocaleLowerCase().replace(/\s+/g, ' ');
+const hasAll = (text, words) => words.every((w) => text.includes(w));
+
+function searchBox(root, page, apply) {
+  let box = root.querySelector(':scope > .settings-search');
+  if (box) return box;
+  const input = h('input', { type: 'search', placeholder: 'Search the settings…', 'aria-label': 'Search the settings',
+    autocomplete: 'off', value: searchText[page] || '' });
+  input.addEventListener('input', () => { searchText[page] = input.value; apply(); });
+  box = h('div', { class: 'settings-search no-print' }, input);
+  const head = root.querySelector(':scope > .page-head, :scope > h1');
+  if (head) head.after(box); else root.prepend(box);
+  return box;
+}
+
 export function initFoldCards() {
   const root = document.getElementById('app');
   if (!root) return;
@@ -605,11 +624,27 @@ export function initFoldCards() {
     const page = foldPage();
     document.body.classList.toggle('fold-page', !!page);
     if (!page) return;
+    // Only once the page has drawn its cards (not over the loading text or a "not allowed" notice alone).
+    if (root.querySelector('section.card')) searchBox(root, page, apply);
+    const words = normText(searchText[page]).split(' ').filter(Boolean);
     const open = openCards(page);
     root.querySelectorAll('section.card').forEach((card) => {
       const key = foldKey(card);
       card.classList.toggle('foldable', !!key);
-      card.classList.toggle('open', !key || open.has(key));
+      const rows = card.querySelectorAll('.sys-row, ul.rows > li');
+      rows.forEach((r) => r.classList.remove('search-miss'));
+      if (!words.length) {
+        card.classList.remove('search-miss');
+        card.classList.toggle('open', !key || open.has(key));
+        return;
+      }
+      const hit = hasAll(normText(card.textContent), words);
+      card.classList.toggle('search-miss', !hit);
+      card.classList.toggle('open', hit || !key);
+      if (hit && !hasAll(normText(foldHead(card)?.textContent), words)) {
+        const any = [...rows].some((r) => hasAll(normText(r.textContent), words));
+        if (any) rows.forEach((r) => r.classList.toggle('search-miss', !hasAll(normText(r.textContent), words)));
+      }
     });
   };
   root.addEventListener('click', (e) => {

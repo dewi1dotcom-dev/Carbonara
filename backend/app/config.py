@@ -128,15 +128,6 @@ SETTINGS: tuple[Setting, ...] = (
             help="The studded tyre season for the summer / winter wheels warnings. South and Central Norway: "
                  "1 November to the first Sunday after Easter Monday. Nordland, Troms and Finnmark: "
                  "16 October to 30 April."),
-    # Recalls (routers/recalls.py): how often a car in storage is due for a new recall check.
-    Setting("recall_check_days", "Check cars in storage for recalls every (days)", "Recalls", int, 30, min=1, max=365,
-            help="Also checked after the arrival inspection and when a PDI is booked. Only cars whose make has a "
-                 "recall source (Settings → Recall sources) are checked."),
-    # Market data (routers/market.py, 0.46.0): imported listings (CSV) compared with our asking prices. A test for now.
-    Setting("market_data", "Market data (test)", "Market data", default="off", choices=("off", "on"),
-            help="Import a file of car listings (CSV) on the Market prices page and compare the cars' asking prices "
-                 "with the market by make, model, year and mileage. Off hides the page and the car page card; "
-                 "imported data is kept."),
     # HTTPS: the address staff type at this location; the caddy container makes its certificate for it
     # (caddyhost.py → caddy/start.sh). Saved here, it survives redeploys; the env var is the stack fallback.
     Setting("carbonara_host", "Server address", "HTTPS", pattern=HOST_PATTERN,
@@ -156,6 +147,20 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("module_hms", "HSE (health, safety and environment)", "Modules", default="off", choices=("on", "off"),
             help="The HSE page: the duties for your number of employees, roles, documents, deviation reports and the "
                  "risk assessment with its action plan. Everyone can report a deviation."),
+    # Market data (routers/market.py, 0.46.0): imported listings (CSV) compared with our asking prices. Under Modules
+    # since 0.80.1 (the user's request; "(test)" dropped from the name).
+    Setting("market_data", "Market data", "Modules", default="off", choices=("off", "on"),
+            help="Import a file of car listings (CSV) on the Market prices page and compare the cars' asking prices "
+                 "with the market by make, model, year and mileage. Off hides the page and the car page card; "
+                 "imported data is kept."),
+    # Recalls (routers/recalls.py): a module of its own since 0.80.1 (the user's request), with how often a car in
+    # storage is due for a new recall check.
+    Setting("module_recalls", "Recalls and campaigns", "Modules", default="on", choices=("on", "off"),
+            help="Recall checks of cars in stock and on work orders, open recalls on Today, the PDI and the car, and "
+                 "Settings → Recall sources. Off hides all of it; the recalls and checks are kept."),
+    Setting("recall_check_days", "Check cars in storage for recalls every (days)", "Modules", int, 30, min=1, max=365,
+            help="Also checked after the arrival inspection and when a PDI is booked. Only cars whose make has a "
+                 "recall source (Settings → Recall sources) are checked."),
     # Customer register (routers/customers.py, 0.48.0). Can belong to another company than the car stock (e.g. the
     # workshop next door): its name is shown on the register and in the consent when a car is copied into it.
     Setting("customers_company", "Company name", "Customer register",
@@ -172,44 +177,49 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("customer_number_start", "First customer number", "Customer register", int, 10000, min=1, max=99999999,
             help="New customers get the next free number from here (higher than any number in use)."),
     # Work hours and work orders (worktime.py, routers/hours.py, routers/work_orders.py; 0.49.0).
-    Setting("work_hours", "Work hours", "Work hours", default="on", choices=("on", "off"),
+    Setting("work_hours", "Work hours", "Working days and hours", default="on", choices=("on", "off"),
             help="On: everyone starts and ends their working day with the ⏱ button at the top. Only admins see the "
                  "hours."),
-    Setting("work_breaks", "Breaks", "Work hours", default="11:30-12:00", pattern=BREAKS_PATTERN,
+    Setting("work_breaks", "Breaks", "Working days and hours", default="11:30-12:00", pattern=BREAKS_PATTERN,
             pattern_error="write the breaks as 11:30-12:00, separated by commas",
             help="Fixed breaks every working day, e.g. 11:30-12:00, 14:00-14:15. They are taken off the working day "
                  "and off the time on work orders (a 2 hour job started at 11:00 is done at 13:30 with lunch "
                  "11:30-12:00). An admin can change them for one person's day."),
-    Setting("planner_day_start", "Working day starts", "Work hours", default="07:00", pattern=TIME_PATTERN,
+    Setting("planner_day_start", "Working day starts", "Working days and hours", default="07:00", pattern=TIME_PATTERN,
             pattern_error="write the time as 07:00",
             help="The Planner shows the day from here, and a job planned past the end of the day goes on the next "
                  "working day (Monday to Friday, plus Saturday / Sunday when they are turned on below)."),
-    Setting("planner_day_end", "Working day ends", "Work hours", default="15:30", pattern=TIME_PATTERN,
+    Setting("planner_day_end", "Working day ends", "Working days and hours", default="15:30", pattern=TIME_PATTERN,
             pattern_error="write the time as 15:30"),
     # PDI preparation (0.74.0): how early the reminder to prepare the car comes, in working days.
-    Setting("pdi_prep_days", "Prepare the car: working days before the PDI", "Work hours", int, 1, min=0, max=10,
+    Setting("pdi_prep_days", "Prepare the car: working days before the PDI", "Working days and hours", int, 1, min=0, max=10,
             help="The reminder to prepare the car for its PDI (the 🔔 bar, the phone notification) comes this many "
                  "working days before the PDI date, and the preparation is suggested for that day in the Planner. 0 = on "
                  "the day. Weekends, public holidays and weekend work follow the settings above and below."),
     # Weekend work (0.72.0, worktime.free_intervals): Saturday / Sunday as working days in the Planner, same hours.
-    Setting("work_saturday", "Saturday is a working day", "Work hours", default="off", choices=("on", "off"),
+    Setting("work_saturday", "Saturday is a working day", "Working days and hours", default="off", choices=("on", "off"),
             help="On: work can be booked on Saturdays in the Planner, with the same working day and breaks."),
-    Setting("work_sunday", "Sunday is a working day", "Work hours", default="off", choices=("on", "off"),
+    Setting("work_sunday", "Sunday is a working day", "Working days and hours", default="off", choices=("on", "off"),
             help="On: work can be booked on Sundays in the Planner, with the same working day and breaks."),
     # Public holidays (0.71.0, worktime.holidays_on): days off in the Planner, like Saturdays and Sundays. Each country on
     # its own; several on = the days of all of them.
-    Setting("holidays_no", "Public holidays: Norway", "Work hours", default="off", choices=("on", "off"),
+    Setting("holidays_no", "Public holidays: Norway", "Working days and hours", default="off", choices=("on", "off"),
             help="On: Norway’s public holidays are days off in the Planner (no jobs laid out, no available hours)."),
-    Setting("holidays_se", "Public holidays: Sweden", "Work hours", default="off", choices=("on", "off"),
+    Setting("holidays_se", "Public holidays: Sweden", "Working days and hours", default="off", choices=("on", "off"),
             help="On: Sweden’s public holidays are days off in the Planner."),
-    Setting("holidays_dk", "Public holidays: Denmark", "Work hours", default="off", choices=("on", "off"),
+    Setting("holidays_dk", "Public holidays: Denmark", "Working days and hours", default="off", choices=("on", "off"),
             help="On: Denmark’s public holidays are days off in the Planner."),
-    Setting("work_order_number_start", "First work order number", "Work hours", int, 1000, min=1, max=99999999,
-            help="New work orders get the next free number from here (higher than any number in use)."),
+
     # Work orders that aren't forgotten (0.61.0): no activity for this long = amber / red, listed on Today.
     Setting("work_order_quiet_warn_days", "Quiet work order: amber after (days)", "Work orders", int, 14, min=1, max=365,
             help="An open work order with no activity (changes, clock, parts, notes) for this many days is marked and listed on Today."),
     Setting("work_order_quiet_bad_days", "Quiet work order: red after (days)", "Work orders", int, 30, min=1, max=730),
+    # 0.80.1 (the user's request): the number series under their own group (was under Work hours).
+    Setting("work_order_number_start", "First work order number", "Work orders", int, 1000, min=1, max=99999999,
+            help="New work orders get the next free number from here (higher than any number in use)."),
+    Setting("parts_order_number_start", "First parts order number", "Parts", int, 1, min=1, max=99999999,
+            help="New parts orders (counter sales and parts on work orders) get the next free number from here "
+                 "(higher than any number in use)."),
     # Invoicing (routers/invoices.py, 0.50.0). The seller is the Customer register company (else Company above).
     Setting("labour_rate", "Hourly rate for labour (kr ex VAT)", "Invoicing", float, 0, min=0, max=100000,
             help="Used for the labour on work orders unless a work order has its own rate."),

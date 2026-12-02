@@ -31,9 +31,21 @@ def _norm(sql: str) -> str:
     return f"lower(regexp_replace(coalesce({sql}, ''), '[^A-Za-z0-9]', '', 'g'))"
 
 
+# The Recalls module (0.80.1, System → Modules → `module_recalls`, default on). Off = Carbonara behaves as if there were
+# no recall sources and no open recalls: nothing is due, no badges, no recall box on work orders, nothing on Today or
+# in notifications; the data stays and comes back when it is switched on. The SQL below reads the saved value itself
+# (it is built once, at import), so the switch works at once; an env-only value is seen by the Python checks only.
+RECALLS_ON_SQL = "NOT EXISTS (SELECT 1 FROM app_settings WHERE key = 'module_recalls' AND value = 'off')"
+
+
+def recalls_on() -> bool:
+    return settings.module_recalls != "off"
+
+
 def covered_sql(make_sql: str) -> str:
-    """SQL: an active source covers a car with this make: no makes listed = every car; else the make starts with one."""
-    return f"""EXISTS (SELECT 1 FROM recall_sources s
+    """SQL: an active source covers a car with this make: no makes listed = every car; else the make starts with one.
+    Never while the Recalls module is off."""
+    return f"""{RECALLS_ON_SQL} AND EXISTS (SELECT 1 FROM recall_sources s
      WHERE s.active AND (cardinality(s.makes) = 0 OR EXISTS (
            SELECT 1 FROM unnest(s.makes) m WHERE {_norm('m')} <> '' AND {_norm(make_sql)} LIKE {_norm('m')} || '%%')))"""
 
@@ -44,6 +56,8 @@ COVERED_SQL = covered_sql("v.make")   # (alias v = vehicles)
 
 def sources_for_make(conn, make: Optional[str]) -> list[dict]:
     """The active sources that cover a make (work orders, 0.57.0: any car, also from the customer register)."""
+    if not recalls_on():
+        return []
     return conn.execute(
         f"""SELECT s.id, s.name, s.url, s.note FROM recall_sources s
              WHERE s.active AND (cardinality(s.makes) = 0 OR EXISTS (
@@ -59,12 +73,14 @@ DUE_WHERE = f"""v.deleted_at IS NULL AND v.status NOT IN ('intake', 'off_site') 
     AND (v.recall_check_requested_at IS NOT NULL OR {LAST_CHECK_SQL} IS NULL
          OR {LAST_CHECK_SQL} < now() - make_interval(days => %(days)s))"""
 
-OPEN_COUNT_SQL = "(SELECT count(*) FROM vehicle_recalls rc WHERE rc.vehicle_id = v.id AND rc.status = 'open')"
+OPEN_COUNT_SQL = (f"(SELECT count(*) FROM vehicle_recalls rc WHERE rc.vehicle_id = v.id AND rc.status = 'open' "
+                  f"AND {RECALLS_ON_SQL})")
 
 # For PDI orders (ORDER_SELECT): the car's open recalls, so the workshop fixes them during the PDI.
 OPEN_RECALLS_JSON = """(SELECT coalesce(json_agg(json_build_object('code', rc.code, 'title', rc.title,
         'certainty', rc.certainty) ORDER BY rc.created_at), '[]'::json)
-      FROM vehicle_recalls rc WHERE rc.vehicle_id = v.id AND rc.status = 'open') AS open_recalls"""
+      FROM vehicle_recalls rc WHERE rc.vehicle_id = v.id AND rc.status = 'open'
+       AND """ + RECALLS_ON_SQL + """) AS open_recalls"""
 
 
 def due_list(conn) -> list[dict]:
@@ -79,6 +95,8 @@ def due_list(conn) -> list[dict]:
 
 def open_list(conn) -> list[dict]:
     """Open recalls on cars that are still here (Today → Needs attention)."""
+    if not recalls_on():
+        return []
     return conn.execute(
         """SELECT v.id, v.make, v.model, v.model_year, v.registration_number, rc.code, rc.title, rc.certainty
              FROM vehicle_recalls rc JOIN vehicles v ON v.id = rc.vehicle_id
@@ -328,6 +346,8 @@ def set_recall_status(recall_id: int, body: RecallPatch, request: Request, conn=
 @router.get("/recall-helper/cars")
 def helper_cars(all: bool = False, conn=Depends(get_conn)):
     """Cars to check: the due ones, or every car here that a source covers (all=1), with their sources."""
+    if not recalls_on():   # the Recalls module is off: Sidekick finds nothing to check
+        return []
     where = DUE_WHERE if not all else f"v.deleted_at IS NULL AND v.status NOT IN ('intake', 'off_site') AND {COVERED_SQL}"
     rows = conn.execute(f"""SELECT v.id, v.vin, v.registration_number, v.make, v.model, v.model_year
                               FROM vehicles v WHERE {where} ORDER BY v.id""",

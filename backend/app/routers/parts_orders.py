@@ -21,6 +21,7 @@ from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
 from ..common import bad_request, cap_name, conflict, not_found
+from ..config import settings
 from ..db import get_conn
 from .customers import ORDERS_SELECT, EVENTS_SELECT, _names, event, require_register, touch
 from ..auth import require_staff
@@ -147,7 +148,8 @@ def new_order(conn, staff_id: int, *, customer_id: Optional[int], car_id: Option
         raise bad_request("Choose a customer")
     _check_car(conn, customer_id, car_id)
     conn.execute("SELECT pg_advisory_xact_lock(hashtext('parts_order_no'))")
-    no = (conn.execute("SELECT max(order_no) AS n FROM parts_orders").fetchone()["n"] or 0) + 1
+    no = max((conn.execute("SELECT max(order_no) AS n FROM parts_orders").fetchone()["n"] or 0) + 1,
+             settings.parts_order_number_start)
     row = conn.execute(
         """INSERT INTO parts_orders (order_no, customer_id, car_id, reference, note, work_order_id, created_by)
            VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id""",

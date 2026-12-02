@@ -58,6 +58,7 @@ def state(request: Request, conn=Depends(get_conn)):
     if me:
         me["menu_more"] = auth.menu_more(conn)  # top menu items shown under "More"
         me["market_data"] = settings.market_data == "on"  # Market prices page + car page card (System page)
+        me["recalls"] = settings.module_recalls != "off"  # recall cards, badges, Recall sources (System → Modules)
         me["modules"] = [m for m in auth.MODULE_ITEMS if getattr(settings, m) != "off"]  # System page → Modules
     return {"setup_needed": setup, "staff": staff, "me": me,
             # A delivery kiosk tablet shows the delivery form instead of the login screen.
