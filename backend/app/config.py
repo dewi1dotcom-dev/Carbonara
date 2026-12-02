@@ -133,7 +133,7 @@ SETTINGS: tuple[Setting, ...] = (
     # Modules (0.48.0): which parts of Carbonara this install uses (auth.MODULE_ITEMS). Off = the menu items are gone
     # for everyone; the data is kept. Also chosen at first-time setup.
     Setting("module_cars", "Car sales and stock", "Modules", default="on", choices=("on", "off"),
-            help="Arrivals, Vehicles, PDI orders, Storage and Test drive."),
+            help="Arrivals, Cars in stock, PDI orders, Storage and Test drive."),
     Setting("module_workshop", "Workshop customers and parts", "Modules", default="on", choices=("on", "off"),
             help="Customers (customer register), Work orders, Parts (parts store and parts orders) and customer car "
                  "Deliveries."),

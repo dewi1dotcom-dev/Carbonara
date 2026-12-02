@@ -393,8 +393,8 @@ export async function customersView(el) {
           : h('button', { class: 'btn primary', type: 'button', onClick: () => customerForm(null, (c) => { location.hash = `#/customers/${c.id}`; }) },
             '+ New customer'))),
     h('div', { class: 'tabs' }, tabBtn('customers', 'Customers'), tabBtn('cars', 'Cars')),
-    h('p', { class: 'muted small' }, 'The workshop’s own customers and their cars, kept apart from Vehicles (the cars for sale). '
-      + 'A car from Vehicles is copied in only when the customer agrees.'),
+    h('p', { class: 'muted small' }, 'The workshop’s own customers and their cars, kept apart from Cars in stock (the cars for sale). '
+      + 'A car in stock is copied in only when the customer agrees.'),
     h('div', { class: 'toolbar' }, search),
     listSlot);
   draw(first);
@@ -601,7 +601,7 @@ export async function customerCarView(el, [id], host = el) {
         row('Mileage', mileageValue(car.mileage)),
         row('Note', car.note && h('span', { class: 'pre-line', translate: 'no' }, car.note)),
         row('From the car database', car.vehicle_id
-          ? h('span', {}, canOpen(`#/vehicles/${car.vehicle_id}`) ? h('a', { href: `#/vehicles/${car.vehicle_id}` }, 'Open in Vehicles') : 'Yes',
+          ? h('span', {}, canOpen(`#/vehicles/${car.vehicle_id}`) ? h('a', { href: `#/vehicles/${car.vehicle_id}` }, 'Open in Cars in stock') : 'Yes',
             car.consent_at ? h('span', { class: 'muted small block' }, `Customer agreed ${fmtDate(car.consent_at)}`) : null)
           : null))),
     registryCard(car, rerender),
@@ -735,7 +735,7 @@ async function transferDialog(v, done) {
   const form = h('form', {},
     h('p', {}, 'The car and the customer are copied into the customer register',
       company.company ? h('span', {}, ' of ', h('strong', { translate: 'no' }, company.company)) : null, '. ',
-      'The car stays in Vehicles as it is.'),
+      'The car stays in Cars in stock as it is.'),
     pre.car ? h('div', { class: 'notice' }, 'This car is already in the customer register',
       pre.car.owner_name ? h('span', {}, ', owned by ', h('strong', { translate: 'no' }, `${pre.car.owner_name} (${pre.car.owner_no})`)) : null,
       '. It gets the customer below as its new owner.') : null,

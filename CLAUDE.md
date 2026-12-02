@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…078
+  migrations/           001…079
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -380,6 +380,7 @@ frontend/               no build step; plain ES modules
 | 076 | `diag_rename` | `diag_imports.new_name / original_name / renamed_at` (filed reports renamed in the folder) |
 | 077 | `work_order_km` | `work_orders.km_at / km_by` (when / who entered the mileage; existing values get the last change time) |
 | 078 | `work_order_internal_note` | `work_orders.internal_note` (≤ 5000; staff only, never printed or logged) |
+| 079 | `bilklargjoring` | stored "Nybilklargjøring" → "Bilklargjøring": the PDI list item, the job type's Norwegian name, open PDI orders' items and open work orders' tasks |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -2203,10 +2204,10 @@ team"):
 
   | English | Norwegian |
   |---|---|
-  | PDI | **nybilklargjøring** |
+  | PDI | **bilklargjøring** (was "nybilklargjøring" until 0.80.11, the user's choice: not all cars are new) |
   | Arrival inspection | **Mottakskontroll** |
   | First storage check (storage programme) | **Første lagerkontroll** (report: Ankomstkontroll) |
-  | Vehicles | Biler |
+  | Vehicles (the page: **Cars in stock**, 0.80.12) | **Biler på lager** (was "Biler") |
   | Storage | Lager |
   | Off site | Ikke på lager |
   | System admin | **Systemadministrator** |
@@ -2575,6 +2576,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.8 | **Work hours within working hours:** a reminder bar when inside working hours without a started day; "End my day" more than an hour late asks for the right time; a day not ended or a clock left running is asked about the next time Carbonara is opened; * on everything changed afterwards on #/hours; everyone sees their own hours and work orders there |
 | 0.80.9 | Work hours page: Day / Week / Month / Year buttons with ◀ ▶ and "Today" (week numbers, month names), "Choose dates" for any range; long periods fold the days under each person; up to a year at a time |
 | 0.80.10 | **Work hours key figures:** expected hours, at work, on work orders, utilisation, invoiced hours, efficiency, paid by customer, not invoiced yet and labour revenue (admins), per person and in total for the chosen period |
+| 0.80.11 | Norwegian: "nybilklargjøring" → **"bilklargjøring"** everywhere (the PDI orders page, texts, notifications, order sheet / e-mail, the job type and PDI list item via migration 079), since not all cars are new |
+| 0.80.12 | The Vehicles page is called **"Cars in stock"** / **"Biler på lager"** (top menu, heading, back link, System → Teams / Modules, and texts that name the page); routes and the team menu key `vehicles` unchanged |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

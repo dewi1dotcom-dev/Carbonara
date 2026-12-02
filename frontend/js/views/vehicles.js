@@ -51,7 +51,7 @@ export async function vehiclesView(el) {
 
   el.append(
     h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Vehicles'),
+      h('div', {}, h('h1', {}, 'Cars in stock'),
         h('a', { href: '#/vehicles/deleted', class: 'small' }, '🗑 Recently deleted'), ' · ',
         h('a', { href: '#/prices', class: 'small' }, '💰 Price overview'),
         marketOn() ? [' · ', h('a', { href: '#/market', class: 'small' }, '📈 Market prices')] : null),
@@ -478,7 +478,7 @@ export async function deletedView(el) {
   render(rows);
   el.append(
     h('div', { class: 'page-head' },
-      h('div', {}, h('a', { href: '#/vehicles', class: 'small' }, '← Vehicles'), h('h1', {}, 'Recently deleted'))),
+      h('div', {}, h('a', { href: '#/vehicles', class: 'small' }, '← Cars in stock'), h('h1', {}, 'Recently deleted'))),
     list);
 }
 

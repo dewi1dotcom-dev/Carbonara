@@ -163,11 +163,11 @@ def compose(order: dict) -> tuple[str, str]:
     """The e-mail to the workshop (Norwegian)."""
     car = " ".join(str(p) for p in (order["make"], order["model"], order["model_year"]) if p) or "Bil"
     reg = order["registration_number"]
-    subject = f"Bestilling av nybilklargjøring – {car} – {order['vin']}" + (f" ({reg})" if reg else "")
+    subject = f"Bestilling av bilklargjøring – {car} – {order['vin']}" + (f" ({reg})" if reg else "")
     lines = [
         "Hei,",
         "",
-        f"{settings.privacy_company or 'Vi'} bestiller nybilklargjøring med følgende for bilen under.",  # no company set yet: "Vi …"
+        f"{settings.privacy_company or 'Vi'} bestiller bilklargjøring med følgende for bilen under.",  # no company set yet: "Vi …"
         "",
         "BIL",
         f"  {car}",
@@ -185,7 +185,7 @@ def compose(order: dict) -> tuple[str, str]:
         lines += ["", "ANNET", *[f"  {line}" for line in order["other"].splitlines()]]
     # Open recalls / campaigns on the car (routers/recalls.py): done during the PDI.
     if order.get("open_recalls"):
-        lines += ["", "TILBAKEKALLINGER / KAMPANJER (utføres under nybilklargjøringen)"]
+        lines += ["", "TILBAKEKALLINGER / KAMPANJER (utføres under bilklargjøringen)"]
         lines += [f"  - {r['code'] + ': ' if r.get('code') else ''}{r['title']}"
                   + (" (mulig – sjekk)" if r.get("certainty") == "possible" else "") for r in order["open_recalls"]]
     t = order["tyres"] or {}
@@ -202,7 +202,7 @@ def compose(order: dict) -> tuple[str, str]:
         lines += ["", "MERKNAD", *[f"  {line}" for line in order["note"].splitlines()]]
     lines += [
         "",
-        "Vennligst svar på denne e-posten med dato og klokkeslett for nybilklargjøringen.",
+        "Vennligst svar på denne e-posten med dato og klokkeslett for bilklargjøringen.",
         "",
         "Med vennlig hilsen",
         order.get("sender_name") or settings.privacy_company or "",
@@ -421,7 +421,7 @@ def follow_work_order(conn, pdi_order_id: int, planned_at, staff_id: Optional[in
     o = _order(conn, pdi_order_id)
     when = local.strftime("%d.%m.%Y %H:%M")
     _notify_status(conn, o, staff_id, en=("PDI date confirmed", f"{push.car_text(o)} · {when}"),
-                   no=("Dato for nybilklargjøring bekreftet", f"{push.car_text(o)} · {when}"))
+                   no=("Dato for bilklargjøring bekreftet", f"{push.car_text(o)} · {when}"))
 
 
 class WorkOrderIn(BaseModel):
@@ -478,7 +478,7 @@ def confirm_date(order_id: int, body: ConfirmIn, request: Request, conn=Depends(
     o = _order(conn, order_id)
     when = o["pdi_local"].strftime("%d.%m.%Y %H:%M")
     _notify_status(conn, o, _me(request), en=("PDI date confirmed", f"{push.car_text(o)} · {when}"),
-                   no=("Dato for nybilklargjøring bekreftet", f"{push.car_text(o)} · {when}"))
+                   no=("Dato for bilklargjøring bekreftet", f"{push.car_text(o)} · {when}"))
     return o
 
 
@@ -574,7 +574,7 @@ def mark_done(order_id: int, request: Request, body: Optional[DoneIn] = None, co
               data={"km": body.km, "battery": body.battery, "sheet": body.template_id is not None})
     result = _order(conn, order_id)
     _notify_status(conn, result, _me(request), en=("PDI done", push.car_text(result)),
-                   no=("Nybilklargjøring utført", push.car_text(result)))
+                   no=("Bilklargjøring utført", push.car_text(result)))
     if old:
         conn.commit()  # remove the old file only once the change is final
         pdisheet.remove(old, "pdf")

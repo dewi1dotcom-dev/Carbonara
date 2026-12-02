@@ -344,10 +344,10 @@ def _pdi_prep(conn, today: dt.date, working: list[int]) -> None:
         when = new[0]["pdi_local"].strftime("%d.%m.%Y %H:%M") if new[0]["pdi_local"] else ""
         if len(new) == 1:
             en = ("Prepare the car for the PDI", f"{cars_en} · PDI {when}")
-            no = ("Gjør bilen klar til nybilklargjøring", f"{cars_no} · nybilklargjøring {when}")
+            no = ("Forberede kjøretøyet for klargjøring", f"{cars_no} · bilklargjøring {when}")   # the user's wording (0.80.11)
         else:
             en = (f"{len(new)} cars to prepare for the PDI", cars_en)
-            no = (f"{len(new)} biler skal gjøres klar til nybilklargjøring", cars_no)
+            no = (f"Forberede {len(new)} kjøretøy for klargjøring", cars_no)
         notify(conn, people, "pdi_prep", en=en, no=no, url=_pdi_url, tag=f"pdi_prep-{today}")
 
 

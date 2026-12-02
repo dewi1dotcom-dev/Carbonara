@@ -473,7 +473,7 @@ export async function newWorkOrderDialog(car = null, prefill = {}) {
           d.customer_cars.length ? h('h4', {}, 'Customer register') : null,
           d.customer_cars.length ? h('ul', { class: 'rows pick-list', translate: 'no' }, d.customer_cars.map((c) => pick(
             [c.registration_number, carTitle(c), c.customer_name].filter(Boolean).join(' · '), { customer_car_id: c.id }))) : null,
-          d.vehicles.length ? h('h4', {}, 'Cars in stock (Vehicles)') : null,
+          d.vehicles.length ? h('h4', {}, 'Cars in stock') : null,
           d.vehicles.length ? h('ul', { class: 'rows pick-list', translate: 'no' }, d.vehicles.map((v) => pick(
             [v.registration_number, carTitle(v), v.registration_number ? null : v.vin].filter(Boolean).join(' · '), { vehicle_id: v.id }))) : null,
           !d.customer_cars.length && !d.vehicles.length ? h('p', { class: 'empty' }, 'No cars match. Add the car in the customer register first.') : null,
@@ -633,7 +633,7 @@ export async function workOrderView(el, [id], host = el) {
   const carValue = (o.vehicle_id || o.customer_car_id)
     ? h('span', {}, carHref && canOpen(carHref) ? h('a', { href: carHref, translate: 'no' }, carTitle(o)) : h('span', { translate: 'no' }, carTitle(o)),
       ' ', h('span', { class: 'mono' }, o.registration_number || ''), o.vin ? h('span', { class: 'muted small block mono' }, o.vin) : null,
-      o.vehicle_id ? h('span', { class: 'muted small block' }, o.vehicle_deleted ? 'Car deleted from Vehicles' : 'Car in stock (Vehicles)') : null)
+      o.vehicle_id ? h('span', { class: 'muted small block' }, o.vehicle_deleted ? 'Car deleted from Cars in stock' : 'Car in stock') : null)
     : h('span', { class: 'muted' }, 'Car deleted');
   // The customer is the one invoiced: chosen here when the car is from Vehicles (or to bill someone else).
   const chooseCustomer = () => pickCustomer('Customer for the work order', async (c) => {

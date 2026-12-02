@@ -234,7 +234,7 @@ function pdiSheet(o, opts) {
   const textBlock = (title, text) => (text ? [h('h2', {}, title), h('p', { style: { whiteSpace: 'pre-line' } }, text)] : null);
   return h('div', { class: 'report pdi-sheet', translate: 'no' }, // a Norwegian document
     h('div', { class: 'rep-title' },
-      h('h1', {}, 'Bestilling av nybilklargjøring'),
+      h('h1', {}, 'Bestilling av bilklargjøring'),
       h('div', { class: 'small' }, [opts.company, opts.company_org_no && `Org.nr. ${opts.company_org_no}`, fmtDate(new Date(), false)].filter(Boolean).join(' · '))),
     h('h2', {}, 'Bil'),
     rows([['Bil', car], ['Understellsnr. (VIN)', h('span', { class: 'mono' }, o.vin)],
@@ -256,8 +256,8 @@ function pdiSheet(o, opts) {
       rows([['Vinterdekk', opts.tyre_modes[t.mode]], ['Dekkleverandør', t.company],
         ['Forventet levert', t.expected_date && fmtDate(t.expected_date, false)], ['Detaljer', t.note]])] : null,
     textBlock('Merknad', o.note),
-    h('h2', {}, 'Tidspunkt for nybilklargjøring'),
-    h('p', { class: 'small' }, 'Gi beskjed om dato og klokkeslett for nybilklargjøringen.'),
+    h('h2', {}, 'Tidspunkt for bilklargjøring'),
+    h('p', { class: 'small' }, 'Gi beskjed om dato og klokkeslett for bilklargjøringen.'),
     h('div', { class: 'pdi-lines' }, h('div', {}, 'Dato:'), h('div', {}, 'Klokkeslett:')),
     h('div', { class: 'sign-lines' },
       h('div', { class: 'sign-wide' }, `Bestilt av${session.me?.name ? `: ${session.me.name}` : ''}`),
