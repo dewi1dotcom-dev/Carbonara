@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…077
+  migrations/           001…078
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -379,6 +379,7 @@ frontend/               no build step; plain ES modules
 | 075 | `diag_imports` | `doc_requirement_sets.import_on / import_folder / import_since / import_checked_at / import_error`, `doc_requirement_items.auto_match / stage`, `diag_imports` (every file looked at: name + size + mtime unique per set, status imported / waiting / discarded / ignored, report, stage + where it came from, VIN, print time, read by name / text / ocr, `file_key`, work order + file) |
 | 076 | `diag_rename` | `diag_imports.new_name / original_name / renamed_at` (filed reports renamed in the folder) |
 | 077 | `work_order_km` | `work_orders.km_at / km_by` (when / who entered the mileage; existing values get the last change time) |
+| 078 | `work_order_internal_note` | `work_orders.internal_note` (≤ 5000; staff only, never printed or logged) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -1594,9 +1595,10 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
   gave it to teams with Parts or Customers). Access on the server: admins + teams with Work orders, Customers or Parts
   (`work_orders._access`; customer data). Number = max + 1, at least System → Work orders → `work_order_number_start` (under Work hours until 0.80.1).
   - **The car:** from Vehicles (`vehicle_id`, e.g. a PDI) or the customer register (`customer_car_id`; the customer = its
-    current owner). New: "+ New work order" (car search over both: reg. no., VIN, owner's name), "🛠 New work order" on the
-    vehicle page, "+ New work order" on a customer car page. A "Work orders" card on customer / customer car pages, and on
-    the vehicle page only when the car has some.
+    current owner). New: "+ New work order" (car search over both: reg. no., VIN, owner's name), "+ New work order" on a
+    customer / customer car page (0.80.1). **Not on the vehicle page** (removed 0.80.6, the user's rule: the PDI order does
+    that job for cars in stock). A "Work orders" card on customer / customer car pages, and on the vehicle page only when
+    the car has some.
   - **The work:** free text (`description`) and / or tasks (`tasks` jsonb `{id, text, done, done_by (name), done_at}`; saved
     whole with `PUT …/tasks`, ticked at once). **Mechanic's reply** (`mechanic_note`). Estimate (hours, typed "2,5"),
     planned date + time, mechanic (`assigned_to`, `GET /work-orders/staff`). Status open → in progress (automatic when a
@@ -1617,6 +1619,11 @@ adjust the time, auto-subtracted from the work: a 2 hour job set from 11 goes to
     recorded ("Mark done without mileage" allowed; closing the dialog cancels). The customer register car page shows the
     latest reading on its info card with "Earlier readings" (`mileage` from `GET /customer-cars/{id}`, not cancelled work
     orders); a car in stock gets it as a mileage source (`LATEST_KM_SQL` 'work_order').
+  - **Texts (0.80.4, the user's request):** the **mechanic's reply** (`mechanic_note`) is printed on the invoice as
+    "Utført arbeid" under the lines (snapshotted as `car.work_done` by `invoices._wo_car` when issued, also in the
+    preview; PDF + on-screen document). **Internal notes** (`internal_note`, migration 078): a 🔒 card under the reply,
+    `PUT /work-orders/{id}/internal-note` on any status (also invoiced), never on the invoice / printed work order /
+    notifications; history `internal_note` without the text.
   - **Labour** = clocked time minus breaks (`_labour`). Everyone with access sees the total, "Expected done" (estimate − time
     so far from now, or from the planned start, skipping breaks: `worktime.add_work`) and "Over the estimate". **Who worked
     when only for admins** (Labour card, "+ Add time" / change / delete through `/hours/entries`).
@@ -2536,6 +2543,10 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.1 | System page: "First parts order number" in a new Parts group, "First work order number" moved to Work orders, the Work hours group renamed "Working days and hours", Market data and Recalls (new on / off: `module_recalls`) under Modules; a search box on Settings and System. Customer page and customer car page: "+ New work order" (the work order dialog; on a customer's page their cars are offered first, `carChoices`) instead of "+ New parts order" (counter sales still start on the Parts orders page) |
 | 0.80.2 | System page: "Studded tyre region" moved under Modules; the "Wheels" card is gone |
 | 0.80.3 | **Mileage on work orders:** "Record mileage" on the work order, asked at "Work done" when missing (with when / who, migration 077); the customer register car shows its latest mileage and earlier readings; a car in stock counts it as a mileage source |
+| 0.80.4 | Work orders: the mechanic's reply is printed on the invoice as "Utført arbeid"; **internal notes** on each work order for staff only (never printed, editable after invoicing) (migration 078) |
+| 0.80.5 | Fix: parts orders of a work order on a car in stock (Vehicles) showed no car (a parts order can only point to a customer register car); `ORDERS_SELECT` and the parts order page now take the work order's car (reg. no., make / model, VIN, year), also in the search |
+| 0.80.6 | Car page (Vehicles): the "🛠 New work order" quick action removed (the PDI order fills that role for cars in stock); the Work orders card still shows when the car has work orders |
+| 0.80.7 | Work order page: the customer register car's note shown as "Car note" above Mileage (`car_note` in `GET /work-orders/{id}`), and a "📝 Car note" badge on the folded car line |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

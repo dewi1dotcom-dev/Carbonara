@@ -8,7 +8,7 @@ import { marketCard, marketOn } from './market.js';
 import { priceCard, priceValue } from './prices.js';
 import { recallBadge, recallsCard, recallsOn } from './recalls.js';
 import { batteryCard, storageCard } from './storagecare.js';
-import { newWorkOrderDialog, workOrdersCard } from './workorders.js';
+import { workOrdersCard } from './workorders.js';
 import {
   api, append, badge, busy, canOpen, canSee, CONDITION, session, dateInput, osloTodayIso, duplicateNotice, finnLink, finnUrl, serviceStatus, debounce, euStatus, fmtDate, fmtKm, FUEL_TYPES, h, openDialog, photoUrl, pill,
   readyBadge, regStatus, showError, spotLabel, STATUS,
@@ -778,11 +778,8 @@ function topActions(v, pdiData, pdiOpts, rerender) {
     pdiData.current ? null : h('button', {
       class: 'btn', type: 'button', onClick: () => pdiEditDialog(v, null, pdiOpts, rerender),
     }, '🔧 Create PDI order'),
-    h('button', { class: 'btn', type: 'button', onClick: () => documentDialog(v, null, rerender) }, '📄 Add document'),
-    canSee('work_orders') ? h('button', {
-      class: 'btn', type: 'button',
-      onClick: () => newWorkOrderDialog({ vehicle_id: v.id, text: [v.registration_number, vehicleTitle(v)].filter(Boolean).join(' · ') }),
-    }, '🛠 New work order') : null);
+    // No "New work order" here (0.80.6, the user's rule): for cars in stock the PDI order does that job.
+    h('button', { class: 'btn', type: 'button', onClick: () => documentDialog(v, null, rerender) }, '📄 Add document'));
 }
 
 /** Starts (or resumes) the car's arrival inspection and opens it. The server takes a car in again only if it never

@@ -441,9 +441,10 @@ def get_order(wo_id: int, conn=Depends(get_conn), staff=Depends(require_work_ord
     extra = conn.execute(
         """SELECT cs.name AS created_by_name, us.name AS updated_by_name, ds.name AS done_by_name,
                   c.phone AS customer_phone, p.status AS pdi_status, pr.name AS parts_ready_by_name,
-                  ks.name AS km_by_name
+                  ks.name AS km_by_name, ncc.note AS car_note
              FROM work_orders w LEFT JOIN staff cs ON cs.id = w.created_by LEFT JOIN staff us ON us.id = w.updated_by
              LEFT JOIN staff ks ON ks.id = w.km_by
+             LEFT JOIN customer_cars ncc ON ncc.id = w.customer_car_id   -- the car's note (0.80.7)
              LEFT JOIN staff ds ON ds.id = w.done_by LEFT JOIN customers c ON c.id = w.customer_id
              LEFT JOIN pdi_orders p ON p.id = w.pdi_order_id
              LEFT JOIN staff pr ON pr.id = w.parts_ready_by
@@ -476,6 +477,7 @@ def get_order(wo_id: int, conn=Depends(get_conn), staff=Depends(require_work_ord
              LEFT JOIN staff s ON s.id = e.created_by WHERE e.work_order_id = %s
             ORDER BY e.created_at DESC LIMIT 200""", (wo_id,)).fetchall()
     return {**out, **extra, "description": o["description"], "tasks": o["tasks"], "mechanic_note": o["mechanic_note"],
+            "internal_note": o["internal_note"],
             "planned_local": local(o["planned_at"]), "labour_seconds": labour, "entries": entries,
             "my_clock": local(mine["started_at"]) if mine else None,
             "expected_done": _expected_done(conn, o, labour), "parts_orders": parts, "parts_lines": lines,
@@ -568,6 +570,23 @@ def edit_order(wo_id: int, body: WorkOrderPatch, conn=Depends(get_conn), staff=D
     if o["pdi_order_id"] and "planned_at" in changed:  # a PDI's date follows the planner (0.56.0)
         from . import pdi  # pdi imports this module only inside functions
         pdi.follow_work_order(conn, o["pdi_order_id"], new["planned_at"], staff["id"], o["number"])
+    return {"id": wo_id}
+
+
+class InternalNoteIn(BaseModel):
+    internal_note: Optional[str] = Field(None, max_length=5000)
+
+
+@router.put("/work-orders/{wo_id}/internal-note")
+def set_internal_note(wo_id: int, body: InternalNoteIn, conn=Depends(get_conn), staff=Depends(require_work_orders)):
+    """Internal notes (0.80.4): staff only, on any status (also invoiced); never printed, never logged as text."""
+    o = _order(conn, wo_id, lock=True)
+    text = _text(body.internal_note, 5000)
+    if text == o["internal_note"]:
+        return {"id": wo_id}
+    conn.execute("UPDATE work_orders SET internal_note = %s, updated_at = now(), updated_by = %s WHERE id = %s",
+                 (text, staff["id"], wo_id))
+    _event(conn, wo_id, "internal_note", staff["id"], {"empty": text is None})
     return {"id": wo_id}
 
 

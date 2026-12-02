@@ -533,7 +533,7 @@ const EVENT = {
   parts_order: 'Parts order made', extra_lines: 'Other charges changed', total_discount: 'Total discount changed', invoiced: 'Invoiced', credited: 'Invoice credited',
   arrived: 'Car arrived', not_arrived: 'Not arrived after all', parts_ready: 'Parts arrived and ready', parts_not_ready: 'Parts not ready after all',
   follow_up: 'Waiting and follow-up changed', file_added: 'File added', file_deleted: 'File deleted', file_assigned: 'File assigned to a documentation requirement',
-  recall_check: 'Checked for recalls', recall_work_order: 'Recalls put on a new work order', recall_from: 'Made from a recall check',
+  internal_note: 'Internal notes changed', recall_check: 'Checked for recalls', recall_work_order: 'Recalls put on a new work order', recall_from: 'Made from a recall check',
 };
 
 function eventDetail(e) {
@@ -677,10 +677,13 @@ export async function workOrderView(el, [id], host = el) {
     foldCard('car', 'wo-details',
       h('span', { class: 'fold-line' },
         o.registration_number ? h('strong', { class: 'mono' }, o.registration_number) : null,
-        h('span', { translate: 'no' }, (o.vehicle_id || o.customer_car_id) ? carTitle(o) : h('span', { class: 'muted' }, 'Car deleted'))),
+        h('span', { translate: 'no' }, (o.vehicle_id || o.customer_car_id) ? carTitle(o) : h('span', { class: 'muted' }, 'Car deleted')),
+        o.car_note ? h('span', { class: 'badge warn' }, '📝 Car note') : null),
       h('dl', { class: 'kv' },
         row('Car', carValue),
         row('Customer', custValue),
+        // 0.80.7 (the user's request): the customer register car's note, right above the mileage.
+        row('Car note', o.car_note && h('span', { class: 'pre-line', translate: 'no' }, o.car_note)),
         row('Mileage', mileageValue),
         row('Job type', o.job_type_id && h('span', { class: 'inline' },
           h('span', { class: 'pl-swatch', style: `background:${o.job_type_color}` }),
@@ -714,6 +717,7 @@ export async function workOrderView(el, [id], host = el) {
       tasksBlock(o, editable),
       !o.description && !o.tasks.length ? h('p', { class: 'empty' }, 'Nothing written yet. Use Edit to describe the work.') : null),
     replyCard(o, editable, rerender),
+    internalNoteCard(o, rerender),
     docRequirementsCard(o, rerender),
     filesCard(o, rerender),
     isAdmin ? labourCard(o, rerender) : null,
@@ -830,9 +834,26 @@ function replyCard(o, editable, rerender) {
   }));
   return h('section', { class: 'card' },
     h('h2', {}, 'Mechanic’s reply'),
+    h('p', { class: 'muted small no-print' }, 'Printed on the invoice as “Utført arbeid”.'),
     editable ? [text, h('div', { class: 'actions left no-print' }, save)]
       : (o.mechanic_note ? h('p', { class: 'pre-line', translate: 'no' }, o.mechanic_note) : h('p', { class: 'empty' }, 'No reply.')),
     editable && o.mechanic_note ? h('p', { class: 'pre-line print-only', translate: 'no' }, o.mechanic_note) : null);
+}
+
+/** Internal notes (0.80.4, the user's request): for staff only, never on the invoice or the printed work order;
+ *  can be changed on any status, also after invoicing. */
+function internalNoteCard(o, rerender) {
+  const text = h('textarea', { rows: 3, maxlength: 5000, placeholder: 'Notes for the staff: not shown to the customer' }, o.internal_note || '');
+  const save = h('button', { class: 'btn', type: 'button' }, 'Save note');
+  save.addEventListener('click', () => busy(save, async () => {
+    await api.put(`/work-orders/${o.id}/internal-note`, { internal_note: text.value.trim() || null });
+    toast('Saved', 'success');
+    await rerender();
+  }));
+  return h('section', { class: 'card no-print' },
+    h('h2', {}, '🔒 Internal notes'),
+    h('p', { class: 'muted small' }, 'Only for the staff: never on the invoice or the printed work order.'),
+    text, h('div', { class: 'actions left' }, save));
 }
 
 /** Labour per person (admins only: work hours are for admins). */

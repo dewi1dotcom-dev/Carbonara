@@ -113,7 +113,8 @@ def list_orders(show: Literal["active", "done", "cancelled", "all"] = "active", 
         digits = "".join(ch for ch in q if ch.isdigit())
         key = "".join(ch for ch in q.upper() if ch.isalnum())
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        conds = ["c.name ILIKE %s", "o.reference ILIKE %s", "cc.registration_number LIKE %s"]
+        conds = ["c.name ILIKE %s", "o.reference ILIKE %s",
+                 "coalesce(cc.registration_number, pwc.registration_number, pwv.registration_number) LIKE %s"]
         params += [like, like, f"%{key}%"]
         if digits:
             conds += ["o.order_no::text = %s", "c.customer_no::text = %s"]
@@ -178,10 +179,12 @@ def get_order(order_id: int, conn=Depends(get_conn), _staff=Depends(require_regi
     order = conn.execute(ORDERS_SELECT + " WHERE o.id = %s", (order_id,)).fetchone()
     extra = conn.execute(
         """SELECT o.note, o.updated_at, cs.name AS created_by_name, ds.name AS done_by_name, c.phone AS customer_phone,
-                  cc.vin, cc.model_year, o.work_order_id, w.number AS work_order_number
+                  coalesce(cc.vin, wc.vin, wv.vin) AS vin, coalesce(cc.model_year, wc.model_year, wv.model_year) AS model_year,
+                  o.work_order_id, w.number AS work_order_number
              FROM parts_orders o LEFT JOIN staff cs ON cs.id = o.created_by LEFT JOIN staff ds ON ds.id = o.done_by
              LEFT JOIN customers c ON c.id = o.customer_id LEFT JOIN customer_cars cc ON cc.id = o.car_id
              LEFT JOIN work_orders w ON w.id = o.work_order_id
+             LEFT JOIN customer_cars wc ON wc.id = w.customer_car_id LEFT JOIN vehicles wv ON wv.id = w.vehicle_id
             WHERE o.id = %s""", (order_id,)).fetchone()
     lines = conn.execute(LINES_SELECT, (order_id,)).fetchall()
     from .invoices import customer_discounts, parts_billing  # invoices imports this module

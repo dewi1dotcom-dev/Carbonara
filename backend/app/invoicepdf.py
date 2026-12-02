@@ -340,6 +340,9 @@ def build(inv: dict, logo: Optional[Path] = None, preview: bool = False) -> byte
     ]))
     story.append(table)
     story.append(Spacer(0, 5 * mm))
+    # The mechanic's reply as "Utført arbeid" (0.80.4, the user's request), snapshotted with the car when issued.
+    if c.get("work_done"):
+        story += [Paragraph("UTFØRT ARBEID", hstyle), Spacer(0, 1.5 * mm), _p(c["work_done"]), Spacer(0, 5 * mm)]
 
     # Totals, payment and notes: together at the bottom of the last page (_AtBottom).
     tot = [["Sum eks. mva", nok(inv.get("total_ex"))]]

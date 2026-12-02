@@ -131,7 +131,11 @@ export async function partsOrderView(el, [id], host = el) {
   const carLink = o.car_id
     ? h('span', {}, h('a', { href: `#/customer-cars/${o.car_id}`, translate: 'no' }, carTitle(o)),
       ' ', h('span', { class: 'mono' }, o.registration_number || ''), o.vin ? h('span', { class: 'muted small block mono' }, o.vin) : null)
-    : h('span', { class: 'muted' }, 'No car');
+    // 0.80.5: a work order's car in stock (Vehicles) has no customer register page to link to: shown as text.
+    : o.registration_number || o.vin || o.make
+      ? h('span', {}, h('span', { translate: 'no' }, carTitle(o)), ' ', h('span', { class: 'mono' }, o.registration_number || ''),
+        o.vin ? h('span', { class: 'muted small block mono' }, o.vin) : null)
+      : h('span', { class: 'muted' }, 'No car');
   const row = (label, value) => (value ? [h('dt', {}, label), h('dd', {}, value)] : null);
 
   append(el,

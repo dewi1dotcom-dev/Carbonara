@@ -212,7 +212,12 @@ EVENTS_SELECT = """SELECT e.id, e.kind, e.data, e.created_at, e.customer_id, e.c
                      LEFT JOIN parts_orders po ON po.id = e.order_id"""
 
 ORDERS_SELECT = """SELECT o.id, o.order_no, o.status, o.created_at, o.done_at, o.reference, o.customer_id, o.car_id,
-                          c.name AS customer_name, c.customer_no, cc.registration_number, cc.make, cc.model,
+                          c.name AS customer_name, c.customer_no,
+                          -- 0.80.5: a work order's parts order shows the work order's car, also a car in stock
+                          -- (Vehicles), which a parts order can't point to itself (car_id = customer register only)
+                          coalesce(cc.registration_number, pwc.registration_number, pwv.registration_number)
+                              AS registration_number,
+                          coalesce(cc.make, pwc.make, pwv.make) AS make, coalesce(cc.model, pwc.model, pwv.model) AS model,
                           o.work_order_id, (SELECT w.number FROM work_orders w WHERE w.id = o.work_order_id)
                               AS work_order_number, o.invoice_id,
                           (SELECT i.number FROM invoices i WHERE i.id = o.invoice_id) AS invoice_number,
@@ -230,7 +235,10 @@ ORDERS_SELECT = """SELECT o.id, o.order_no, o.status, o.created_at, o.done_at, o
                                                   * (100 - coalesce(l.discount, c.discount_parts, 0)) / 100 AS ex, l.vat_rate
                                              FROM parts_order_lines l WHERE l.order_id = o.id) x) t) AS total_inc
                      FROM parts_orders o LEFT JOIN customers c ON c.id = o.customer_id
-                     LEFT JOIN customer_cars cc ON cc.id = o.car_id"""
+                     LEFT JOIN customer_cars cc ON cc.id = o.car_id
+                     LEFT JOIN work_orders pw ON pw.id = o.work_order_id
+                     LEFT JOIN customer_cars pwc ON pwc.id = pw.customer_car_id
+                     LEFT JOIN vehicles pwv ON pwv.id = pw.vehicle_id"""
 
 
 def _names(conn, events: list[dict]) -> list[dict]:

@@ -190,6 +190,8 @@ function invoiceDoc(inv) {
         rabatt ? h('td', { class: 'num' }, Number(l.discount) > 0 ? pctNo(l.discount) : '') : null,
         h('td', { class: 'num' }, pctNo(l.vat_rate)),
         h('td', { class: 'num' }, nok(l.total_ex)))))),
+    // The mechanic's reply (0.80.4), as on the PDF.
+    c.work_done ? h('div', { class: 'inv-work-done' }, h('strong', {}, 'Utført arbeid'), h('p', { class: 'pre-line' }, c.work_done)) : null,
     h('table', { class: 'inv-totals' }, h('tbody', {},
       h('tr', {}, h('th', {}, 'Sum eks. mva'), h('td', { class: 'num' }, nok(inv.total_ex))),
       ...inv.vat_lines.map((v) => h('tr', {}, h('th', {}, `Mva ${pctNo(v.rate)} av ${nok(v.base)}`), h('td', { class: 'num' }, nok(v.vat)))),

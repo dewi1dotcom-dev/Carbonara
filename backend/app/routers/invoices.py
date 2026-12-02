@@ -302,11 +302,12 @@ def _jsonb(value):
 
 
 def _wo_car(conn, wo_id: int) -> dict:
-    """The car (from Vehicles or the customer register) and the mechanic, as printed on a work order's invoice."""
+    """The car (from Vehicles or the customer register), the mechanic and the mechanic's reply ("work_done", printed as
+    "Utført arbeid", 0.80.4), as printed on a work order's invoice. The internal notes never go on it."""
     return conn.execute(
         """SELECT coalesce(cc.registration_number, v.registration_number) AS registration_number,
                   coalesce(cc.make, v.make) AS make, coalesce(cc.model, v.model) AS model, coalesce(cc.vin, v.vin) AS vin,
-                  m.name AS mechanic
+                  m.name AS mechanic, nullif(btrim(w.mechanic_note), '') AS work_done
              FROM work_orders w LEFT JOIN vehicles v ON v.id = w.vehicle_id
              LEFT JOIN customer_cars cc ON cc.id = w.customer_car_id LEFT JOIN staff m ON m.id = w.assigned_to
             WHERE w.id = %s""", (wo_id,)).fetchone() or {}

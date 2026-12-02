@@ -965,6 +965,12 @@ const NO = {
   'Working days and hours': 'Arbeidsdager og arbeidstid',
   'Recall checks of cars in stock and on work orders, open recalls on Today, the PDI and the car, and Settings → Recall sources. Off hides all of it; the recalls and checks are kept.':
     'Sjekk for tilbakekallinger på biler på lager og på arbeidsordrer, åpne tilbakekallinger på «I dag», nybilklargjøringen og bilen, og Innstillinger → Kilder for tilbakekallinger. Av skjuler alt dette; tilbakekallingene og sjekkene beholdes.',
+  'Car note': 'Merknad om bilen',
+  // Internal notes, mechanic's reply on the invoice (0.80.4)
+  'Internal notes': 'Interne notater', 'Internal notes changed': 'Interne notater endret', 'Save note': 'Lagre notat',
+  'Notes for the staff: not shown to the customer': 'Notater for de ansatte: vises ikke for kunden',
+  'Only for the staff: never on the invoice or the printed work order.': 'Bare for de ansatte: aldri på fakturaen eller den utskrevne arbeidsordren.',
+  'Printed on the invoice as “Utført arbeid”.': 'Skrives på fakturaen som «Utført arbeid».',
   // Mileage on work orders and customer cars (0.80.3)
   'Not recorded': 'Ikke registrert', 'Record mileage': 'Registrer kilometerstand', 'Mileage saved': 'Kilometerstand lagret',
   'Mileage before marking the work done': 'Kilometerstand før arbeidet merkes som utført',
