@@ -2261,6 +2261,12 @@ team"):
   - **Logo top left** is an inline SVG in `index.html` (not an `<img>`), coloured by
     `--logo-bin/-car/-wheel` so it follows the theme; the text uses the bundled Space Grotesk
     (`frontend/fonts/`, no Google Fonts request). `theme-color` is set with the theme.
+- **Warning levels (0.84.0, the user's choice from a colour sketch):** **act now** = terracotta (`--bad` text `#A8482A`,
+  `--bad-edge` `#B5532F`, `--bad-bg` `#F6EAE2`: deadlines passed, unsafe / illegal, someone waiting), **soon** = sand /
+  umber (`--warn` `#8C5A2B`, `--warn-bg` `#F3ECE0`: within days), **for information** = slate-teal (`--info` `#3E6B78`,
+  `--info-bg` `#EBF0F2`; plain `.notice` has its edge), **lists** = neutral (`--neutral` `#6E6B62`, `--neutral-bg`
+  `#F1EFEA`: ongoing work, e.g. arrivals in progress, upcoming PDIs). Classes `warn` / `bad` / `info` / `neutral` on
+  `.notice` and Today blocks (raised with `--elev`), `badge warn|bad|info`. New warnings pick a level by urgency.
 - CSS: the dark colours live under `:root[data-theme="dark"]`. **Don't use
   `@media (prefers-color-scheme)`** for colours; new colours go in both token blocks.
 
@@ -2634,6 +2640,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.83.0 | **One job per place at a time:** a work order planned on a place (lift / bay) that overlaps another job or booking there gets the place taken off again, with a "Place already taken" warning saying which work order has it; the job stays on its mechanic's line |
 | 0.83.1 | Recalls: moving a PDI (in the planner or its date) no longer asks for a new recall check when the car was checked after the PDI was first booked |
 | 0.83.2 | The 🔔 notification bar (e.g. "PDI tomorrow") in the light theme: muted sand `#F3ECE0` with an umber edge `#8C5A2B` instead of bright yellow, and a soft shadow (both themes) |
+| 0.84.0 | **Warning colours by urgency:** act now = terracotta, soon = sand / umber, for information = slate-teal, lists = neutral, each block slightly raised; Today's blocks sorted into those levels (e.g. EU-kontroll, service, storage / 12V checks = soon, overdue = act now; arrivals, test drives, PDI orders waiting, upcoming PDIs = lists); "Waiting for …" badges in slate-teal |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

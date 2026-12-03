@@ -43,10 +43,18 @@ body.fold-page .search-miss { display: none !important; }
   --topbar-active: rgb(28 27 25 / .09);
   --good: #15803d;
   --good-bg: #dcfce7;
-  --warn: #a16207;
-  --warn-bg: #fef9c3;
-  --bad: #b91c1c;
-  --bad-bg: #fee2e2;
+  /* Warning levels (0.84.0, the user's choice from their colour sketch): act now = terracotta, soon = sand / umber,
+     for information = slate-teal, lists = neutral; each block a little raised (--elev). */
+  --warn: #8C5A2B;
+  --warn-bg: #F3ECE0;
+  --bad: #A8482A;
+  --bad-edge: #B5532F;
+  --bad-bg: #F6EAE2;
+  --info: #3E6B78;
+  --info-bg: #EBF0F2;
+  --neutral: #6E6B62;
+  --neutral-bg: #F1EFEA;
+  --elev: 0 1px 2px rgb(28 27 25 / .08), 0 3px 8px rgb(28 27 25 / .10);
   /* PDI sheets: the PDF page is white paper in both themes; field markers in blue. */
   --paper: #fff;
   --paper-ink: #4A4538;
@@ -89,7 +97,13 @@ body.fold-page .search-miss { display: none !important; }
     --warn: #facc15;
     --warn-bg: #2a2306;
     --bad: #f87171;
+    --bad-edge: #f87171;
     --bad-bg: #3b0d0d;
+    --info: #8fbccb;
+    --info-bg: #17262b;
+    --neutral: #a8a296;
+    --neutral-bg: #2b2925;
+    --elev: 0 1px 2px rgb(0 0 0 / .35), 0 3px 8px rgb(0 0 0 / .35);
     --paper: #fff;
     --paper-ink: #4A4538;
     --mark: #1d4ed8;
@@ -287,8 +301,11 @@ button.link.danger { color: var(--bad); }
 .st-completed, .st-in_storage { background: var(--good-bg); color: var(--good); border-color: transparent; }
 .st-cancelled { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
 
-.notice { margin: .75rem 0; padding: .75rem 1rem; border-radius: 10px; border-left: 4px solid var(--primary); }
+.notice { margin: .75rem 0; padding: .75rem 1rem; border-radius: 10px; border-left: 4px solid var(--info); }
 .notice.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.notice.info { border-left-color: var(--info); background: var(--info-bg); }
+.notice.neutral { border-left-color: var(--neutral); background: var(--neutral-bg); }
+.notice.warn, .notice.bad, .notice.info, .notice.neutral { box-shadow: var(--elev); }
 
 /* ---------- VIN candidates ---------- */
 .candidates { display: grid; gap: .5rem; }
@@ -409,7 +426,7 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .sync-line { margin: .5rem 0 1rem; padding: .5rem .75rem; border-radius: 8px; background: var(--bg); font-size: .92rem; }
 .sync-ok { background: var(--good-bg); color: var(--good); }
 .sync-error, .sync-not_found { background: var(--warn-bg); color: var(--warn); }
-.notice.bad { border-left-color: var(--bad); background: var(--bad-bg); }
+.notice.bad { border-left-color: var(--bad-edge); background: var(--bad-bg); }
 .notice.good { border-left-color: var(--good); }
 /* System page → HTTPS: the three steps per device. */
 .https-steps { list-style: none; padding: 0; margin: .75rem 0 0; display: flex; flex-direction: column; gap: .75rem; }
@@ -437,6 +454,7 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .badge.good { background: var(--good-bg); color: var(--good); border-color: transparent; }
 .badge.warn { background: var(--warn-bg); color: var(--warn); border-color: currentColor; }
 .badge.bad  { background: var(--bad-bg);  color: var(--bad);  border-color: currentColor; }
+.badge.info { background: var(--info-bg); color: var(--info); border-color: currentColor; }
 .badges { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .35rem; }
 .badges:empty { display: none; }
 .inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
@@ -600,8 +618,10 @@ body.logged-out .topbar-side { margin-left: auto; }
 .today-block h2 { display: flex; align-items: center; gap: .5rem; font-size: 1.05rem; margin: 0 0 .4rem; }
 .today-block .count { margin-left: auto; font-size: .85rem; background: var(--bg); border-radius: 999px; padding: .1rem .55rem; }
 .today-block.warn { border-left: 5px solid var(--warn); background: var(--warn-bg); }
-.today-block.bad { border-left: 5px solid var(--bad); }
-.today-block.info { border-left: 5px solid var(--primary); }
+.today-block.bad { border-left: 5px solid var(--bad-edge); background: var(--bad-bg); }
+.today-block.info { border-left: 5px solid var(--info); background: var(--info-bg); }
+.today-block.neutral { border-left: 5px solid var(--neutral); background: var(--neutral-bg); }
+.today-block.warn, .today-block.bad, .today-block.info, .today-block.neutral { box-shadow: var(--elev); }
 .today-rows { display: flex; flex-direction: column; }
 .today-row {
   display: flex; flex-direction: column; align-items: flex-start; gap: .15rem;
@@ -631,9 +651,7 @@ a.tile:hover { border-color: var(--primary); }
 #notify { max-width: 980px; margin: .75rem auto 0; padding: 0 16px; display: flex; flex-direction: column; gap: .5rem; }
 .notify-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
   padding: .6rem .9rem; border-radius: 10px; border-left: 5px solid var(--warn); background: var(--warn-bg);
-  box-shadow: 0 1px 2px rgba(28, 27, 25, .08), 0 3px 8px rgba(28, 27, 25, .10); }
-/* Light theme (0.83.2, the user's choice "muted sand & umber"): the warn yellow was too bright for this bar. */
-:root:not([data-theme="dark"]) .notify-bar { background: #F3ECE0; border-left-color: #8C5A2B; }
+  box-shadow: var(--elev); }
 .send-modes { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
 .pdi-mail { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .85rem; background: var(--bg);
   border: 1px solid var(--border); border-radius: 8px; padding: .75rem; max-height: 45vh; overflow: auto; }
@@ -658,7 +676,7 @@ a.tile:hover { border-color: var(--primary); }
 .chip.res-not_ok:has(input:checked) { background: var(--bad); border-color: var(--bad); }
 .chip.res-na:has(input:checked) { background: var(--muted); border-color: var(--muted); }
 .sc-warnings { display: flex; flex-direction: column; gap: .35rem; margin-top: .5rem; }
-.bad-notice { background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: .6rem .8rem; }
+.bad-notice { background: var(--bad-bg); color: var(--bad); border-radius: 8px; padding: .6rem .8rem; border-left: 4px solid var(--bad-edge); }
 
 .report { background: #fff; color: #111; padding: 1.25rem; border-radius: 8px; max-width: 900px; }
 .report h1 { font-size: 1.35rem; margin: 0; }

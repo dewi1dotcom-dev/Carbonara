@@ -91,18 +91,19 @@ export async function todayView(el) {
     block('🔋', 'Storage checks due (new cars)', d.storage_due.map((s) =>
       row(`#/vehicles/${s.id}`, carText(s), s.kind === 'arrival' ? 'first storage check missing'
         : `${s.title} · ${s.in_days < 0 ? `${-s.in_days} d overdue` : s.in_days === 0 ? 'today' : `in ${s.in_days} d`}`,
-      s.in_days < 0 || s.kind === 'arrival' ? 'bad' : '')), { cls: d.storage_due.some((s) => s.in_days < 0) ? 'bad' : '' }),
+      s.in_days < 0 || s.kind === 'arrival' ? 'bad' : '')), { cls: d.storage_due.some((s) => s.in_days < 0) ? 'bad' : 'warn' }),
     block('🔌', '12V battery charging due (used cars)', d.battery_due.map((b) =>
       row(`#/vehicles/${b.id}`, carText(b),
         `${b.last_charged ? `last charged ${fmtDate(b.last_charged, false)}` : 'not charged since it came into storage'} · ${inDays(b.in_days)}`,
-        b.in_days < 0 ? 'bad' : '')), { cls: d.battery_due.some((b) => b.in_days < 0) ? 'bad' : '' }),
+        b.in_days < 0 ? 'bad' : '')), { cls: d.battery_due.some((b) => b.in_days < 0) ? 'bad' : 'warn' }),
     // Recall checks (views/recalls.js): after arrival, PDI booked, or regularly in storage.
     block('📣', 'Recall checks due', d.recall_due.map((c) =>
       row(`#/vehicles/${c.id}`, carText(c), [h('span', {}, RECALL_REASON[c.reason] ?? c.reason), ' · ',
         h('span', {}, c.last_checked ? `last checked ${fmtDate(c.last_checked, false)}` : 'not checked yet')])), { cls: 'warn' }),
     block('🔑', 'Out on test drive', d.test_drives.map((t) => (t.plate_moved_at
       ? row(`#/test-drive?return=${t.id}`, carText(t), 'trade plates moved to another car – register the return', 'bad')
-      : row('#/test-drive', carText(t), `${t.customer_name} · ${since(t.started_at)}`)))),
+      : row('#/test-drive', carText(t), `${t.customer_name} · ${since(t.started_at)}`))),
+      { cls: d.test_drives.some((t) => t.plate_moved_at) ? 'bad' : 'neutral' }),
     // Dropped off at the delivery kiosk; the meta is separate nodes so each part translates.
     block('🚗', 'Customer cars delivered – not received yet', d.deliveries.map((x) =>
       row('#/deliveries', x.registration_number, [
@@ -113,7 +114,7 @@ export async function todayView(el) {
       row('#/rental', carText(r), [h('span', { translate: 'no' }, r.customer_name), ' · ',
         h('span', {}, `expected back ${fmtDate(r.expected_return_at)}`)], 'bad')), { cls: 'bad' }) : null,
     block('📋', 'Arrivals in progress', d.arrivals.map((i) =>
-      row(`#/inspections/${i.id}`, vehicleTitle(i), [i.inspector_name, `started ${fmtDate(i.started_at)}`].filter(Boolean).join(' · ')))),
+      row(`#/inspections/${i.id}`, vehicleTitle(i), [i.inspector_name, `started ${fmtDate(i.started_at)}`].filter(Boolean).join(' · '))), { cls: 'neutral' }),
 
     // ---- needs attention
     h('h2', { class: 'today-heading' }, 'Needs attention'),
@@ -124,24 +125,26 @@ export async function todayView(el) {
     block('✉', 'PDI orders waiting for the workshop’s reply', d.pdi_waiting.map((o) =>
       row(pdiCarHref(o.vehicle_id), carText(o), o.sent_via === 'print'
         ? `printed / PDF ${fmtDate(o.sent_at, false)} · enter the date when they reply`
-        : `sent ${fmtDate(o.sent_at, false)} to ${o.sent_to} · enter the date when they reply`))),
+        : `sent ${fmtDate(o.sent_at, false)} to ${o.sent_to} · enter the date when they reply`)), { cls: 'neutral' }),
     block('📝', 'PDI orders not sent yet', d.pdi_drafts.map((o) =>
-      row(pdiCarHref(o.vehicle_id), carText(o), `started ${fmtDate(o.created_at, false)}${o.created_by_name ? ` by ${o.created_by_name}` : ''}`))),
+      row(pdiCarHref(o.vehicle_id), carText(o), `started ${fmtDate(o.created_at, false)}${o.created_by_name ? ` by ${o.created_by_name}` : ''}`)), { cls: 'neutral' }),
     block('⚠', 'Open recalls', d.recalls_open.map((r) =>
       row(`#/vehicles/${r.id}`, carText(r), [h('span', { translate: 'no' }, [r.code, r.title].filter(Boolean).join(': ')),
         r.certainty === 'possible' ? [' ', h('span', {}, '(possible)')] : null], r.certainty === 'confirmed' ? 'bad' : '')),
     { cls: d.recalls_open.some((r) => r.certainty === 'confirmed') ? 'bad' : 'warn' }),
     block('🛂', 'EU-kontroll due', d.eu_control.map((c) =>
-      row(`#/vehicles/${c.id}`, carText(c), `${fmtDate(c.due, false)} (${inDays(c.in_days)})`, c.in_days <= 1 ? 'bad' : ''))),
+      row(`#/vehicles/${c.id}`, carText(c), `${fmtDate(c.due, false)} (${inDays(c.in_days)})`, c.in_days <= 1 ? 'bad' : '')),
+      { cls: d.eu_control.some((c) => c.in_days <= 1) ? 'bad' : 'warn' }),
     canSee('rental') ? block('🛂', 'Rental cars – EU-kontroll due', d.rental_eu_control.map((c) =>
-      row('#/rental', carText(c), `${fmtDate(c.due, false)} (${inDays(c.in_days)})`, c.in_days <= 1 ? 'bad' : ''))) : null,
+      row('#/rental', carText(c), `${fmtDate(c.due, false)} (${inDays(c.in_days)})`, c.in_days <= 1 ? 'bad' : '')),
+      { cls: d.rental_eu_control.some((c) => c.in_days <= 1) ? 'bad' : 'warn' }) : null,
     block('❄️', 'Summer wheels – change to winter wheels', tyreRows(d.tyres_summer),
       { cls: d.tyres_summer.some((t) => t.level === 'bad') ? 'bad' : 'warn' }),
     block('☀️', 'Winter wheels – the studded tyre season has ended', tyreRows(d.tyres_winter), { cls: 'info' }),
     block('🛠', 'Service due', d.service.map((c) =>
-      row(`#/vehicles/${c.id}`, carText(c), `${fmtDate(c.due, false)} (${inDays(c.in_days)})`, c.in_days < -31 ? 'bad' : ''))),
+      row(`#/vehicles/${c.id}`, carText(c), `${fmtDate(c.due, false)} (${inDays(c.in_days)})`, c.in_days < -31 ? 'bad' : '')), { cls: 'warn' }),
     block('⚠', 'Statens vegvesen differences to check', d.registry_mismatches.map((c) =>
-      row(`#/vehicles/${c.id}`, carText(c), 'open the car to confirm'))),
+      row(`#/vehicles/${c.id}`, carText(c), 'open the car to confirm')), { cls: 'warn' }),
     !(d.pdi_waiting.length || d.pdi_drafts.length || d.eu_control.length || d.service.length || d.registry_mismatches.length
       || d.recalls_open.length
       || (canSee('work_orders') && d.work_orders && (d.work_orders.follow_up.length || d.work_orders.quiet.length
@@ -153,7 +156,7 @@ export async function todayView(el) {
 
     // ---- upcoming & numbers
     block('📅', 'Upcoming PDIs', d.pdi_upcoming.map((o) => row(pdiCarHref(o.vehicle_id), carText(o),
-      [fmtDate(o.pdi_at), o.location_code && `spot ${o.location_code}`].filter(Boolean).join(' · ')))),
+      [fmtDate(o.pdi_at), o.location_code && `spot ${o.location_code}`].filter(Boolean).join(' · '))), { cls: 'neutral' }),
     h('section', { class: 'today-tiles' },
       tile(n.in_storage, 'In storage', '#/storage'),
       tile(n.free_places, 'Free places', '#/storage'),

@@ -109,7 +109,7 @@ export function attentionBadges(o) {
   if (o.follow_up_due) b.push(h('span', { class: 'badge bad' }, h('span', {}, 'Follow up'), ` ${fmtDate(o.follow_up_on, false)}`));
   else if (o.follow_up_on && ACTIVE.includes(o.status)) b.push(h('span', { class: 'badge' }, h('span', {}, 'Look again'), ` ${fmtDate(o.follow_up_on, false)}`));
   if (o.quiet) b.push(h('span', { class: `badge ${o.quiet}` }, `Quiet ${o.quiet_days} d`));
-  if (o.waiting && o.waiting !== 'planned') b.push(h('span', { class: 'badge' }, WAITING[o.waiting] || o.waiting));
+  if (o.waiting && o.waiting !== 'planned') b.push(h('span', { class: 'badge info' }, WAITING[o.waiting] || o.waiting));
   if (o.not_invoiced) b.push(h('span', { class: 'badge warn' }, 'Not invoiced'));
   if (o.approval_missing) b.push(h('span', { class: 'badge bad' }, '✍ Approval missing'));   // 0.67.0
   return b.length ? h('div', { class: 'wo-attention' }, b.map((x, i) => [i ? ' ' : '', x])) : null;
