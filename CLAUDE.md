@@ -1244,6 +1244,9 @@ when booking a PDI"). The plan (user's notes, Carbonara-recalls-notes.txt): phas
 - **When a check is due** (`DUE_WHERE`; cars not off site and past the arrival inspection): a request
   (`request_check`: `arrival` from `complete_inspection`, `pdi` from `set_booking` with a date), or no check yet, or the
   last check older than `recall_check_days`. Any recorded check clears the request.
+  **A moved PDI doesn't ask again (0.83.1, the user's rule):** `request_pdi_check` asks only when no check (not an error)
+  was recorded since the PDI order's first `pdi_booked` event, so moving / re-planning a PDI after a check doesn't put
+  the car back on Today.
 - **Checking (by hand, the user's choice for now):** "🔍 Check for recalls" on the car's Recalls card opens the
   sources with "Open {source} ↗" (url filled) + Copy VIN / reg. no; then "✓ No open recalls" (`POST
   /vehicles/{id}/recall-checks`) or "⚠ Found recalls" → add each one (`POST /vehicles/{id}/recalls`, the first with
@@ -2629,6 +2632,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.82.0 | **Shared places:** lifts / bays belong to the whole workshop; each team picks which are lines on its planner (Options → Lines → "Add a shared place"), so a job on a lift shows on every planner that has it; removing only takes it off that planner, admins can delete a place for every planner (migration 081) |
 | 0.82.1 | Fix: a planner whose places had the same names as another team's (made before places were shared, e.g. two "Kjørebaneløfter") couldn't save its Lines ("There is already a place called …"); only a changed name is checked now |
 | 0.83.0 | **One job per place at a time:** a work order planned on a place (lift / bay) that overlaps another job or booking there gets the place taken off again, with a "Place already taken" warning saying which work order has it; the job stays on its mechanic's line |
+| 0.83.1 | Recalls: moving a PDI (in the planner or its date) no longer asks for a new recall check when the car was checked after the PDI was first booked |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

@@ -111,6 +111,21 @@ def request_check(conn, vehicle_id: int, reason: str) -> None:
                  (reason, vehicle_id))
 
 
+def request_pdi_check(conn, vehicle_id: int, order_id: int) -> None:
+    """A PDI date was set (0.83.1, the user's rule: "if a recall is checked after the PDI trigger, don't ask to check
+    again if the PDI is moved"). The first booking of this PDI order asks for a check; a later booking or move of the
+    same order only asks when no check has been recorded since that first booking. Run after its pdi_booked event."""
+    checked = conn.execute(
+        """SELECT 1 FROM recall_checks c
+            WHERE c.vehicle_id = %(v)s AND c.result <> 'error'
+              AND c.checked_at >= (SELECT min(e.occurred_at) FROM vehicle_events e, pdi_orders o
+                                    WHERE o.id = %(o)s AND e.vehicle_id = %(v)s AND e.event_type = 'pdi_booked'
+                                      AND e.occurred_at >= o.created_at)""",
+        {"v": vehicle_id, "o": order_id}).fetchone()
+    if not checked:
+        request_check(conn, vehicle_id, "pdi")
+
+
 # --------------------------------------------------------------------------- #
 # sources (admins, Settings → Recall sources)
 # --------------------------------------------------------------------------- #

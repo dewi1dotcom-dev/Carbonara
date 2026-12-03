@@ -364,7 +364,7 @@ def set_booking(order_id: int, body: BookingIn, request: Request, conn=Depends(g
     )
     log_event(conn, row["vehicle_id"], "pdi_booked", staff_id=_me(request),
               data={"pdi_at": local, "expected_done": expected})
-    recalls.request_check(conn, row["vehicle_id"], "pdi")  # a fresh recall check before the car goes to the workshop
+    recalls.request_pdi_check(conn, row["vehicle_id"], order_id)  # a fresh recall check before the workshop (once)
     pdi_sheets.save_work_order(conn, order_id, _me(request), body.work_order)
     _move_work_order(conn, row, _me(request))
     _drop_late_prep(conn, order_id)
@@ -417,7 +417,7 @@ def follow_work_order(conn, pdi_order_id: int, planned_at, staff_id: Optional[in
                     "source": "planner"})
     _drop_late_prep(conn, pdi_order_id)
     if row["pdi_at"] is None:
-        recalls.request_check(conn, row["vehicle_id"], "pdi")
+        recalls.request_pdi_check(conn, row["vehicle_id"], pdi_order_id)
     o = _order(conn, pdi_order_id)
     when = local.strftime("%d.%m.%Y %H:%M")
     _notify_status(conn, o, staff_id, en=("PDI date confirmed", f"{push.car_text(o)} · {when}"),
