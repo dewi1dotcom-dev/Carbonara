@@ -1118,13 +1118,28 @@ function orderList(list, label, redraw, emptyText) {
 /** The planner's lines: people (order, take off, add from any team) and workshop places (lifts / bays). */
 async function linesDialog(data, rerender) {
   let people;
-  try { people = await api.get(`/planner/${data.team.id}/people`); } catch (e) { showError(e); return; }
+  let shared;   // 0.82.0: every shared place, with the planners it is on
+  try {
+    [people, shared] = await Promise.all([api.get(`/planner/${data.team.id}/people`), api.get('/planner/places')]);
+  } catch (e) { showError(e); return; }
   const list = staffRows(data).map((r) => ({ id: r.staff_id, name: r.name }));
   const spots = placeRows(data).map((r) => ({ id: r.place_id, name: r.name }));
   const box = h('div');
   const placeBox = h('div');
   const add = h('select', { 'aria-label': 'Add a person' });
+  const addShared = h('select', { 'aria-label': 'Add a place' });
   const newPlace = h('input', { type: 'text', maxlength: 60, autocomplete: 'off', placeholder: 'e.g. Lift 1, Wheel alignment, Wash bay' });
+  const others = (p) => (shared.find((x) => x.place_id === p.id)?.teams || []).filter((t) => t !== data.team.name);
+  const deleteEverywhere = async (p) => {
+    if (!confirm(`Delete ${p.name} for every planner? Jobs that are not finished are taken off the place (they stay on their mechanic's line).`)) return;
+    try {
+      await api.del(`/planner/places/${p.id}`);
+      spots.splice(spots.indexOf(p), 1);
+      shared = shared.filter((x) => x.place_id !== p.id);
+      draw();
+      toast('Deleted', 'success');
+    } catch (e) { showError(e); }
+  };
   const draw = () => {
     box.replaceChildren(orderList(list, (p) => h('span', { translate: 'no' }, p.name), draw, 'No people.'));
     const ids = new Set(list.map((p) => p.id));
@@ -1133,9 +1148,22 @@ async function linesDialog(data, rerender) {
     placeBox.replaceChildren(orderList(spots, (p) => {
       const inp = h('input', { type: 'text', maxlength: 60, value: p.name, 'aria-label': 'Name of the place', class: 'pl-place-name' });
       inp.addEventListener('input', () => { p.name = inp.value; });
-      return inp;
+      const also = p.id ? others(p) : [];
+      return h('span', { class: 'pl-place-row' }, inp,
+        also.length ? h('span', { class: 'muted small' }, 'Also on: ', h('span', { translate: 'no' }, also.join(', '))) : null,
+        data.is_admin && p.id ? h('button', { class: 'link danger small', type: 'button', onClick: () => deleteEverywhere(p) }, 'delete for every planner') : null);
     }, draw, 'No places.'));
+    const onIt = new Set(spots.map((p) => p.id));
+    const free = shared.filter((x) => !onIt.has(x.place_id));
+    addShared.hidden = !free.length;
+    addShared.replaceChildren(h('option', { value: '' }, 'Add a shared place…'),
+      ...free.map((x) => h('option', { value: x.place_id, translate: 'no' },
+        x.teams.length ? `${x.name} (${x.teams.join(', ')})` : x.name)));
   };
+  addShared.addEventListener('change', () => {
+    const x = shared.find((p) => String(p.place_id) === addShared.value);
+    if (x) { spots.push({ id: x.place_id, name: x.name }); draw(); }
+  });
   add.addEventListener('change', () => {
     const p = people.find((x) => String(x.id) === add.value);
     if (p) { list.push({ id: p.id, name: p.name }); draw(); }
@@ -1143,7 +1171,11 @@ async function linesDialog(data, rerender) {
   const addPlace = () => {
     const name = newPlace.value.trim();
     if (!name) return;
-    spots.push({ id: null, name });
+    // a name that is already a shared place adds that place (no duplicate lifts); the server does the same
+    const key = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const same = shared.find((x) => key(x.name) === key(name));
+    if (same && spots.some((p) => p.id === same.place_id)) { newPlace.value = ''; return; }
+    spots.push(same ? { id: same.place_id, name: same.name } : { id: null, name });
     newPlace.value = '';
     draw();
   };
@@ -1164,9 +1196,10 @@ async function linesDialog(data, rerender) {
     h('p', { class: 'muted small' }, 'One line per person. Team members are on it unless taken off; people from other teams can be added.'),
     box, field('Add', add),
     h('h3', {}, 'Places in the workshop'),
-    h('p', { class: 'muted small' }, 'Lifts, bays and other places that can be booked. A job booked on a place shows on the place’s line and on its mechanic’s line.'),
+    h('p', { class: 'muted small' }, 'Lifts, bays and other places that can be booked. They are shared by every team: each planner picks which places it shows. A job booked on a place shows on the place’s line on every planner that has it, and on its mechanic’s line. Removing a place here only takes it off this planner; a new name applies to every planner.'),
     placeBox,
-    h('div', { class: 'inline pl-add-place' }, newPlace, h('button', { class: 'btn', type: 'button', onClick: addPlace }, '+ Add place')),
+    addShared,
+    h('div', { class: 'inline pl-add-place' }, newPlace, h('button', { class: 'btn', type: 'button', onClick: addPlace }, '+ New place')),
     h('div', { class: 'actions' }, ok)), { wide: true });
 }
 

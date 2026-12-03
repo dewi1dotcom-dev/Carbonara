@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…080
+  migrations/           001…081
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -382,6 +382,7 @@ frontend/               no build step; plain ES modules
 | 078 | `work_order_internal_note` | `work_orders.internal_note` (≤ 5000; staff only, never printed or logged) |
 | 079 | `bilklargjoring` | stored "Nybilklargjøring" → "Bilklargjøring": the PDI list item, the job type's Norwegian name, open PDI orders' items and open work orders' tasks |
 | 080 | `planner_visibility` | `teams.planner_hidden_types` (job type ids), `planner_hide_untyped`, `planner_hide_pdi_prep`: what a team's planner shows |
+| 081 | `shared_places` | `planner_places` (team, place, sort: which shared places are lines on a team's planner); existing places stay on their planner; `workshop_places.team_id` = the team that added it (nullable, ON DELETE SET NULL) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -2139,6 +2140,13 @@ team"):
   - **Privacy:** the customer's name / phone are never logged or put in notifications; the worker's `housekeeping()`
     (`purge_booking_customers`) wipes them `trash_days` after the booking ends (`customer_wiped_at`) and deletes bookings a
     year after they end.
+- **Shared places (0.82.0, migration 081; the user's choice "shared places is sensible"):** a lift / bay is one thing
+  for the whole workshop. `workshop_places` = every place; `planner_places` = which are lines on each team's planner, in
+  order (`places()`). Options → Lines: "Add a shared place…" (`GET /planner/places`, with the planners each is on), "+ New
+  place" (a name that already exists adds that place, never a duplicate), rename (applies to every planner; the same name
+  as another place is refused), "remove" = off this planner only (`PUT /planner/{team}/places`), "Also on: …" under each,
+  and for admins "delete for every planner" (`DELETE /planner/places/{id}`: hidden, off every planner, open jobs leave the
+  place). A job or booking on a place shows on every planner that has the place (others' bookings read-only as before).
 - **What each team's planner shows (0.81.0, migration 080; the user's request: "select what work order types are visible
   to which group, including the PDI prep"):** Options → "Shown on this planner" (admins, `PUT /planner/{team}/visibility`):
   a tick per job type (in use, or switched off but hidden here), "Work orders without a job type" and "PDI Prep". Stored as
@@ -2168,7 +2176,7 @@ team"):
   - **Status marks:** a 6 px left edge (open grey, in progress green, done black, invoiced gold) and icons 🔑 arrived,
     ⏱ clock running, 📦 waiting for parts (the work order has parts lines and "Parts arrived and ready" isn't ticked), ✅ parts arrived and ready (0.55.1: `parts_ready_at`, `POST /work-orders/{id}/parts-ready`, a bar at the top of the work order page and in the planner job dialog), tasks n/m. Two lines per job:
     "#no reg. no. · customer" and "type · title".
-  - **Places** (`workshop_places` per team; added / renamed / ordered / removed in "Lines", `PUT /planner/{team}/places`):
+  - **Places** (`workshop_places`, shared by every team since 0.82.0; added / renamed / ordered / removed in "Lines", `PUT /planner/{team}/places`):
     lines under the people (🔧, grey). A job with `place_id` shows on the place's line **and** its mechanic's line;
     dropping a job on a place line sets the place, on a person's line the mechanic. Place capacity = working day − the
     System page breaks. Removing a place takes it off unfinished jobs.
@@ -2610,6 +2618,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.14 | Paged lists: a page past the end (an old link) jumps to the last page instead of showing an empty list. Verified live: all 64 sort column / direction combinations on the five lists, odd page sizes and unknown sort names fall back safely |
 | 0.80.15 | Parts store: sortable columns (part number, name, location, in stock, prices) over the whole list, pages of 50 / 100 / 200; the default stays "most used first" |
 | 0.81.0 | **What each planner shows:** admins choose per team which job types (and work orders without one) and whether PDI Prep show on its planner (Options → "Shown on this planner"); hidden jobs still count in the booked hours (migration 080); Norwegian "PDI Prep" is now "Klargjøring" (was "Klargjøring nybil") |
+| 0.82.0 | **Shared places:** lifts / bays belong to the whole workshop; each team picks which are lines on its planner (Options → Lines → "Add a shared place"), so a job on a lift shows on every planner that has it; removing only takes it off that planner, admins can delete a place for every planner (migration 081) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

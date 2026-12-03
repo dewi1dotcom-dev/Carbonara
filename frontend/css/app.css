@@ -1148,6 +1148,8 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .pl-add-place { gap: .5rem; margin: .5rem 0; }
 .pl-add-place input { flex: 1; }
 .pl-place-name { width: auto; flex: 1; margin-right: .5rem; }
+.pl-place-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; flex: 1; margin-right: .5rem; }
+.pl-place-row .pl-place-name { margin-right: 0; min-width: 10rem; }
 .pl-types { display: grid; gap: .35rem; }
 .pl-types-row { display: grid; grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 1fr) 3.5rem 4.5rem 3.5rem; gap: .5rem; align-items: center; }
 /* Customer approval (0.67.0): the card on the work order page and the kiosk's signing screen. */

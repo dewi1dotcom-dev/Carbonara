@@ -7,7 +7,8 @@
 - Moving / stretching a job saves the work order (planned start, mechanic, estimate) through `PATCH /work-orders/{id}`.
 - Who: admins plan every team; others plan their own team, and need access to work orders (`work_orders._access`).
   Everyone in the team can change it (the user's rule).
-- Places (0.55.0): workshop places (lifts / bays) are lines too (`workshop_places`); a job is drawn on its mechanic's
+- Places (0.55.0; shared by every team since 0.82.0, each planner picks its own in `planner_places`): workshop places
+  (lifts / bays) are lines too (`workshop_places`); a job is drawn on its mechanic's
   line and on its place's line. Job types (`job_types`, admin-managed colours) fill the jobs.
 - `/planner/load`: planned / available hours per day for the month calendar and the 7-day chart.
 - Absences: holiday / away / course / other; no health information ("away", not "sick"). Deleted by the worker a year
@@ -89,9 +90,22 @@ def rows(conn, team_id: int) -> list[dict]:
 
 
 def places(conn, team_id: int) -> list[dict]:
-    """The workshop places (lifts / bays) of a team's planner (0.55.0), drawn under the people."""
-    return conn.execute("SELECT id AS place_id, name FROM workshop_places WHERE team_id = %s AND deleted_at IS NULL "
-                        "ORDER BY sort, lower(name)", (team_id,)).fetchall()
+    """The workshop places (lifts / bays) on a team's planner (0.55.0), drawn under the people. 0.82.0: places are
+    shared by the whole workshop; `planner_places` says which are lines on this planner, in what order."""
+    return conn.execute(
+        """SELECT p.id AS place_id, p.name
+             FROM planner_places pp JOIN workshop_places p ON p.id = pp.place_id
+            WHERE pp.team_id = %s AND p.deleted_at IS NULL
+            ORDER BY pp.sort, lower(p.name)""", (team_id,)).fetchall()
+
+
+def all_places(conn) -> list[dict]:
+    """Every shared place, with the planners (teams) it is a line on (0.82.0)."""
+    return conn.execute(
+        """SELECT p.id AS place_id, p.name,
+                  coalesce((SELECT array_agg(t.name ORDER BY lower(t.name)) FROM planner_places pp
+                              JOIN teams t ON t.id = pp.team_id WHERE pp.place_id = p.id), '{}') AS teams
+             FROM workshop_places p WHERE p.deleted_at IS NULL ORDER BY lower(p.name)""").fetchall()
 
 
 ORDER_SELECT = """SELECT w.id, w.number, w.status, w.title, w.assigned_to, w.planned_at, w.estimated_minutes,
@@ -389,28 +403,65 @@ class PlacesIn(BaseModel):
     places: list[PlaceIn] = Field(max_length=100)
 
 
+_key = lambda name: "".join(ch for ch in name.lower() if ch.isalnum())
+
+
+@router.get("/planner/places")
+def list_places(conn=Depends(get_conn), _staff=Depends(require_planner)):
+    """All shared places, for "Add a place" in the Lines dialog (0.82.0)."""
+    return all_places(conn)
+
+
 @router.put("/planner/{team_id}/places")
 def save_places(team_id: int, body: PlacesIn, conn=Depends(get_conn), staff=Depends(require_planner)):
-    """The team's workshop places, in order. Places left out are removed (hidden; their jobs keep the name)."""
+    """The places on the team's planner, in order (0.82.0: shared places). A place with an id is an existing shared
+    place (its name may be changed: for every planner); one without is made and put on this planner. Places left out
+    are only taken off this planner: other planners keep them, and so do their jobs."""
     _check_team(conn, staff, team_id)
-    old = {p["place_id"] for p in places(conn, team_id)}
-    kept = set()
-    for i, p in enumerate(body.places):
+    existing = {p["place_id"]: p for p in all_places(conn)}
+    names = {_key(p["name"]): pid for pid, p in existing.items()}
+    wanted: list[int] = []
+    for p in body.places:
         name = " ".join(p.name.split())
         if not name:
             raise bad_request("Give the place a name")
-        if p.id in old:
-            conn.execute("UPDATE workshop_places SET name = %s, sort = %s WHERE id = %s", (name, i, p.id))
-            kept.add(p.id)
+        if p.id is not None:
+            if p.id not in existing:
+                raise not_found("Place")
+            other = names.get(_key(name))
+            if other not in (None, p.id):
+                raise bad_request(f"There is already a place called {name}")
+            if name != existing[p.id]["name"]:
+                conn.execute("UPDATE workshop_places SET name = %s WHERE id = %s", (name, p.id))
+                names = {k: v for k, v in names.items() if v != p.id} | {_key(name): p.id}
+            pid = p.id
+        elif _key(name) in names:   # the same name as a shared place: use that one (no duplicate lifts)
+            pid = names[_key(name)]
         else:
-            conn.execute("INSERT INTO workshop_places (team_id, name, sort) VALUES (%s, %s, %s)", (team_id, name, i))
-    gone = list(old - kept)
-    if gone:
-        conn.execute("UPDATE workshop_places SET deleted_at = now() WHERE id = ANY(%s)", (gone,))
-        # planned jobs that aren't finished leave the removed place (still on their mechanic's line)
-        conn.execute("UPDATE work_orders SET place_id = NULL WHERE place_id = ANY(%s) "
-                     "AND status IN ('open', 'in_progress')", (gone,))
+            pid = conn.execute("INSERT INTO workshop_places (team_id, name) VALUES (%s, %s) RETURNING id",
+                               (team_id, name)).fetchone()["id"]
+            names[_key(name)] = pid
+        if pid not in wanted:
+            wanted.append(pid)
+    conn.execute("DELETE FROM planner_places WHERE team_id = %s", (team_id,))
+    for i, pid in enumerate(wanted):
+        conn.execute("INSERT INTO planner_places (team_id, place_id, sort) VALUES (%s, %s, %s)", (team_id, pid, i))
     return {"places": places(conn, team_id)}
+
+
+@router.delete("/planner/places/{place_id}")
+def delete_place(place_id: int, conn=Depends(get_conn), staff=Depends(require_planner)):
+    """Admins: remove a shared place from every planner (hidden; jobs that are finished keep the name)."""
+    if not staff.get("is_admin"):
+        raise HTTPException(403, "Only admins can delete a place for every planner")
+    if not conn.execute("UPDATE workshop_places SET deleted_at = now() WHERE id = %s AND deleted_at IS NULL RETURNING id",
+                        (place_id,)).fetchone():
+        raise not_found("Place")
+    conn.execute("DELETE FROM planner_places WHERE place_id = %s", (place_id,))
+    # planned jobs that aren't finished leave the removed place (still on their mechanic's line)
+    conn.execute("UPDATE work_orders SET place_id = NULL WHERE place_id = %s AND status IN ('open', 'in_progress')",
+                 (place_id,))
+    return {"ok": True}
 
 
 class VisibilityIn(BaseModel):
