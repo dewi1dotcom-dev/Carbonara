@@ -184,6 +184,7 @@ export async function plannerView(el, _params, host = el) {
   const key = legend(data, [
     ['Lines', () => linesDialog(data, rerender)],
     data.is_admin && data.wo_access ? ['Job types', () => jobTypesDialog(rerender)] : null,
+    data.is_admin ? ['Shown on this planner', () => visibilityDialog(data, rerender)] : null,
     ['Booking types', () => bookingTypesDialog(data, rerender)],
   ].filter(Boolean),h('label', { class: 'pl-pop-check' }, weekendBox, h('span', {}, 'Show Saturday and Sunday')));
   // 0.59.8: no "Planner" heading (the menu says where you are); "Not planned" in the top row; Full screen in the toolbar.
@@ -1209,6 +1210,40 @@ async function jobTypesDialog(rerender) {
   const { close } = openDialog('Job types', h('div', {},
     h('p', { class: 'muted small' }, 'The colour fills the job on the planner. A job type that is not in use is kept on old work orders.'),
     box, h('div', { class: 'actions spread' }, addBtn, ok)), { wide: true });
+}
+
+/** 0.81.0 (the user's request): admins choose which work orders this team's planner shows, by job type (also those
+ *  without one) and the PDI Prep. Hidden ones still count in the booked hours. */
+function visibilityDialog(data, rerender) {
+  const vis = data.visibility || { hidden_types: [], hide_untyped: false, hide_pdi_prep: false };
+  const hidden = new Set(vis.hidden_types);
+  // types in use, and any switched-off type that is hidden here (so it can be shown again)
+  const types = data.job_types.filter((t) => t.active || hidden.has(t.id));
+  const box = (checked, label, swatch, raw = false) => {
+    const c = h('input', { type: 'checkbox', checked });
+    return [c, h('label', { class: 'pl-vis-check' }, c, swatch, h('span', raw ? { translate: 'no' } : {}, label))];
+  };
+  const rows = types.map((t) => [t.id, ...box(!hidden.has(t.id), jobTypeName(t), h('span', { class: 'pl-swatch', style: `background:${t.color}` }), true)]);
+  const [untyped, untypedRow] = box(!vis.hide_untyped, 'Work orders without a job type', null);
+  const [prep, prepRow] = box(!vis.hide_pdi_prep, "PDI Prep (the car's preparation before a PDI)", h('span', { class: 'pl-swatch', style: `background:${PDI_PREP_COLOR}` }));
+  const ok = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+  ok.addEventListener('click', () => busy(ok, async () => {
+    await api.put(`/planner/${data.team.id}/visibility`, {
+      hidden_types: rows.filter(([, c]) => !c.checked).map(([id]) => id),
+      hide_untyped: !untyped.checked,
+      hide_pdi_prep: !prep.checked,
+    });
+    close();
+    toast('Saved', 'success');
+    await rerender();
+  }));
+  const { close } = openDialog(`Shown on this planner · ${data.team.name}`, h('div', {},
+    h('p', { class: 'muted small' }, 'Tick what this team sees on its planner and under Not planned. Hidden work orders still count in the booked hours, so a busy person is not shown as free.'),
+    h('h3', {}, 'Job types'),
+    types.length ? h('div', { class: 'pl-vis-list' }, rows.map(([, , row]) => row), untypedRow) : untypedRow,
+    h('h3', {}, 'PDI'),
+    prepRow,
+    h('div', { class: 'actions' }, ok)));
 }
 
 // ---------------------------------------------------------------- bookings that aren't work orders (0.73.0)

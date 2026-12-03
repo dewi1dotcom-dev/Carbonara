@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…079
+  migrations/           001…080
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -381,6 +381,7 @@ frontend/               no build step; plain ES modules
 | 077 | `work_order_km` | `work_orders.km_at / km_by` (when / who entered the mileage; existing values get the last change time) |
 | 078 | `work_order_internal_note` | `work_orders.internal_note` (≤ 5000; staff only, never printed or logged) |
 | 079 | `bilklargjoring` | stored "Nybilklargjøring" → "Bilklargjøring": the PDI list item, the job type's Norwegian name, open PDI orders' items and open work orders' tasks |
+| 080 | `planner_visibility` | `teams.planner_hidden_types` (job type ids), `planner_hide_untyped`, `planner_hide_pdi_prep`: what a team's planner shows |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -2138,6 +2139,13 @@ team"):
   - **Privacy:** the customer's name / phone are never logged or put in notifications; the worker's `housekeeping()`
     (`purge_booking_customers`) wipes them `trash_days` after the booking ends (`customer_wiped_at`) and deletes bookings a
     year after they end.
+- **What each team's planner shows (0.81.0, migration 080; the user's request: "select what work order types are visible
+  to which group, including the PDI prep"):** Options → "Shown on this planner" (admins, `PUT /planner/{team}/visibility`):
+  a tick per job type (in use, or switched off but hidden here), "Work orders without a job type" and "PDI Prep". Stored as
+  what is hidden, so a new job type shows everywhere until hidden. `GET /planner` leaves hidden work orders out of the board
+  and Not planned (`visibility`, `shows_order`), and with PDI Prep off both the Not planned preps and the placed prep
+  bookings. **Hidden jobs still count in the capacity** (planned hours, month calendar, 7-day chart), so a busy person
+  isn't shown as free. Only the planner; the work order lists are unchanged.
 - **Absences:** holiday / away / course / other (purple / teal / grey blocks); **no "sick"** on purpose (health data): the
   dialog says not to write why someone is away. Deleted by the worker a year after they end (`purge_old_absences`).
 - **Capacity:** under each name, planned / available hours over the days shown (available = working day − breaks −
@@ -2206,6 +2214,7 @@ team"):
   |---|---|
   | PDI | **bilklargjøring** (was "nybilklargjøring" until 0.80.11, the user's choice: not all cars are new) |
   | Arrival inspection | **Mottakskontroll** |
+  | PDI Prep (preparing the car before the PDI) | **Klargjøring** (was "Klargjøring nybil" until 0.81.0, the user's choice: it may be a used car) |
   | First storage check (storage programme) | **Første lagerkontroll** (report: Ankomstkontroll) |
   | Vehicles (the page: **Cars in stock**, 0.80.12) | **Biler på lager** (was "Biler") |
   | Storage | Lager |
@@ -2600,6 +2609,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.13 | **Sortable, paged lists:** Work orders, Parts orders, Invoices, Customers and their cars show the newest on top; every column heading sorts the whole list (click again to flip); pages of 50 / 100 / 200 lines with Previous / Next |
 | 0.80.14 | Paged lists: a page past the end (an old link) jumps to the last page instead of showing an empty list. Verified live: all 64 sort column / direction combinations on the five lists, odd page sizes and unknown sort names fall back safely |
 | 0.80.15 | Parts store: sortable columns (part number, name, location, in stock, prices) over the whole list, pages of 50 / 100 / 200; the default stays "most used first" |
+| 0.81.0 | **What each planner shows:** admins choose per team which job types (and work orders without one) and whether PDI Prep show on its planner (Options → "Shown on this planner"); hidden jobs still count in the booked hours (migration 080); Norwegian "PDI Prep" is now "Klargjøring" (was "Klargjøring nybil") |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

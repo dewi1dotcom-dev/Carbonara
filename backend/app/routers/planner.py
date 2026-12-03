@@ -276,6 +276,20 @@ def pdi_preps(conn) -> list[dict]:
     return rows_
 
 
+def visibility(conn, team_id: int) -> dict:
+    """What this team's planner shows (0.81.0, migration 080): job types hidden, work orders without a type, PDI Prep."""
+    row = conn.execute("SELECT planner_hidden_types, planner_hide_untyped, planner_hide_pdi_prep FROM teams WHERE id = %s",
+                       (team_id,)).fetchone() or {}
+    return {"hidden_types": list(row.get("planner_hidden_types") or []),
+            "hide_untyped": bool(row.get("planner_hide_untyped")),
+            "hide_pdi_prep": bool(row.get("planner_hide_pdi_prep"))}
+
+
+def shows_order(vis: dict, o: dict) -> bool:
+    t = o.get("job_type_id")
+    return not vis["hide_untyped"] if t is None else t not in vis["hidden_types"]
+
+
 def job_types(conn) -> list[dict]:
     return conn.execute("SELECT id, name, name_no, color, sort, active, warranty FROM job_types ORDER BY sort, id").fetchall()
 
@@ -300,6 +314,13 @@ def planner(team_id: int, start: Optional[str] = None, days: int = 1, conn=Depen
         if o.get("recall_due"):
             key = (o.get("make") or "").lower()
             o["recall_sources"] = by_make.setdefault(key, [s for s in sources_for_make(conn, o.get("make")) if s["url"]])
+    # 0.81.0: job types / PDI Prep this team doesn't want on its planner are left out (after the capacity was worked
+    # out in _layout, so a person busy with a hidden job isn't shown as free).
+    vis = visibility(conn, team_id)
+    lay["orders"] = [o for o in lay["orders"] if shows_order(vis, o)]
+    unplanned = [o for o in unplanned if shows_order(vis, o)]
+    if vis["hide_pdi_prep"]:
+        lay["bookings"] = [b for b in lay["bookings"] if not b.get("pdi_order_id")]
     lines = [{"kind": "staff", "key": f"s{r['staff_id']}", **r} for r in lay["people"]] + \
             [{"kind": "place", "key": f"p{p['place_id']}", **p} for p in lay["places"]]
     wo_access = work_order_access(staff)
@@ -316,7 +337,7 @@ def planner(team_id: int, start: Optional[str] = None, days: int = 1, conn=Depen
             "holidays": lay["holidays"], "weekend_work": worktime.weekend_work(),
             "job_types": job_types(conn), "can_edit": wo_access, "wo_access": wo_access,
             "bookings": lay["bookings"], "booking_types": booking_types(conn, team_id),
-            "pdi_preps": pdi_preps(conn),
+            "pdi_preps": [] if vis["hide_pdi_prep"] else pdi_preps(conn), "visibility": vis,
             "my_teams": [] if staff.get("is_admin") else _my_teams(staff),
             "is_admin": bool(staff.get("is_admin"))}
 
@@ -390,6 +411,25 @@ def save_places(team_id: int, body: PlacesIn, conn=Depends(get_conn), staff=Depe
         conn.execute("UPDATE work_orders SET place_id = NULL WHERE place_id = ANY(%s) "
                      "AND status IN ('open', 'in_progress')", (gone,))
     return {"places": places(conn, team_id)}
+
+
+class VisibilityIn(BaseModel):
+    hidden_types: list[int] = Field(default_factory=list, max_length=200)
+    hide_untyped: bool = False
+    hide_pdi_prep: bool = False
+
+
+@router.put("/planner/{team_id}/visibility")
+def save_visibility(team_id: int, body: VisibilityIn, conn=Depends(get_conn), staff=Depends(require_planner)):
+    """Admins (like the job types): which work orders this team's planner shows (0.81.0)."""
+    if not staff.get("is_admin"):
+        raise HTTPException(403, "Only admins can choose what a planner shows")
+    _check_team(conn, staff, team_id)
+    known = {t["id"] for t in job_types(conn)}
+    hidden = sorted({t for t in body.hidden_types if t in known})
+    conn.execute("""UPDATE teams SET planner_hidden_types = %s, planner_hide_untyped = %s, planner_hide_pdi_prep = %s
+                     WHERE id = %s""", (hidden, body.hide_untyped, body.hide_pdi_prep, team_id))
+    return visibility(conn, team_id)
 
 
 @router.get("/job-types")

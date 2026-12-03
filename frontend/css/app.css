@@ -1110,6 +1110,10 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .pl-pop-check { display: flex; align-items: center; gap: .45rem; font-weight: normal; cursor: pointer;
   padding-bottom: .6rem; margin: 0 0 .4rem; border-bottom: 1px solid var(--border); }
 .pl-pop-check input[type=checkbox] { width: auto; margin: 0; }
+/* Shown on this planner (0.81.0) */
+.pl-vis-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: .2rem .8rem; margin-bottom: .6rem; }
+.pl-vis-check { display: flex; align-items: center; gap: .45rem; font-weight: normal; cursor: pointer; padding: .25rem 0; }
+.pl-vis-check input[type=checkbox] { width: auto; margin: 0; }
 .pl-foot { display: flex; justify-content: flex-end; margin: .75rem 0; }
 .pl-legend-pop > p { margin: 0 0 .2rem; }
 /* 0.59.6: a fixed 3-column grid, every entry left-aligned in its cell (tick box, marker, text in one line-up). */
