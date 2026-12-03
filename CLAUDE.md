@@ -929,7 +929,8 @@ the server is LAN-only, so no customer phones / public internet).
   Yes records the send and, if a date was given, the booking.
 - **Preparing the car (0.18.0)** (`prepDialog`, `POST /pdi/{id}/prepare`): the car must be
   ready the day before the PDI.
-  - **Notification:** a 🔔 bar under the top bar on **every page** (`#notify`, `refreshNotify()`
+  - **Notification:** *(the 🔔 bar was removed in 0.84.2, the user's request; the phone notification `pdi_prep`, Today's
+    "PDI tomorrow" and the planner's PDI Prep remain)* a 🔔 bar under the top bar on **every page** (`#notify`, `refreshNotify()`
     in `app.js`, `GET /pdi/prepare-due`) for booked PDIs up to the **next working day** (a
     Friday includes Monday) that aren't prepared. Refreshed on every navigation, every 15 min
     and on the `carbonara:pdi-changed` event. Also sent to phones from 0.38.0 (`pdi_prep`, see *Phone / PC
@@ -2642,6 +2643,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.83.2 | The 🔔 notification bar (e.g. "PDI tomorrow") in the light theme: muted sand `#F3ECE0` with an umber edge `#8C5A2B` instead of bright yellow, and a soft shadow (both themes) |
 | 0.84.0 | **Warning colours by urgency:** act now = terracotta, soon = sand / umber, for information = slate-teal, lists = neutral, each block slightly raised; Today's blocks sorted into those levels (e.g. EU-kontroll, service, storage / 12V checks = soon, overdue = act now; arrivals, test drives, PDI orders waiting, upcoming PDIs = lists); "Waiting for …" badges in slate-teal |
 | 0.84.1 | finn.no badges and links in a muted dusty blue (`--finn` / `--finn-bg`, both themes) instead of FINN's bright blue |
+| 0.84.2 | The 🔔 "prepare the car" PDI bar at the top of every page removed (Today's "PDI tomorrow", the planner's PDI Prep and the phone notification stay) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

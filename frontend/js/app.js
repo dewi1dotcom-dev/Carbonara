@@ -1,5 +1,5 @@
 import {
-  api, append, applyTheme, canSee, carText, fmtDate, h, initFoldCards, openDialog, osloTodayIso, pdiCarHref, session, setInspectorId, setRouteCheck, showError, startClock,
+  api, append, applyTheme, canSee, fmtDate, h, initFoldCards, openDialog, osloTodayIso, session, setInspectorId, setRouteCheck, showError, startClock,
   theme, toast,
 } from './ui.js';
 import { lang, setLang, startTranslator } from './i18n.js';
@@ -23,7 +23,7 @@ import { invoicesView, invoiceView } from './views/invoices.js';
 import { plannerView } from './views/planner.js';
 import { workOrdersView, workOrderView } from './views/workorders.js';
 import { notificationsDialog, pushLogout, syncPush } from './views/notifications.js';
-import { pdiListView, prepDialog } from './views/pdi.js';
+import { pdiListView } from './views/pdi.js';
 import { pdiOrdersView } from './views/pdiorders.js';
 import { signatureDialog } from './views/pdisheet.js';
 import { settingsView } from './views/settings.js';
@@ -131,33 +131,11 @@ async function render() {
 
 // ---------------------------------------------------------------- notifications
 
-// Cars with a PDI by the next working day that aren't prepared yet: a bar on
-// every page; "Prepare" opens the preparation form.
+// The 🔔 "prepare the car" bar over every page (0.18.0) was removed in 0.84.2 (the user's request); the car's
+// preparation shows as "PDI Prep" in the planner's Not planned and on Today ("PDI tomorrow"). The empty #notify
+// element stays: the work hours reminders are placed before it.
 const notifyEl = document.getElementById('notify');
-const DAY_MS = 86400000;
-
-async function refreshNotify() {
-  if (!session.me) { notifyEl.replaceChildren(); return; }
-  // 0.74.3 (the user's rule, "for now"): not on the planner, where the car's preparation is a "PDI Prep" in Not planned.
-  if (location.hash.startsWith('#/planner')) { notifyEl.replaceChildren(); return; }
-  let due;
-  try { due = await api.get('/pdi/prepare-due'); } catch { return; }
-  const today = osloTodayIso();
-  notifyEl.replaceChildren(...due.map((o) => {
-    const [day, time] = String(o.pdi_local || '').split('T');
-    const inDays = Math.round((new Date(`${day}T12:00:00`) - new Date(`${today}T12:00:00`)) / DAY_MS);
-    const hhmm = (time || '').slice(0, 5);
-    const when = inDays <= 0 ? `PDI today at ${hhmm}` : inDays === 1 ? `PDI tomorrow at ${hhmm}` : `PDI ${fmtDate(day, false)} at ${hhmm}`;
-    return h('div', { class: 'notify-bar' },
-      h('span', {}, '🔔 ', when, ': ', h('a', { href: pdiCarHref(o.vehicle_id) }, h('strong', {}, carText(o))), ' — ', 'prepare the car'),
-      h('button', {
-        class: 'btn primary small', type: 'button',
-        onClick: () => prepDialog(o, async () => { await refreshNotify(); await render(); }),
-      }, 'Prepare'));
-  }));
-}
-setInterval(refreshNotify, 15 * 60 * 1000); // a page left open overnight still shows it
-window.addEventListener('carbonara:pdi-changed', refreshNotify); // prepared / booked from a card
+const refreshNotify = () => notifyEl.replaceChildren();
 
 // ---------------------------------------------------------------- login
 
