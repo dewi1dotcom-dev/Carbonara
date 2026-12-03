@@ -2,6 +2,7 @@
 // first arrival: MG's first storage check) -> storage.
 import { carDiagram, DIAGRAM_PANELS, EXTRA_PANELS, PANEL_LABELS } from '../diagram.js';
 import { checkDialog } from './storagecare.js';
+import { lang } from '../i18n.js';
 import {
   api, busy, cameraPicker, CONDITION, dateInput, osloTodayIso, duplicateNotice, fmtDate, fmtKm, FUEL_TYPES, h, openDialog, photoUrl, pill,
   showError, spotLabel, toast, vehicleTitle, viewPhoto, wheelsSelect,
@@ -15,10 +16,11 @@ const ANGLES = [
 ];
 const DAMAGE_TYPES = ['scratch', 'dent', 'chip', 'crack', 'scuff', 'rust', 'broken', 'missing', 'other'];
 const SEVERITIES = ['minor', 'moderate', 'severe'];
-const FUEL_LEVELS = [
-  [0, 'Empty'], [13, '1/8'], [25, '1/4'], [38, '3/8'], [50, '1/2'],
-  [63, '5/8'], [75, '3/4'], [88, '7/8'], [100, 'Full'],
-];
+// 0.85.0 (the user's steps): stored as a percentage; "below 20 %" is saved as 10. Older inspections may hold other
+// values (eighths), shown as "n %".
+const FUEL_LEVELS = [[10, 'Below 20 %'], [40, '40 %'], [60, '60 %'], [80, '80 %'], [100, 'Full']];
+// Legal minimum tread depth in Norway: summer tyres 1.6 mm, winter tyres 3 mm (in the winter season).
+const TREAD_MIN = { tread_summer_mm: 1.6, tread_winter_mm: 3 };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export async function inspectionView(el, [id]) {
@@ -35,6 +37,7 @@ export async function inspectionView(el, [id]) {
     checklist: h('div'),
     photos: h('div'),
     damage: h('div'),
+    items: h('div'),
     storage: h('div'),
     finish: h('div'),
   };
@@ -47,6 +50,7 @@ export async function inspectionView(el, [id]) {
   function renderDynamic() {
     renderHead();
     renderChecklist();
+    renderItems();
     renderPhotos();
     renderDamage();
     renderStorageCheck();
@@ -75,6 +79,26 @@ export async function inspectionView(el, [id]) {
       h('ul', {}, data.checklist.map((c) => h('li', { class: c.done ? 'done' : '' }, c.label)))));
   }
 
+  // ------------------------------------------------------------ items received (0.85.0)
+  // The list is kept by admins in Settings → Arrival inspection; each item is answered Received / Not received.
+  function renderItems() {
+    const items = data.items || [];
+    if (!items.length) { slots.items.replaceChildren(); return; }
+    const ro = !editable();
+    const answer = async (it, received) => {
+      try { data = await api.put(`/inspections/${id}/items/${it.id}`, { received }); renderDynamic(); } catch (e) { showError(e); }
+    };
+    const choice = (it, value, label, cls) => h('label', { class: `chip ${cls}` },
+      h('input', { type: 'radio', name: `item-${it.id}`, checked: it.received === value, disabled: ro,
+        onChange: () => answer(it, value) }), label);
+    slots.items.replaceChildren(h('section', { class: 'card step' },
+      h('h2', {}, 'Items received with the car'),
+      h('p', { class: 'muted small' }, 'Tick what came with the car. Admins change the list in Settings → Arrival inspection.'),
+      h('ul', { class: 'plain rows' }, items.map((it) => h('li', {},
+        h('span', { translate: 'no' }, (lang === 'no' ? it.no : it.en) || it.en),
+        h('span', { class: 'chips' }, choice(it, true, 'Received', 'res-ok'), choice(it, false, 'Not received', 'res-not_ok')))))));
+  }
+
   // ------------------------------------------------------------ 1. details
   function detailsCard() {
     const v = data.vehicle;
@@ -85,6 +109,10 @@ export async function inspectionView(el, [id]) {
       let value = typeof raw === 'string' ? raw.trim() : raw;
       if (value === '') value = null;
       if (['model_year', 'odometer_km', 'keys_count', 'fuel_level_pct', 'last_service_km'].includes(field) && value != null) value = Number(value);
+      if (field in TREAD_MIN && value != null) {
+        value = Number(String(value).replace(',', '.'));
+        if (!Number.isFinite(value) || value < 0 || value > 20) { showError(new Error('Tread depth: a number of mm, e.g. 6,5')); return; }
+      }
       status.textContent = 'Saving…';
       try {
         if (kind === 'vehicle') await api.patch(`/vehicles/${v.id}`, { [field]: value });
@@ -107,8 +135,29 @@ export async function inspectionView(el, [id]) {
     const num = (value, attrs = {}) => h('input', { type: 'number', inputmode: 'numeric', value: value ?? '', ...attrs });
 
     const fuelSel = h('select', {}, h('option', { value: '' }, '–'),
-      FUEL_LEVELS.map(([p, l]) => h('option', { value: p }, l)));
+      FUEL_LEVELS.map(([p, l]) => h('option', { value: p }, l)),
+      data.fuel_level_pct != null && !FUEL_LEVELS.some(([p]) => p === data.fuel_level_pct)
+        ? h('option', { value: data.fuel_level_pct }, `${data.fuel_level_pct} %`) : null);
     fuelSel.value = data.fuel_level_pct ?? '';
+
+    // Tread depth (0.85.0): one reading per set (the lowest tyre), with a hint below the legal minimum.
+    const treadHint = h('div', { class: 'small' });
+    const treadInputs = {};
+    const showTread = () => {
+      const low = Object.entries(TREAD_MIN).filter(([k, min]) => {
+        const n = Number(String(treadInputs[k].value).replace(',', '.'));
+        return treadInputs[k].value.trim() !== '' && Number.isFinite(n) && n < min;
+      }).map(([k]) => (k === 'tread_summer_mm' ? 'Summer tyres below the legal 1,6 mm' : 'Winter tyres below the legal 3 mm'));
+      treadHint.replaceChildren(...(low.length ? [h('div', { class: 'notice warn' }, low.join(' · '))] : []));
+    };
+    const tread = (name) => {
+      const v = data[name];
+      const input = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'mm',
+        value: v == null ? '' : String(Number(v)).replace('.', ',') });
+      input.addEventListener('input', showTread);
+      treadInputs[name] = input;
+      return input;
+    };
 
     // New from the factory, or used. Used cars record their last service;
     // a new car's first service is due one year after registration.
@@ -138,6 +187,7 @@ export async function inspectionView(el, [id]) {
     };
     renderService(v.condition);
     condSel.addEventListener('change', () => renderService(condSel.value));
+    queueMicrotask(showTread);
 
     return h('section', { class: 'card step' },
       h('div', { class: 'step-head' }, h('h2', {}, '1. Vehicle details'), status),
@@ -153,7 +203,11 @@ export async function inspectionView(el, [id]) {
         field('vehicle', 'registration_number', 'Registration no.', text(v.registration_number, { class: 'mono' })),
         field('inspection', 'odometer_km', 'Odometer (km) *', num(data.odometer_km, { min: 0 })),
         field('inspection', 'fuel_level_pct', 'Fuel / charge level', fuelSel),
-        field('inspection', 'keys_count', 'Keys received', num(data.keys_count, { min: 0, max: 20 }))),
+        field('inspection', 'keys_count', 'Keys received', num(data.keys_count, { min: 0, max: 20 })),
+        field('inspection', 'tread_summer_mm', 'Tread depth, summer tyres (mm)', tread('tread_summer_mm')),
+        field('inspection', 'tread_winter_mm', 'Tread depth, winter tyres (mm)', tread('tread_winter_mm'))),
+      h('p', { class: 'muted small' }, 'Tread depth: the lowest tyre of the set; leave empty when the car has no such set.'),
+      treadHint,
       field('inspection', 'notes', 'Notes', h('textarea', { rows: 3, value: data.notes ?? '' })),
       h('datalist', { id: 'dl-fuel' }, FUEL_TYPES.map((f) => h('option', { value: f }))),
       h('datalist', { id: 'dl-makes' },
@@ -448,7 +502,7 @@ export async function inspectionView(el, [id]) {
   }
 
   function rerenderAll() {
-    el.replaceChildren(slots.head, slots.checklist, detailsCard(), slots.photos, slots.damage, slots.storage, slots.finish);
+    el.replaceChildren(slots.head, slots.checklist, detailsCard(), slots.items, slots.photos, slots.damage, slots.storage, slots.finish);
     renderDynamic();
   }
 

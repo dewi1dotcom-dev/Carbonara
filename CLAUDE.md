@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…081
+  migrations/           001…082
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -383,6 +383,7 @@ frontend/               no build step; plain ES modules
 | 079 | `bilklargjoring` | stored "Nybilklargjøring" → "Bilklargjøring": the PDI list item, the job type's Norwegian name, open PDI orders' items and open work orders' tasks |
 | 080 | `planner_visibility` | `teams.planner_hidden_types` (job type ids), `planner_hide_untyped`, `planner_hide_pdi_prep`: what a team's planner shows |
 | 081 | `shared_places` | `planner_places` (team, place, sort: which shared places are lines on a team's planner); existing places stay on their planner; `workshop_places.team_id` = the team that added it (nullable, ON DELETE SET NULL) |
+| 082 | `inspection_items` | `inspection_items` (`condition` new / used = which list, label EN + NO, sort, active; generic examples seeded), `inspections.items_received` (jsonb answers with copied labels), `tread_summer_mm / tread_winter_mm` |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -489,6 +490,19 @@ before** the deadline. Service: green / amber (± 31 days) / red.
   cards (Vehicles list + storage spots), rental cars (fleet, chooser, rent-out form), and on Today.
   Cars taken off site get no warning; rental cars always do.
 - The server sends `tyre_warning` = `{level: bad|warn|info, kind, date}`; the frontend only formats it.
+
+**Arrival inspection extras (0.85.0, migration 082; the user's request):**
+- **Items received with the car:** two lists, **factory-new cars** and **used cars** (the user's request); the
+  inspection uses the car's New / used choice (none until chosen). Settings → **Arrival inspection** (admins;
+  `GET /inspection-items`, `PUT /inspection-items/{new|used}` = that list whole and in order, EN + NO names, left out =
+  deleted). Completing keeps only the answers of the car's own list. The inspection's "Items received with the car" card answers each one
+  Received / Not received (`PUT /inspections/{id}/items/{item_id}` `{received}`, null clears); answers in
+  `inspections.items_received` `{id: {received, en, no}}` with the labels copied, so a finished inspection shows what it
+  answered. Checklist item "Items received checked" (required) when the list has items.
+- **Tread depth:** `tread_summer_mm` / `tread_winter_mm` (0–20, one decimal; the lowest tyre of the set; both optional),
+  typed with a comma. A hint under the fields below the legal minimum (summer 1,6 mm, winter 3 mm).
+- **Fuel / charge level** in the user's steps: Below 20 % (saved as 10), 40, 60, 80 %, Full (100). Old values (eighths)
+  still show as "n %".
 
 **Service due** (`common.service_due`):
 - Last service + 1 year.
@@ -2644,6 +2658,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.84.0 | **Warning colours by urgency:** act now = terracotta, soon = sand / umber, for information = slate-teal, lists = neutral, each block slightly raised; Today's blocks sorted into those levels (e.g. EU-kontroll, service, storage / 12V checks = soon, overdue = act now; arrivals, test drives, PDI orders waiting, upcoming PDIs = lists); "Waiting for …" badges in slate-teal |
 | 0.84.1 | finn.no badges and links in a muted dusty blue (`--finn` / `--finn-bg`, both themes) instead of FINN's bright blue |
 | 0.84.2 | The 🔔 "prepare the car" PDI bar at the top of every page removed (Today's "PDI tomorrow", the planner's PDI Prep and the phone notification stay) |
+| 0.85.0 | **Arrival inspection:** items received with the car as two lists admins edit, one for factory-new and one for used cars (Settings → Arrival inspection), answered Received / Not received; tread depth of the summer and winter tyres (warning below the legal minimum); fuel / charge level as Below 20 % / 40 / 60 / 80 % / Full (migration 082) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

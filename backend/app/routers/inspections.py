@@ -3,6 +3,8 @@
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, Field
 from fastapi.responses import FileResponse
 from psycopg import errors
 
@@ -11,6 +13,7 @@ from ..common import (
     bad_request, check_staff, conflict, insert_row, log_event, not_found, patch_fields, place_in_location,
     purge_vehicle, similar_vehicles, soft_delete_vehicle, update_row,
 )
+from ..auth import require_admin
 from ..config import settings
 from ..db import get_conn
 from . import recalls
@@ -69,7 +72,23 @@ def _storage_check(conn, vehicle: dict) -> Optional[dict]:
     return {"done": done is not None, **(done or {})}
 
 
-def _checklist(insp: dict, vehicle: dict, photos: list, damages: list, storage: Optional[dict]) -> list[dict]:
+def _items(conn, insp: dict, condition: Optional[str]) -> list[dict]:
+    """Items received with the car (0.85.0): the list for factory-new or used cars (none until New / used is chosen)
+    with this inspection's answers; a finished inspection shows what was answered (labels as they were then)."""
+    answers = insp.get("items_received") or {}
+    if insp["status"] != "in_progress":
+        return [{"id": int(k), "en": a.get("en"), "no": a.get("no"), "received": a.get("received")}
+                for k, a in answers.items()]
+    if condition not in ("new", "used"):
+        return []
+    rows = conn.execute("SELECT id, label_en, label_no FROM inspection_items WHERE active AND condition = %s "
+                        "ORDER BY sort, id", (condition,)).fetchall()
+    return [{"id": r["id"], "en": r["label_en"], "no": r["label_no"],
+             "received": (answers.get(str(r["id"])) or {}).get("received")} for r in rows]
+
+
+def _checklist(insp: dict, vehicle: dict, photos: list, damages: list, storage: Optional[dict],
+               items: Optional[list] = None) -> list[dict]:
     have = {p["kind"] for p in photos}
     missing = [a for a in ANGLES if a not in have]
     storage_item = [{"key": "storage_check", "label": "First storage check done (new car)",
@@ -90,6 +109,9 @@ def _checklist(insp: dict, vehicle: dict, photos: list, damages: list, storage: 
         {"key": "damage", "label": "Damage inspection done",
          "done": bool(damages) or insp["no_damage_confirmed"]},
         *storage_item,
+        # 0.85.0: every item on the list answered (received or not).
+        *([{"key": "items", "label": "Items received checked",
+            "done": all(i["received"] is not None for i in items)}] if items else []),
     ]
 
 
@@ -117,8 +139,10 @@ def load_inspection(conn, inspection_id: int) -> dict:
         (insp["vehicle_id"],),
     ).fetchone()
     storage = _storage_check(conn, vehicle)
-    checklist = _checklist(insp, vehicle, photos, damages, storage)
+    items = _items(conn, insp, vehicle["condition"])
+    checklist = _checklist(insp, vehicle, photos, damages, storage, items)
     return {
+        "items": items,
         **insp,
         "vehicle": vehicle,
         "vin_info": vinlib.describe(vehicle["vin"]),
@@ -294,6 +318,11 @@ def complete_inspection(inspection_id: int, body: CompleteIn, request: Request, 
         "UPDATE inspections SET status = 'completed', completed_at = now() WHERE id = %s",
         (inspection_id,),
     )
+    # Only the answers of the car's own list are kept (New / used may have been changed after answering).
+    shown = [str(i["id"]) for i in detail["items"]]
+    conn.execute("""UPDATE inspections SET items_received = coalesce((SELECT jsonb_object_agg(k, v)
+                      FROM jsonb_each(items_received) e(k, v) WHERE k = ANY(%s)), '{}'::jsonb) WHERE id = %s""",
+                 (shown, inspection_id))
     conn.execute("UPDATE vehicles SET status = 'in_storage' WHERE id = %s", (vehicle_id,))
     log_event(conn, vehicle_id, "arrival_inspection_completed", staff_id=staff_id,
               inspection_id=inspection_id,
@@ -439,3 +468,75 @@ def patch_damage(damage_id: int, body: DamagePatch, conn=Depends(get_conn)):
 def delete_damage(damage_id: int, conn=Depends(get_conn)):
     _damage_for_edit(conn, damage_id)
     conn.execute("DELETE FROM damages WHERE id = %s", (damage_id,))
+
+
+# --------------------------------------------------------------------------- #
+# items received with the car (0.85.0)
+# --------------------------------------------------------------------------- #
+
+class ItemAnswerIn(BaseModel):
+    received: Optional[bool] = None   # null = not answered yet
+
+
+@router.put("/inspections/{inspection_id}/items/{item_id}")
+def answer_item(inspection_id: int, item_id: int, body: ItemAnswerIn, conn=Depends(get_conn)):
+    _open_inspection(conn, inspection_id)
+    insp = conn.execute("SELECT v.condition FROM inspections i JOIN vehicles v ON v.id = i.vehicle_id WHERE i.id = %s",
+                        (inspection_id,)).fetchone()
+    item = conn.execute("SELECT label_en, label_no FROM inspection_items WHERE id = %s AND condition = %s",
+                        (item_id, insp["condition"])).fetchone()
+    if not item:
+        raise not_found("Item")
+    if body.received is None:
+        conn.execute("UPDATE inspections SET items_received = items_received - %s WHERE id = %s",
+                     (str(item_id), inspection_id))
+    else:
+        conn.execute("UPDATE inspections SET items_received = items_received || %s WHERE id = %s",
+                     (Jsonb({str(item_id): {"received": body.received, "en": item["label_en"], "no": item["label_no"]}}),
+                      inspection_id))
+    return load_inspection(conn, inspection_id)
+
+
+class InspectionItemIn(BaseModel):
+    id: Optional[int] = None
+    label_en: str = Field(min_length=1, max_length=80)
+    label_no: str = Field(min_length=1, max_length=80)
+    active: bool = True
+
+
+class InspectionItemsIn(BaseModel):
+    items: list[InspectionItemIn] = Field(max_length=60)
+
+
+ITEM_COLUMNS = "id, condition, label_en, label_no, sort, active"
+CONDITIONS = ("new", "used")
+
+
+@router.get("/inspection-items")
+def list_items(conn=Depends(get_conn)):
+    return conn.execute(f"SELECT {ITEM_COLUMNS} FROM inspection_items ORDER BY condition, sort, id").fetchall()
+
+
+@router.put("/inspection-items/{condition}")
+def save_items(condition: str, body: InspectionItemsIn, conn=Depends(get_conn), _admin=Depends(require_admin)):
+    """One list (factory-new or used cars) whole and in order (Settings → Arrival inspection, admins). Items left out
+    are deleted: inspections keep a copy of the labels they answered."""
+    if condition not in CONDITIONS:
+        raise not_found("List")
+    keep = []
+    for n, it in enumerate(body.items):
+        en, no = " ".join(it.label_en.split()), " ".join(it.label_no.split())
+        if not en or not no:
+            raise bad_request("Give every item an English and a Norwegian name")
+        if it.id is not None:
+            row = conn.execute("UPDATE inspection_items SET label_en = %s, label_no = %s, sort = %s, active = %s "
+                               "WHERE id = %s AND condition = %s RETURNING id",
+                               (en, no, n, it.active, it.id, condition)).fetchone()
+            if not row:
+                raise not_found("Item")
+        else:
+            row = conn.execute("INSERT INTO inspection_items (condition, label_en, label_no, sort, active) "
+                               "VALUES (%s, %s, %s, %s, %s) RETURNING id", (condition, en, no, n, it.active)).fetchone()
+        keep.append(row["id"])
+    conn.execute("DELETE FROM inspection_items WHERE condition = %s AND NOT (id = ANY(%s))", (condition, keep))
+    return list_items(conn)

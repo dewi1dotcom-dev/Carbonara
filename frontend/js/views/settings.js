@@ -19,10 +19,60 @@ export async function settingsView(el) {
   const recallBox = h('div'); // Recall sources: where cars are checked for recalls (views/recalls.js)
   const woBox = h('div'); // who gets every work order reminder (0.61.0)
   const approvalBox = h('div'); // the texts customers approve before work starts (0.67.0)
-  el.append(h('div', { class: 'page-head' }, h('h1', {}, 'Settings')), signatureCard(), sidekickCard(), staffBox, locBox, plateBox, pdiBox, sheetBox,
+  const itemsBox = h('div'); // items received with the car, checked at the arrival inspection (0.85.0)
+  el.append(h('div', { class: 'page-head' }, h('h1', {}, 'Settings')), signatureCard(), sidekickCard(), staffBox, locBox, itemsBox, plateBox, pdiBox, sheetBox,
     recallBox, woBox, approvalBox, deliveryBox, registryBox, retentionBox);
   await Promise.all([renderStaff(), renderLocations(), renderPlates(), renderPdiLists(), renderPdiSheetSettings(sheetBox),
-    renderRecallSources(recallBox), renderRegistry(), renderRetention(), renderWoReminders(), renderApprovalTexts()]);
+    renderRecallSources(recallBox), renderRegistry(), renderRetention(), renderWoReminders(), renderApprovalTexts(), renderInspectionItems()]);
+
+  // Arrival inspection (0.85.0, the user's request): the items checked as received with the car, one list for
+  // factory-new cars and one for used cars. Admins add, rename, order and remove them (English and Norwegian name:
+  // admin data isn't translated). Finished inspections keep a copy.
+  async function renderInspectionItems() {
+    if (!session.me?.is_admin) return;
+    let all;
+    try { all = await api.get('/inspection-items'); } catch { return; }
+    const listEditor = (condition, title) => {
+      let rows = all.filter((r) => r.condition === condition).map((r) => ({ ...r }));
+      const body = h('div');
+      const save = h('button', { class: 'btn primary', type: 'button' }, 'Save');
+      const draw = () => {
+        body.replaceChildren(...[
+          rows.length ? h('ul', { class: 'plain rows list-edit' }, rows.map((r, i) => {
+            const en = h('input', { type: 'text', value: r.label_en, maxlength: 80, placeholder: 'English', translate: 'no' });
+            const no = h('input', { type: 'text', value: r.label_no, maxlength: 80, placeholder: 'Norwegian', translate: 'no' });
+            en.addEventListener('input', () => { r.label_en = en.value; });
+            no.addEventListener('input', () => { r.label_no = no.value; });
+            const move = (d) => { const j = i + d; if (j < 0 || j >= rows.length) return; [rows[i], rows[j]] = [rows[j], rows[i]]; draw(); };
+            return h('li', {},
+              h('span', { class: 'inline' }, en, no),
+              h('span', { class: 'row-actions' },
+                h('button', { class: 'link', type: 'button', title: 'Up', onClick: () => move(-1) }, '↑'),
+                h('button', { class: 'link', type: 'button', title: 'Down', onClick: () => move(1) }, '↓'),
+                h('button', { class: 'link', type: 'button', onClick: () => { rows.splice(i, 1); draw(); } }, 'Remove')));
+          })) : h('p', { class: 'empty' }, 'No items: the arrival inspection asks for none.'),
+          h('div', { class: 'actions left' },
+            h('button', { class: 'btn', type: 'button', onClick: () => { rows.push({ id: null, label_en: '', label_no: '', active: true }); draw(); } }, '+ Add item'),
+            save),
+        ]);
+      };
+      save.addEventListener('click', () => busy(save, async () => {
+        const items = rows.map((r) => ({ id: r.id, label_en: r.label_en.trim(), label_no: r.label_no.trim(), active: true }));
+        if (items.some((r) => !r.label_en || !r.label_no)) { toast('Give every item an English and a Norwegian name', 'error'); return; }
+        all = await api.put(`/inspection-items/${condition}`, { items });
+        rows = all.filter((r) => r.condition === condition).map((r) => ({ ...r }));
+        draw();
+        toast('Saved', 'success');
+      }));
+      draw();
+      return h('div', {}, h('h3', {}, title), body);
+    };
+    itemsBox.replaceChildren(h('section', { class: 'card' },
+      h('h2', {}, 'Arrival inspection'),
+      h('p', { class: 'muted small' }, 'Items checked as received with the car at the arrival inspection (each answered Received / Not received). Finished inspections keep what they answered.'),
+      listEditor('new', 'Factory-new cars'),
+      listEditor('used', 'Used cars')));
+  }
 
   // Customer approval (0.67.0): the text the customer signs before the work starts, and the extra text for warranty /
   // recall work. {pris}, {arbeidsordre} and {regnr} are filled in. Empty = the built-in text.

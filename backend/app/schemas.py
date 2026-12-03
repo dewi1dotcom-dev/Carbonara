@@ -142,6 +142,8 @@ class InspectionPatch(_Clean):
     keys_count: Optional[int] = Field(None, ge=0, le=20)
     no_damage_confirmed: Optional[bool] = None
     notes: Optional[str] = Field(None, max_length=4000)
+    tread_summer_mm: Optional[float] = Field(None, ge=0, le=20)   # 0.85.0: tread depth, summer tyres
+    tread_winter_mm: Optional[float] = Field(None, ge=0, le=20)   # and winter tyres
 
 
 class DamageIn(_Clean):
