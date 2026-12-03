@@ -2633,6 +2633,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.82.1 | Fix: a planner whose places had the same names as another team's (made before places were shared, e.g. two "Kjørebaneløfter") couldn't save its Lines ("There is already a place called …"); only a changed name is checked now |
 | 0.83.0 | **One job per place at a time:** a work order planned on a place (lift / bay) that overlaps another job or booking there gets the place taken off again, with a "Place already taken" warning saying which work order has it; the job stays on its mechanic's line |
 | 0.83.1 | Recalls: moving a PDI (in the planner or its date) no longer asks for a new recall check when the car was checked after the PDI was first booked |
+| 0.83.2 | The 🔔 notification bar (e.g. "PDI tomorrow") in the light theme: muted sand `#F3ECE0` with an umber edge `#8C5A2B` instead of bright yellow, and a soft shadow (both themes) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

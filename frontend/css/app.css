@@ -630,7 +630,10 @@ a.tile:hover { border-color: var(--primary); }
 #notify:empty { display: none; }
 #notify { max-width: 980px; margin: .75rem auto 0; padding: 0 16px; display: flex; flex-direction: column; gap: .5rem; }
 .notify-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
-  padding: .6rem .9rem; border-radius: 10px; border-left: 5px solid var(--warn); background: var(--warn-bg); }
+  padding: .6rem .9rem; border-radius: 10px; border-left: 5px solid var(--warn); background: var(--warn-bg);
+  box-shadow: 0 1px 2px rgba(28, 27, 25, .08), 0 3px 8px rgba(28, 27, 25, .10); }
+/* Light theme (0.83.2, the user's choice "muted sand & umber"): the warn yellow was too bright for this bar. */
+:root:not([data-theme="dark"]) .notify-bar { background: #F3ECE0; border-left-color: #8C5A2B; }
 .send-modes { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
 .pdi-mail { white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: .85rem; background: var(--bg);
   border: 1px solid var(--border); border-radius: 8px; padding: .75rem; max-height: 45vh; overflow: auto; }
