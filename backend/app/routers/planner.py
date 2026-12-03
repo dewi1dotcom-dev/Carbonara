@@ -428,10 +428,11 @@ def save_places(team_id: int, body: PlacesIn, conn=Depends(get_conn), staff=Depe
         if p.id is not None:
             if p.id not in existing:
                 raise not_found("Place")
-            other = names.get(_key(name))
-            if other not in (None, p.id):
-                raise bad_request(f"There is already a place called {name}")
             if name != existing[p.id]["name"]:
+                # a new name may not be another place's (0.82.1: places that already share a name, from before
+                # places were shared, can still be saved unchanged)
+                if _key(name) != _key(existing[p.id]["name"]) and names.get(_key(name)) not in (None, p.id):
+                    raise bad_request(f"There is already a place called {name}")
                 conn.execute("UPDATE workshop_places SET name = %s WHERE id = %s", (name, p.id))
                 names = {k: v for k, v in names.items() if v != p.id} | {_key(name): p.id}
             pid = p.id

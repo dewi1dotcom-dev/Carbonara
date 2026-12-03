@@ -2619,6 +2619,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.80.15 | Parts store: sortable columns (part number, name, location, in stock, prices) over the whole list, pages of 50 / 100 / 200; the default stays "most used first" |
 | 0.81.0 | **What each planner shows:** admins choose per team which job types (and work orders without one) and whether PDI Prep show on its planner (Options → "Shown on this planner"); hidden jobs still count in the booked hours (migration 080); Norwegian "PDI Prep" is now "Klargjøring" (was "Klargjøring nybil") |
 | 0.82.0 | **Shared places:** lifts / bays belong to the whole workshop; each team picks which are lines on its planner (Options → Lines → "Add a shared place"), so a job on a lift shows on every planner that has it; removing only takes it off that planner, admins can delete a place for every planner (migration 081) |
+| 0.82.1 | Fix: a planner whose places had the same names as another team's (made before places were shared, e.g. two "Kjørebaneløfter") couldn't save its Lines ("There is already a place called …"); only a changed name is checked now |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
