@@ -2147,6 +2147,14 @@ team"):
   as another place is refused), "remove" = off this planner only (`PUT /planner/{team}/places`), "Also on: …" under each,
   and for admins "delete for every planner" (`DELETE /planner/places/{id}`: hidden, off every planner, open jobs leave the
   place). A job or booking on a place shows on every planner that has the place (others' bookings read-only as before).
+- **One job per place at a time (0.83.0, the user's rule: "show a warning that it's not allowed and remove the place from
+  the job"):** `work_orders.place_clash` runs after a work order is created (`POST /work-orders`), saved with a changed
+  place / start / estimate / mechanic (`PATCH`), or moved by its PDI date (`follow_pdi`). When its working time
+  (`work_segments`, breaks skipped) overlaps another work order (not cancelled) or a planner booking on the same place,
+  `place_id` is set to NULL, history `place_removed` {place_id, with_number, booking}, and the answer carries
+  `place_removed` {place, number | booking, start, end, mechanic} → `placeClashWarning` (workorders.js, used by every
+  planner save and the work order dialogs): "Place already taken". The job stays on its mechanic's line (none = back in
+  Not planned). A booking's title / customer are never sent. Bookings placed on a taken place are not checked yet.
 - **What each team's planner shows (0.81.0, migration 080; the user's request: "select what work order types are visible
   to which group, including the PDI prep"):** Options → "Shown on this planner" (admins, `PUT /planner/{team}/visibility`):
   a tick per job type (in use, or switched off but hidden here), "Work orders without a job type" and "PDI Prep". Stored as
@@ -2620,6 +2628,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.81.0 | **What each planner shows:** admins choose per team which job types (and work orders without one) and whether PDI Prep show on its planner (Options → "Shown on this planner"); hidden jobs still count in the booked hours (migration 080); Norwegian "PDI Prep" is now "Klargjøring" (was "Klargjøring nybil") |
 | 0.82.0 | **Shared places:** lifts / bays belong to the whole workshop; each team picks which are lines on its planner (Options → Lines → "Add a shared place"), so a job on a lift shows on every planner that has it; removing only takes it off that planner, admins can delete a place for every planner (migration 081) |
 | 0.82.1 | Fix: a planner whose places had the same names as another team's (made before places were shared, e.g. two "Kjørebaneløfter") couldn't save its Lines ("There is already a place called …"); only a changed name is checked now |
+| 0.83.0 | **One job per place at a time:** a work order planned on a place (lift / bay) that overlaps another job or booking there gets the place taken off again, with a "Place already taken" warning saying which work order has it; the job stays on its mechanic's line |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

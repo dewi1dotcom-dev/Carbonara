@@ -12,7 +12,7 @@ import {
 } from '../ui.js';
 import { lang } from '../i18n.js';
 import { fmtDuration } from './hours.js';
-import { jobTypeName, jobTypes, newWorkOrderDialog, partsReadyBar, woBadge } from './workorders.js';
+import { jobTypeName, jobTypes, newWorkOrderDialog, partsReadyBar, placeClashWarning, woBadge } from './workorders.js';
 import { mapWithPin, optText } from './deliveries.js';
 import { lookupUrl } from './recalls.js';
 import { prepTooLate } from './pdi.js';
@@ -618,7 +618,7 @@ function jobBar(p, data, rerender) {
     try {
       if (d.mode === 'resize') {
         const minutes = Math.max(SNAP, Math.round(((o.estimated_minutes || 60) + dx / PX) / SNAP) * SNAP);
-        await api.patch(`/work-orders/${o.id}`, { estimated_minutes: minutes });
+        placeClashWarning(await api.patch(`/work-orders/${o.id}`, { estimated_minutes: minutes }));
       } else {
         bar.style.visibility = 'hidden';
         const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('.pl-lane');
@@ -626,7 +626,7 @@ function jobBar(p, data, rerender) {
         if (!under) { reset(); return; }
         const t = data.timeAt(d.left + dx);
         if (!t) { reset(); toast('Drop the job inside a working day', 'error'); return; }
-        await api.patch(`/work-orders/${o.id}`, { planned_at: `${t.day}T${hhmm(t.min)}`, ...lineTarget(under) });
+        placeClashWarning(await api.patch(`/work-orders/${o.id}`, { planned_at: `${t.day}T${hhmm(t.min)}`, ...lineTarget(under) }));
       }
       await rerender();
     } catch (err) { reset(); showError(err); }
@@ -880,7 +880,7 @@ function unplannedItem(o, data, rerender) {
     const t = data.timeAt(e.clientX - lane.getBoundingClientRect().left);
     if (!t) { toast('Drop the job inside a working day', 'error'); return; }
     try {
-      await api.patch(`/work-orders/${o.id}`, { planned_at: `${t.day}T${hhmm(t.min)}`, ...lineTarget(lane) });
+      placeClashWarning(await api.patch(`/work-orders/${o.id}`, { planned_at: `${t.day}T${hhmm(t.min)}`, ...lineTarget(lane) }));
       await rerender();
     } catch (err) { showError(err); }
   });
@@ -932,9 +932,10 @@ function slotDialog(r, t, data, rerender) {
           class: 'link pick', type: 'button',
           onClick: async () => {
             try {
-              await api.patch(`/work-orders/${o.id}`, { planned_at: at, ...target });
+              const res = await api.patch(`/work-orders/${o.id}`, { planned_at: at, ...target });
               close();
               await rerender();
+              placeClashWarning(res);
             } catch (e) { showError(e); }
           },
         }, `#${o.number} `, h('span', { translate: 'no' }, jobText(o))))))] : null,
@@ -1020,11 +1021,12 @@ function jobDialog(o, data, rerender) {
     if (s && (!Number.isFinite(minutes) || minutes <= 0)) { toast('Check the estimated hours', 'error'); return; }
     if (!day.value || !time.value) { toast('Enter the date and time', 'error'); return; }
     busy(ok, async () => {
-      await api.patch(`/work-orders/${o.id}`, {
+      const res = await api.patch(`/work-orders/${o.id}`, {
         planned_at: `${day.value}T${time.value}`, assigned_to: numOrNull(who), place_id: numOrNull(where),
         job_type_id: numOrNull(type), estimated_minutes: minutes,
       });
       close();
+      placeClashWarning(res);
       await rerender();
     });
   });
@@ -1054,8 +1056,9 @@ function placeDialog(o, data, rerender) {
     if (!day.value || !time.value) { toast('Enter the date and time', 'error'); return; }
     if (!who.value && !where.value) { toast('Choose a mechanic or a place', 'error'); return; }
     busy(ok, async () => {
-      await api.patch(`/work-orders/${o.id}`, { planned_at: `${day.value}T${time.value}`, assigned_to: numOrNull(who), place_id: numOrNull(where) });
+      const res = await api.patch(`/work-orders/${o.id}`, { planned_at: `${day.value}T${time.value}`, assigned_to: numOrNull(who), place_id: numOrNull(where) });
       close();
+      placeClashWarning(res);
       await rerender();
     });
   });

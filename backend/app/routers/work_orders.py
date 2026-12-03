@@ -426,7 +426,55 @@ def new_order(body: WorkOrderIn, conn=Depends(get_conn), staff=Depends(require_w
                              estimated_minutes=body.estimated_minutes, planned_at=_planned(body.planned_at),
                              assigned_to=body.assigned_to, job_type_id=body.job_type_id, place_id=body.place_id)
     info = recall_info(conn, row["id"])
-    return {**row, "recall_due": bool(info and info["due"])}  # the dialog says to check for recalls (0.57.0)
+    clash = place_clash(conn, row["id"], staff["id"])   # 0.83.0: the place is already taken then → taken off, with a warning
+    return {**row, "recall_due": bool(info and info["due"]), "place_removed": clash}  # recalls: 0.57.0
+
+
+def place_clash(conn, wo_id: int, staff_id=None) -> Optional[dict]:
+    """0.83.0 (the user's rule): two jobs can't use the same place (lift / bay) at the same time. When this work order's
+    working time on its place overlaps another work order (not cancelled) or a planner booking on that place, the place
+    is taken off this work order (it stays on its mechanic's line, or goes back to Not planned without one), logged as
+    `place_removed`, and the clash is returned for the warning. Called after the work order is saved."""
+    o = conn.execute("SELECT id, place_id, planned_at, estimated_minutes, assigned_to FROM work_orders WHERE id = %s",
+                     (wo_id,)).fetchone()
+    if not o or not o["place_id"] or not o["planned_at"]:
+        return None
+    window = worktime.day_window()
+    mine = worktime.work_segments(o["planned_at"], o["estimated_minutes"] or 60,
+                                  worktime.person_breaks(conn, o["assigned_to"]), window)
+    if not mine:
+        return None
+    lo, hi = mine[0][0], mine[-1][1]
+
+    def overlaps(segs) -> bool:
+        return any(s < e2 and s2 < e for s, e in mine for s2, e2 in segs)
+
+    clash = None
+    for w in conn.execute(
+            """SELECT id, number, planned_at, estimated_minutes, assigned_to FROM work_orders
+                WHERE place_id = %s AND id <> %s AND planned_at IS NOT NULL AND status <> 'cancelled'
+                  AND planned_at < %s AND planned_at > %s - interval '60 days' ORDER BY planned_at""",
+            (o["place_id"], wo_id, hi, lo)).fetchall():
+        segs = worktime.work_segments(w["planned_at"], w["estimated_minutes"] or 60,
+                                      worktime.person_breaks(conn, w["assigned_to"]), window)
+        if overlaps(segs):
+            clash = {"number": w["number"], "start": local(segs[0][0]), "end": local(segs[-1][1])}
+            break
+    if not clash:
+        b = conn.execute(
+            """SELECT starts_at, starts_at + make_interval(mins => minutes) AS ends_at FROM planner_bookings
+                WHERE place_id = %s AND starts_at < %s AND starts_at + make_interval(mins => minutes) > %s
+                ORDER BY starts_at""", (o["place_id"], hi, lo)).fetchall()
+        hit = next((r for r in b if overlaps([(r["starts_at"], r["ends_at"])])), None)
+        if hit:   # the booking's title / customer are not sent: only that the place is booked then
+            clash = {"booking": True, "start": local(hit["starts_at"]), "end": local(hit["ends_at"])}
+    if not clash:
+        return None
+    place = conn.execute("SELECT name FROM workshop_places WHERE id = %s", (o["place_id"],)).fetchone()
+    conn.execute("UPDATE work_orders SET place_id = NULL WHERE id = %s", (wo_id,))
+    _event(conn, wo_id, "place_removed", staff_id, {"place_id": o["place_id"], "with_number": clash.get("number"),
+                                                "booking": bool(clash.get("booking"))})
+    return {**clash, "place": place["name"] if place else None, "mechanic": bool(o["assigned_to"])}
 
 
 def _order(conn, wo_id: int, lock: bool = False) -> dict:
@@ -595,7 +643,10 @@ def edit_order(wo_id: int, body: WorkOrderPatch, conn=Depends(get_conn), staff=D
     if o["pdi_order_id"] and "planned_at" in changed:  # a PDI's date follows the planner (0.56.0)
         from . import pdi  # pdi imports this module only inside functions
         pdi.follow_work_order(conn, o["pdi_order_id"], new["planned_at"], staff["id"], o["number"])
-    return {"id": wo_id}
+    clash = None
+    if {"place_id", "planned_at", "estimated_minutes", "assigned_to"} & set(changed):
+        clash = place_clash(conn, wo_id, staff["id"])   # 0.83.0: same place, same time → the place is taken off, with a warning
+    return {"id": wo_id, "place_removed": clash}
 
 
 class InternalNoteIn(BaseModel):
@@ -625,6 +676,7 @@ def follow_pdi(conn, wo_id: int, planned_at, staff_id) -> None:
                  (planned_at, staff_id, wo_id))
     _event(conn, wo_id, "updated", staff_id, {"fields": ["planned_at"], "source": "pdi",
                                               "planned_at": {"from": o["planned_at"], "to": planned_at}})
+    place_clash(conn, wo_id, staff_id)   # 0.83.0: a new PDI date onto a taken place drops the place (history `place_removed`)
 
 
 def add_tasks(conn, wo_id: int, texts: list[str], description: Optional[str], staff_id, source: str = "pdi") -> None:

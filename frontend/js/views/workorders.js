@@ -539,12 +539,31 @@ export async function newWorkOrderDialog(car = null, prefill = {}) {
         job_type_id: type.value ? Number(type.value) : null, place_id: prefill.place_id || null,
       });
       close();
+      placeClashWarning(r);   // 0.83.0: the place was already taken then
       // The make is covered by a recall source: say so (the work order page shows the check at the top).
       if (r.recall_due) toast(`Check for recalls on work order #${r.number}`, prefill.onDone ? 'error' : 'info');
       if (prefill.onDone) await prefill.onDone(r); else location.hash = `#/work-orders/${r.id}`;
     });
   });
   const { close } = openDialog('New work order', form, { wide: true });
+}
+
+/** 0.83.0 (the user's rule): two jobs can't use the same place at the same time. The server took the place off the
+ *  saved work order (`place_removed` in its answer); say so and why. Does nothing when nothing was removed. */
+export function placeClashWarning(r) {
+  const c = r?.place_removed;
+  if (!c) return;
+  const when = c.start && c.end
+    ? (c.start.slice(0, 10) === c.end.slice(0, 10) ? `${fmtLocal(c.start)}–${fmtLocal(c.end, false)}` : `${fmtLocal(c.start)} – ${fmtLocal(c.end)}`)
+    : '';
+  openDialog('Place already taken', h('div', {},
+    h('div', { class: 'notice warn' },
+      h('p', {}, h('strong', { translate: 'no' }, c.place || ''), ' ',
+        c.booking ? h('span', {}, `is already booked then (a booking on the planner, ${when}).`)
+          : h('span', {}, `is already booked then (work order #${c.number}, ${when}).`)),
+      h('p', {}, 'Two jobs are not allowed on the same place at the same time, so the place was taken off this job.'),
+      h('p', {}, c.mechanic ? 'The job stays on the mechanic’s line. Choose another place or another time.'
+        : 'The job has no mechanic, so it is back in “Not planned”. Choose another place or another time.'))));
 }
 
 // ---------------------------------------------------------------- #/work-orders/:id
@@ -557,6 +576,7 @@ const EVENT = {
   parts_order: 'Parts order made', extra_lines: 'Other charges changed', total_discount: 'Total discount changed', invoiced: 'Invoiced', credited: 'Invoice credited',
   arrived: 'Car arrived', not_arrived: 'Not arrived after all', parts_ready: 'Parts arrived and ready', parts_not_ready: 'Parts not ready after all',
   follow_up: 'Waiting and follow-up changed', file_added: 'File added', file_deleted: 'File deleted', file_assigned: 'File assigned to a documentation requirement',
+  place_removed: 'Place taken off (already booked then)',
   internal_note: 'Internal notes changed', recall_check: 'Checked for recalls', recall_work_order: 'Recalls put on a new work order', recall_from: 'Made from a recall check',
 };
 
@@ -564,6 +584,7 @@ function eventDetail(e) {
   const d = e.data || {};
   if (e.kind === 'invoiced') return h('a', { href: `#/invoices/${d.invoice_id}` }, `Invoice no. ${d.number}`);
   if (e.kind === 'arrived' && d.kiosk) return h('span', {}, 'Registered on the delivery kiosk');
+  if (e.kind === 'place_removed') return h('span', {}, d.with_number ? `Work order #${d.with_number}` : 'A booking on the planner');
   if ((e.kind === 'parts_ready' || e.kind === 'parts_not_ready') && d.auto) return h('span', {}, 'Follows the parts');
   if (e.kind === 'follow_up') {
     return [d.waiting_for ? h('span', {}, WAITING[d.waiting_for] || d.waiting_for) : h('span', {}, 'Not waiting'),
@@ -1166,7 +1187,7 @@ async function editDialog(o, done) {
     const kmDigits = km.value.replace(/\D/g, '');
     const kmVal = kmDigits ? Number(kmDigits) : null;
     busy(ok, async () => {
-      await api.patch(`/work-orders/${o.id}`, {
+      const res = await api.patch(`/work-orders/${o.id}`, {
         title: title.value.trim() || null, description: desc.value.trim() || null, estimated_minutes: minutes,
         planned_at: pDay.value ? `${pDay.value}T${pTime.value || '08:00'}` : null,
         assigned_to: who.value ? Number(who.value) : null, km: kmVal, job_type_id: type.value ? Number(type.value) : null,
@@ -1174,6 +1195,7 @@ async function editDialog(o, done) {
       close();
       toast('Saved', 'success');
       await done();
+      placeClashWarning(res);
     });
   });
   const { close } = openDialog(`Work order #${o.number}`, form, { wide: true });
