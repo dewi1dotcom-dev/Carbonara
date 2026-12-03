@@ -501,8 +501,9 @@ before** the deadline. Service: green / amber (± 31 days) / red.
   answered. Checklist item "Items received checked" (required) when the list has items.
 - **Tread depth:** `tread_summer_mm` / `tread_winter_mm` (0–20, one decimal; the lowest tyre of the set; both optional),
   typed with a comma. A hint under the fields below the legal minimum (summer 1,6 mm, winter 3 mm).
-- **Fuel / charge level** in the user's steps: Below 20 % (saved as 10), 40, 60, 80 %, Full (100). Old values (eighths)
-  still show as "n %".
+- **Fuel / charge level** in the user's steps (0.85.2): "–" (not chosen), Below 25 % (saved as 10), 25, 50, 75 %, Full
+  (100), nothing else. An older value (eighths, or 40 / 60 / 80 from 0.85.0) shows as the nearest step (`fuelStep`)
+  until it is changed.
 
 **Service due** (`common.service_due`):
 - Last service + 1 year.
@@ -2659,6 +2660,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.84.1 | finn.no badges and links in a muted dusty blue (`--finn` / `--finn-bg`, both themes) instead of FINN's bright blue |
 | 0.84.2 | The 🔔 "prepare the car" PDI bar at the top of every page removed (Today's "PDI tomorrow", the planner's PDI Prep and the phone notification stay) |
 | 0.85.0 | **Arrival inspection:** items received with the car as two lists admins edit, one for factory-new and one for used cars (Settings → Arrival inspection), answered Received / Not received; tread depth of the summer and winter tyres (warning below the legal minimum); fuel / charge level as Below 20 % / 40 / 60 / 80 % / Full (migration 082) |
+| 0.85.1 | Arrival inspection: an older fuel / charge value (e.g. 25 %) is listed in its place among the steps, marked "(old scale)", instead of at the bottom |
+| 0.85.2 | Arrival inspection: fuel / charge level is "–", Below 25 %, 25 %, 50 %, 75 %, Full and nothing else (older values show as the nearest step) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

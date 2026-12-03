@@ -16,9 +16,10 @@ const ANGLES = [
 ];
 const DAMAGE_TYPES = ['scratch', 'dent', 'chip', 'crack', 'scuff', 'rust', 'broken', 'missing', 'other'];
 const SEVERITIES = ['minor', 'moderate', 'severe'];
-// 0.85.0 (the user's steps): stored as a percentage; "below 20 %" is saved as 10. Older inspections may hold other
-// values (eighths), shown as "n %".
-const FUEL_LEVELS = [[10, 'Below 20 %'], [40, '40 %'], [60, '60 %'], [80, '80 %'], [100, 'Full']];
+// 0.85.2 (the user's steps): stored as a percentage; "below 25 %" is saved as 10. Nothing else is offered: an older
+// value (eighths, or 40 / 60 / 80 from 0.85.0) shows as the nearest step until it is changed.
+const FUEL_LEVELS = [[10, 'Below 25 %'], [25, '25 %'], [50, '50 %'], [75, '75 %'], [100, 'Full']];
+const fuelStep = (v) => (v == null ? '' : v < 25 ? 10 : Math.min(100, Math.round(v / 25) * 25));
 // Legal minimum tread depth in Norway: summer tyres 1.6 mm, winter tyres 3 mm (in the winter season).
 const TREAD_MIN = { tread_summer_mm: 1.6, tread_winter_mm: 3 };
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -135,10 +136,8 @@ export async function inspectionView(el, [id]) {
     const num = (value, attrs = {}) => h('input', { type: 'number', inputmode: 'numeric', value: value ?? '', ...attrs });
 
     const fuelSel = h('select', {}, h('option', { value: '' }, '–'),
-      FUEL_LEVELS.map(([p, l]) => h('option', { value: p }, l)),
-      data.fuel_level_pct != null && !FUEL_LEVELS.some(([p]) => p === data.fuel_level_pct)
-        ? h('option', { value: data.fuel_level_pct }, `${data.fuel_level_pct} %`) : null);
-    fuelSel.value = data.fuel_level_pct ?? '';
+      FUEL_LEVELS.map(([p, l]) => h('option', { value: p }, l)));
+    fuelSel.value = fuelStep(data.fuel_level_pct);
 
     // Tread depth (0.85.0): one reading per set (the lowest tyre), with a hint below the legal minimum.
     const treadHint = h('div', { class: 'small' });

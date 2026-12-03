@@ -2059,7 +2059,7 @@ const NO = {
   'The register may be electronic and / or on paper. Employees must have easy access to it, and the data sheets must be available where the chemicals are used: everyone can open them here, also by scanning a label. The safety representative must have access for their area (Regulations concerning the performance of work §§ 2-2, 2-4). A printout is optional, e.g. for a binder in the workshop.':
     'Stoffkartoteket kan være elektronisk og / eller på papir. De ansatte skal ha lett tilgang til det, og databladene skal være tilgjengelige der kjemikaliene brukes: alle kan åpne dem her, også ved å skanne en etikett. Verneombudet skal ha tilgang for sitt verneområde (forskrift om utførelse av arbeid §§ 2-2, 2-4). En utskrift er valgfri, f.eks. til en perm i verkstedet.',
   // Arrival inspection: items received, tread depth, fuel / charge level steps (0.85.0)
-  'Below 20 %': 'Under 20 %',
+  'Below 25 %': 'Under 25 %',
   'Tread depth, summer tyres (mm)': 'Mønsterdybde, sommerdekk (mm)',
   'Tread depth, winter tyres (mm)': 'Mønsterdybde, vinterdekk (mm)',
   'Tread depth: the lowest tyre of the set; leave empty when the car has no such set.': 'Mønsterdybde: dekket med minst mønster i settet; la feltet stå tomt når bilen ikke har det settet.',
