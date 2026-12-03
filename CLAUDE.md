@@ -2641,6 +2641,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.83.1 | Recalls: moving a PDI (in the planner or its date) no longer asks for a new recall check when the car was checked after the PDI was first booked |
 | 0.83.2 | The 🔔 notification bar (e.g. "PDI tomorrow") in the light theme: muted sand `#F3ECE0` with an umber edge `#8C5A2B` instead of bright yellow, and a soft shadow (both themes) |
 | 0.84.0 | **Warning colours by urgency:** act now = terracotta, soon = sand / umber, for information = slate-teal, lists = neutral, each block slightly raised; Today's blocks sorted into those levels (e.g. EU-kontroll, service, storage / 12V checks = soon, overdue = act now; arrivals, test drives, PDI orders waiting, upcoming PDIs = lists); "Waiting for …" badges in slate-teal |
+| 0.84.1 | finn.no badges and links in a muted dusty blue (`--finn` / `--finn-bg`, both themes) instead of FINN's bright blue |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
