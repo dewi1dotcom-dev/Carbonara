@@ -40,6 +40,7 @@ export async function pdiOrdersView(el, _params = [], host = el) {
     setTimeout(() => {
       const card = document.getElementById(`po-car-${car}`);
       if (!card) return;
+      card.open = true;
       card.classList.add('po-focus');
       card.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }, 50);
@@ -99,20 +100,32 @@ function orderCard(o, opts, rerender) {
   const kv = (rows) => h('dl', { class: 'kv' },
     rows.filter(([, v]) => v).map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
 
-  return h('section', { class: 'card po-card', id: `po-car-${o.vehicle_id}` },
-    h('div', { class: 'po-head' },
+  // Folded like a card in Cars in stock (0.85.4, the user's request): the summary is the car with the
+  // PDI status; a tap opens the order, actions and history. Open cards stay open across redraws.
+  // Each part its own span, so the translator sees "Spot …" / "PDI date …" on their own.
+  const meta = [o.color, o.location_code && `Spot ${o.location_code}`, o.pdi_at && `PDI date ${fmtDate(o.pdi_at)}`]
+    .filter(Boolean).flatMap((t, i) => (i ? [' · ', h('span', {}, t)] : [h('span', {}, t)]));
+  const card = h('details', { class: 'card po-card', id: `po-car-${o.vehicle_id}`, open: openCards.has(o.vehicle_id) },
+    h('summary', { class: 'po-summary' },
       h('div', { class: 'car-text' },
-        h('h3', { class: 'list-title' }, vehicleTitle(o)),
+        h('div', { class: 'list-title' }, vehicleTitle(o)),
         h('div', { class: 'car-reg mono' }, o.registration_number || 'No reg. no yet'),
         h('div', { class: 'vin mono' }, o.vin),
         h('div', { class: 'badges' },
           pill(o.vehicle_status),
+          h('span', { class: `badge ${STATUS_CLS[o.status]}` }, STATUS_TEXT[o.status]),
           o.registered_marked_at ? h('span', { class: 'badge good' }, 'Registered') : h('span', { class: 'badge' }, 'Not registered yet'),
-          tyreBadge(o.tyre_warning))),
-      o.right_photo_id
-        ? h('button', { class: 'car-photo po-photo', type: 'button', title: 'Right side', onClick: () => viewPhoto(o.right_photo_id, 'Right side') },
-          h('img', { src: photoUrl(o.right_photo_id), alt: 'Right side', loading: 'lazy' }))
-        : h('div', { class: 'car-photo' }, h('span', { class: 'car-photo-none muted small' }, 'No photo'))),
+          (o.open_recalls || []).length ? h('span', { class: 'badge warn' }, 'Open recall') : null,
+          tyreBadge(o.tyre_warning)),
+        meta.length ? h('div', { class: 'list-meta' }, meta) : null),
+      h('div', { class: 'car-photo' },
+        o.right_photo_id
+          ? h('img', { src: photoUrl(o.right_photo_id), alt: '', loading: 'lazy' })
+          : h('span', { class: 'car-photo-none muted small' }, 'No photo')),
+      h('span', { class: 'po-chev', 'aria-hidden': 'true' }, '▾')),
+    h('div', { class: 'po-body' },
+    o.right_photo_id ? h('button', { class: 'link small po-zoom', type: 'button', onClick: () => viewPhoto(o.right_photo_id, 'Right side') },
+      '🔍 Show the photo larger') : null,
     kv([
       ['Colour', o.color], ['Fuel', o.fuel_type], ['New/used', CONDITION[o.condition]],
       ['Spot', o.location_code], ['Wheels', WHEELS[o.wheels]],
@@ -166,5 +179,12 @@ function orderCard(o, opts, rerender) {
         h('div', { class: 'tl-when muted small' }, fmtDate(e.occurred_at)),
         h('div', {}, h('strong', {}, EVENT_LABELS[e.event_type] ?? e.event_type), e.staff_name ? ` — ${e.staff_name}` : ''),
         h('div', { class: 'muted small' }, eventDetail(e)))))
-        : h('p', { class: 'empty' }, 'No history.')));
+        : h('p', { class: 'empty' }, 'No history.'))));
+  card.addEventListener('toggle', () => {
+    if (card.open) openCards.add(o.vehicle_id); else openCards.delete(o.vehicle_id);
+  });
+  return card;
 }
+
+// Vehicle ids of the cards opened on this page, kept while the app is open (redraws after an action).
+const openCards = new Set();

@@ -1027,6 +1027,7 @@ the server is LAN-only, so no customer phones / public internet).
   - **Which cars:** every car with a PDI order (its open one, else its latest done one; cancelled ones don't
     count) **until the car is both marked as registered and taken off site** (the user's rule). Open orders
     first (by PDI date), then "PDI done – waiting for registration or delivery" (latest done on top, 0.33.20).
+  - **Folded per car (0.85.4):** the closed card looks like `vehicleCard`; `openCards` keeps opened ones open across redraws; `?car=` opens it.
   - **Per car:** make / model, reg. no, VIN, status + registered + wheels badges, the **right-side photo**
     (`RIGHT_PHOTO_SQL`, tap to enlarge), colour / fuel / new-used / spot / wheels, the order (items, tyres,
     other, note, preparation), PDI date, expected completion, sent / done, and the car's **history**
@@ -2662,6 +2663,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.85.0 | **Arrival inspection:** items received with the car as two lists admins edit, one for factory-new and one for used cars (Settings → Arrival inspection), answered Received / Not received; tread depth of the summer and winter tyres (warning below the legal minimum); fuel / charge level as Below 20 % / 40 / 60 / 80 % / Full (migration 082) |
 | 0.85.1 | Arrival inspection: an older fuel / charge value (e.g. 25 %) is listed in its place among the steps, marked "(old scale)", instead of at the bottom |
 | 0.85.2 | Arrival inspection: fuel / charge level is "–", Below 25 %, 25 %, 50 %, 75 %, Full and nothing else (older values show as the nearest step) |
+| 0.85.3 | Rental cars: the "Rent out a car" heading is now "Available rental cars" / "Ledige leiebiler" |
+| 0.85.4 | PDI orders page: each car folds; closed it looks like a card in Cars in stock (car, reg. no., VIN, status + PDI badges, colour · spot · PDI date, photo on the right), a tap opens the order, actions and history (open cards stay open after an action) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

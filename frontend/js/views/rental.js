@@ -271,7 +271,7 @@ function carDialog(car, data, done) {
 
 function rentCard(data, staff, done) {
   const free = data.cars.filter((c) => !c.rental_id);
-  const card = h('section', { class: 'card' }, h('h2', {}, 'Rent out a car'));
+  const card = h('section', { class: 'card' }, h('h2', {}, 'Available rental cars'));
   const chooser = h('div', { class: 'list' }, free.map((c) => {
     const btn = h('button', {
       class: 'card list-card', type: 'button', onClick: () => choose(c, btn),

@@ -785,14 +785,19 @@ button.list-card.rc-open { border-left: 4px solid var(--primary); border-color: 
 .po-group { display: flex; align-items: center; gap: .5rem; margin: 1.5rem 0 .75rem; }
 .po-list { display: flex; flex-direction: column; gap: 1rem; }
 .po-group .count { font-size: .85rem; font-weight: 500; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: .1rem .55rem; }
-.po-head { display: flex; gap: 1rem; align-items: flex-start; margin-bottom: .75rem; }
-.po-head .list-title { margin: 0; font-size: 1.15rem; }
+/* 0.85.4: each card folds; the closed card looks like a car in Cars in stock (`vehicleCard`). */
+.po-list { gap: .5rem; }
+details.po-card:hover { border-color: var(--primary); }
+.po-summary { display: flex; gap: .75rem; align-items: stretch; cursor: pointer; list-style: none; }
+.po-summary::-webkit-details-marker { display: none; }
+.po-chev { align-self: center; color: var(--muted); transition: transform .15s; }
+details.po-card[open] .po-chev { transform: rotate(180deg); }
+.po-body { margin-top: .75rem; padding-top: .5rem; border-top: 1px solid var(--border); }
+.po-zoom { margin-bottom: .25rem; }
 .po-card h3 { margin: 1rem 0 .5rem; }
-.po-card .po-head h3 { margin: 0; }
 .po-card .kv { margin-bottom: .5rem; }
 /* Opened from Today (#/pdi-orders?car=…): that car's card is marked. */
 .po-card.po-focus { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); scroll-margin-top: 1rem; }
-button.po-photo { padding: 0; cursor: zoom-in; font: inherit; color: inherit; }
 
 /* PDI sheets. Signatures and stamps are dark ink on white in both themes. */
 .sig-pad { display: block; width: 100%; aspect-ratio: 3 / 1; background: var(--paper); border: 1px dashed var(--border);
