@@ -879,7 +879,7 @@ const NO = {
   'Transferred to the customer register': 'Overført til kunderegisteret', 'Open the customer now?': 'Åpne kunden nå?',
   'Parts collected for a customer’s car. The stock goes down when an order is handed out.':
     'Deler samlet til en kundes bil. Beholdningen går ned når bestillingen utleveres.',
-  'Not handed out yet': 'Ikke utlevert ennå', 'All orders': 'Alle bestillinger', 'Order no., customer, reg. no., reference…': 'Bestillingsnr., kunde, reg.nr., referanse…',
+  'Not handed out yet': 'Ikke utlevert ennå', 'All orders': 'Alle bestillinger', 'Order no., customer, reg. no., reference…': 'Bestillingsnr., kunde, reg.nr., referanse…', 'Order no., part no., customer, reg. no., work order…': 'Bestillingsnr., delenr., kunde, reg.nr., arbeidsordre…',
   'Search orders': 'Søk i bestillinger', 'No orders waiting.': 'Ingen bestillinger venter.', 'Deleted customer': 'Slettet kunde',
   'Order': 'Bestilling', 'Lines': 'Linjer', 'Total inc VAT': 'Sum inkl. mva.', 'Total ex VAT': 'Sum eks. mva.', 'VAT': 'Mva.',
   // Kiosk: a car we don't know yet (0.60.3)

@@ -92,6 +92,12 @@ def _editable(order: dict) -> None:
         raise conflict("The order is done or cancelled and can't be changed")
 
 
+# A line matching the search (0.88.3): its part number with spaces / dashes ignored, or its name.
+LINE_COND_SQL = ("(regexp_replace(upper(coalesce(l.part_number, '')), '[^A-Z0-9]', '', 'g') LIKE %(key)s"
+                 " OR l.name ILIKE %(like)s)")
+LINE_MATCH_SQL = "EXISTS (SELECT 1 FROM parts_order_lines l WHERE l.order_id = o.id AND " + LINE_COND_SQL + ")"
+
+
 @router.get("/parts-orders")
 def list_orders(show: Literal["active", "done", "cancelled", "all"] = "active", q: str = "",
                 scope: Literal["counter", "workshop", "all"] = "counter", page: int = 1, size: int = 50,
@@ -121,6 +127,10 @@ def list_orders(show: Literal["active", "done", "cancelled", "all"] = "active", 
         if digits:
             conds += ["o.order_no::text = %s", "c.customer_no::text = %s", "pw.number::text = %s"]
             params += [digits, digits, digits]
+        # 0.88.3 (the user's request): a part number (spaces / dashes ignored) or part name on one of its lines
+        if key:
+            conds.append(LINE_MATCH_SQL.replace("%(key)s", "%s").replace("%(like)s", "%s"))
+            params += [f"%{key}%", like]
         where.append("(" + " OR ".join(conds) + ")")
     # 0.80.13: newest first by default, any column sorted on the server, a page at a time.
     size, offset, page = paging(page, size)
@@ -128,6 +138,14 @@ def list_orders(show: Literal["active", "done", "cancelled", "all"] = "active", 
     base = ORDERS_SELECT + (" WHERE " + " AND ".join(where) if where else "")
     total = conn.execute("SELECT count(*) AS n FROM (" + base + ") x", params).fetchone()["n"]
     rows = conn.execute(base + f" ORDER BY {order} LIMIT %s OFFSET %s", (*params, size, offset)).fetchall()
+    if q and key and rows:   # which lines matched, shown under the order (0.88.3)
+        found: dict = {}
+        for ln in conn.execute(
+                "SELECT l.order_id, l.part_number, l.name, l.quantity FROM parts_order_lines l WHERE l.order_id = ANY(%(ids)s) AND "
+                + LINE_COND_SQL + " ORDER BY l.id", {"ids": [r["id"] for r in rows], "key": f"%{key}%", "like": like}).fetchall():
+            found.setdefault(ln["order_id"], []).append(ln)
+        for r in rows:
+            r["matching_lines"] = found.get(r["id"], [])[:3]
     scope_sql = {"counter": " WHERE work_order_id IS NULL", "workshop": " WHERE work_order_id IS NOT NULL"}.get(scope, "")
     counts = conn.execute("SELECT status, count(*) AS n FROM parts_orders" + scope_sql + " GROUP BY status").fetchall()
     return {"orders": rows, "counts": {r["status"]: r["n"] for r in counts}, **page_out(total, size, page, sort, dir)}

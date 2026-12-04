@@ -28,7 +28,7 @@ export async function partsOrdersView(el) {
   const showSel = h('select', { 'aria-label': 'Show' },
     [['active', 'Not handed out yet'], ['done', 'Handed out'], ['cancelled', 'Cancelled'], ['all', 'All orders']]
       .map(([v, t]) => h('option', { value: v, selected: v === state.show }, t)));
-  const search = h('input', { type: 'search', value: state.q, placeholder: 'Order no., customer, reg. no., reference…', 'aria-label': 'Search orders' });
+  const search = h('input', { type: 'search', value: state.q, placeholder: 'Order no., part no., customer, reg. no., work order…', 'aria-label': 'Search orders' });
   const listSlot = h('div');
   let seq = 0;
   const load = async () => {
@@ -110,7 +110,10 @@ function ordersTable(data, { onSort, onPage } = {}) {
   if (!data.orders.length) return h('div', {}, summary, h('p', { class: 'empty' }, 'No parts orders.'), pager(data, 'parts-orders', onPage));
   const row = (o) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
-      h('td', {}, h('a', { href: `#/parts-orders/${o.id}` }, `#${o.order_no}`)),
+      h('td', {}, h('a', { href: `#/parts-orders/${o.id}` }, `#${o.order_no}`),
+        // 0.88.3: when searching, the lines whose part number or name matched
+        (o.matching_lines || []).map((l) => h('span', { class: 'muted small block', translate: 'no' },
+          [l.part_number, l.name].filter(Boolean).join(' · '), ` × ${fmtQty(l.quantity)}`))),
       // 0.88.2 (the user's request): the work order in its own column; the customer column shows the work order's
       // customer when the parts order has none of its own.
       h('td', {}, o.work_order_id ? (canOpen(`#/work-orders/${o.work_order_id}`)
