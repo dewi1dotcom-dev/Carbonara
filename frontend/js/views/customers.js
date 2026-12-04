@@ -394,7 +394,7 @@ export async function customersView(el) {
   const newCar = () => pickCustomer('Owner of the car', (c) => carForm(c.id, null, reload));
   append(el,
     h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Customers'),
+      h('div', {}, // no "Customers" heading (0.85.8, the user's rule: the top menu says it)
         h('div', { class: 'muted' }, company?.company ? `Customer register of ${company.company}` : 'The customer register',
           ' · ', h('button', { class: 'link', type: 'button', onClick: () => registerPrivacyDialog(company, meta.retention_years) },
             'Privacy notice'))),
@@ -405,8 +405,6 @@ export async function customersView(el) {
           : h('button', { class: 'btn primary', type: 'button', onClick: () => customerForm(null, (c) => { location.hash = `#/customers/${c.id}`; }) },
             '+ New customer'))),
     h('div', { class: 'tabs' }, tabBtn('customers', 'Customers'), tabBtn('cars', 'Cars')),
-    h('p', { class: 'muted small' }, 'The workshop’s own customers and their cars, kept apart from Cars in stock (the cars for sale). '
-      + 'A car in stock is copied in only when the customer agrees.'),
     h('div', { class: 'toolbar' }, search),
     listSlot);
   draw(first);

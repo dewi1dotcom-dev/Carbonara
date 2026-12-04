@@ -2668,6 +2668,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.85.5 | Car lists (Cars in stock, storage spots, PDI orders): the badges sit under the colour · spot line, always in the same order (`carBadges` in `vehicles.js`); wheels badge shortened to "On summer / winter wheels" (full sentence on hover); "Registered" without the Statens vegvesen status in brackets; the PDI orders page leaves out "Ready for registration and delivery" ("PDI done" says it) |
 | 0.85.6 | Car list badges: a booked PDI reads "PDI 04.12.2026 12:00" / "Klargjøring …", EU-kontroll soon reads "PKK deadline 09.12.2026" / "PKK-frist …" (days left on hover), and the EU-kontroll date leaves the colour · spot line while that badge shows |
 | 0.85.7 | Customers → Cars tab: no EU-kontroll badge in the list (it stays on the car page) |
+| 0.85.8 | Customers page: no "Customers" heading (the top menu says it) and no explanation line under the tabs; a pinned note on a page without a heading takes the top menu item's name |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

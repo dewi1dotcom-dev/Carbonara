@@ -60,7 +60,9 @@ function pinTarget() {
   const car = route.match(/^#\/vehicles\/(\d+)$/);
   if (car) return { body: { vehicle_id: Number(car[1]) }, label: '📌 Pin this car' };
   if (['#', '#/', '#/notes', '#/kiosk'].includes(route)) return null;
-  const title = document.querySelector('#app h1')?.textContent?.trim() || route;
+  // A page without a heading (Customers, 0.85.8) is named after its top menu item.
+  const title = document.querySelector('#app h1')?.textContent?.trim()
+    || document.querySelector('a[data-nav].active')?.textContent?.trim() || route;
   return { body: { link: hash.slice(0, 300), link_title: title.slice(0, 120) }, label: '📌 Pin this page' };
 }
 
