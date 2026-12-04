@@ -73,6 +73,7 @@ export async function workOrdersView(el) {
         h('button', { class: 'btn primary', type: 'button', onClick: () => newWorkOrderDialog() }, '+ New work order'))),
     diagSlot,
     h('div', { class: 'toolbar' }, search, showSel),
+    badgeGuide(),
     listSlot);
   // 0.79.0: diagnostic reports from a brand's folder that couldn't be filed by themselves.
   api.get('/diag-reports/count').then(({ waiting }) => {
@@ -83,6 +84,48 @@ export async function workOrdersView(el) {
     }
   }).catch(() => { /* not shown */ });
   await load();
+}
+
+/** "ⓘ What the badges mean" (0.86.6, the user's request): every badge and mark the list can show, drawn as in the
+ *  list, with what it means and what to do. A button that folds a panel open under the toolbar. */
+export function badgeGuide() {
+  const b = (cls, ...text) => h('span', { class: `badge ${cls}`.trim() }, ...text);
+  const row = (sample, text) => h('li', {}, h('span', { class: 'bg-sample' }, sample), h('span', { class: 'bg-text' }, text));
+  const group = (title, rows) => [h('h3', {}, title), h('ul', { class: 'bg-list' }, rows)];
+  return h('details', { class: 'badge-guide no-print' },
+    h('summary', { class: 'btn' }, 'ⓘ What the badges mean'),
+    h('div', { class: 'card bg-panel' },
+      group('Status', [
+        row(woBadge('open'), 'Made, but no work has been clocked on it yet.'),
+        row(woBadge('in_progress'), 'Someone has started their clock on it (set by itself when a clock starts).'),
+        row(woBadge('done'), 'The work is marked done. Next: make the invoice (cars in the customer register).'),
+        row(woBadge('invoiced'), 'The invoice is made. The work order is locked; a credit note opens it again.'),
+        row(woBadge('cancelled'), 'Cancelled. Nothing more happens with it.'),
+        row(b('good', '⏱'), 'Someone’s clock is running on it right now.'),
+      ]),
+      group('Under the status: needs a look', [
+        row(b('bad', h('span', {}, 'Follow up'), ' 05.12'), 'The "Look again on" date has come. Check the work order, then choose a new date or clear it in "Waiting and follow-up".'),
+        row(b('', h('span', {}, 'Look again'), ' 05.12'), 'Someone chose a date to look at it again. It turns into "Follow up" on that day.'),
+        row([b('warn', 'Quiet 14 d'), ' ', b('bad', 'Quiet 30 d')], 'Nothing has happened on it (no change, history entry, clock or parts) for that many days: amber from 14, red from 30 days (System → Work orders). Not shown while a later "Look again" date is set.'),
+        row(b('warn', 'Not invoiced'), 'The work is done but there is no invoice yet (cars in the customer register; a PDI on a car in stock is not invoiced).'),
+      ]),
+      group('Under the status: why it waits', [
+        row(b('info', 'Waiting for parts'), 'Set by itself while the parts lines haven’t all arrived. Goes away when "Parts arrived and ready" is set.'),
+        row(b('info', 'Waiting for the customer'), 'Chosen by hand in "Waiting and follow-up": an answer, approval of the price, or the customer bringing something.'),
+        row(b('info', 'Waiting for the car'), 'Chosen by hand: the car hasn’t come in yet.'),
+        row(b('info', 'Waiting for approval'), 'Chosen by hand: waiting for an approval (for example from the manufacturer for warranty work).'),
+        row(b('info', 'Waiting'), 'Chosen by hand as "Other": the note on the work order says what for.'),
+      ]),
+      group('Approval column', [
+        row(b('bad', '✍ Missing'), 'The customer must sign (the job type is marked "Customer must sign", or it is ticked on the work order) and no approval is stored yet. Send it to the kiosk, or upload a signed document.'),
+        row(b('good', '✓ Signed'), 'The customer’s approval is stored.'),
+        row(h('span', { class: 'muted' }, '–'), 'No approval needed.'),
+      ]),
+      group('Other columns', [
+        row(h('span', {}, '2/5'), 'Tasks: how many of the work order’s tasks are ticked off.'),
+        row(h('span', {}, '1 h 30 min'), 'Labour: clocked time, breaks taken off; the estimate under it.'),
+      ]),
+      h('p', { class: 'muted small' }, '"Needs a look" in the list filter shows the work orders with "Follow up", "Quiet" or "Not invoiced".')));
 }
 
 function ordersTable(data, { onSort, onPage } = {}) {

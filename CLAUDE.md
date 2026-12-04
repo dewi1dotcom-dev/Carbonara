@@ -2692,6 +2692,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.86.3 | Work order lists: "Created" column (date the work order was made), sortable (server sort `created`) |
 | 0.86.4 | Customer deliveries: the map sits to the right of the delivery's text, under it on narrow screens (`.delivery-body`: text + map in a wrapping row) |
 | 0.86.5 | Customer deliveries: "✓ Received" under the text on the left; the "Parked: <map name>" line above the map removed |
+| 0.86.6 | Work orders page: "ⓘ What the badges mean" under the search opens a panel with every badge the list can show (status, ⏱, follow up / look again / quiet / not invoiced, waiting for …, approval, tasks, labour) and what each means (`badgeGuide` in `workorders.js`). Keep it in step when a badge is added |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

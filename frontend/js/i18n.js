@@ -1741,6 +1741,38 @@ const NO = {
   'Rental cars': 'Leiebiler', 'Available rental cars': 'Ledige leiebiler', 'Rent out': 'Lei ut', 'Add rental car': 'Legg til leiebil',
   '+ Add rental car': '+ Legg til leiebil', 'Available': 'Ledig', 'Rented out': 'Utleid', 'Out on rental': 'Utleid',
   'Look up at Statens vegvesen': 'Slå opp hos Statens vegvesen',
+  // Work orders: what the badges mean (0.86.6)
+  'What the badges mean': 'Hva merkene betyr', 'Under the status: needs a look': 'Under status: trenger en titt',
+  'Under the status: why it waits': 'Under status: hvorfor den venter', 'Approval column': 'Kolonnen Godkjenning',
+  'Other columns': 'Andre kolonner',
+  'Made, but no work has been clocked on it yet.': 'Opprettet, men ingen har ført tid på den ennå.',
+  'Someone has started their clock on it (set by itself when a clock starts).': 'Noen har startet klokken sin på den (settes av seg selv når en klokke startes).',
+  'The work is marked done. Next: make the invoice (cars in the customer register).': 'Arbeidet er merket utført. Neste: lag fakturaen (biler i kunderegisteret).',
+  'The invoice is made. The work order is locked; a credit note opens it again.': 'Fakturaen er laget. Arbeidsordren er låst; en kreditnota åpner den igjen.',
+  'Cancelled. Nothing more happens with it.': 'Kansellert. Det skjer ikke mer med den.',
+  'Someone’s clock is running on it right now.': 'Noens klokke går på den akkurat nå.',
+  'The "Look again on" date has come. Check the work order, then choose a new date or clear it in "Waiting and follow-up".':
+    'Datoen i «Se på igjen den» er kommet. Sjekk arbeidsordren, og velg en ny dato eller fjern den i «Venting og oppfølging».',
+  'Someone chose a date to look at it again. It turns into "Follow up" on that day.': 'Noen har valgt en dato for å se på den igjen. Den blir til «Følg opp» den dagen.',
+  'Nothing has happened on it (no change, history entry, clock or parts) for that many days: amber from 14, red from 30 days (System → Work orders). Not shown while a later "Look again" date is set.':
+    'Ingenting har skjedd med den (ingen endring, historikk, klokke eller deler) på så mange dager: gul fra 14, rød fra 30 dager (System → Arbeidsordrer). Vises ikke mens en senere «Se på igjen»-dato er satt.',
+  'The work is done but there is no invoice yet (cars in the customer register; a PDI on a car in stock is not invoiced).':
+    'Arbeidet er utført, men det er ingen faktura ennå (biler i kunderegisteret; en bilklargjøring på en bil på lager faktureres ikke).',
+  'Set by itself while the parts lines haven’t all arrived. Goes away when "Parts arrived and ready" is set.':
+    'Settes av seg selv så lenge ikke alle delelinjene er kommet. Forsvinner når «Deler kommet og klare» er satt.',
+  'Chosen by hand in "Waiting and follow-up": an answer, approval of the price, or the customer bringing something.':
+    'Valgt for hånd i «Venting og oppfølging»: et svar, godkjenning av prisen, eller at kunden kommer med noe.',
+  'Chosen by hand: the car hasn’t come in yet.': 'Valgt for hånd: bilen er ikke kommet inn ennå.',
+  'Chosen by hand: waiting for an approval (for example from the manufacturer for warranty work).':
+    'Valgt for hånd: venter på en godkjenning (for eksempel fra produsenten ved garantiarbeid).',
+  'Chosen by hand as "Other": the note on the work order says what for.': 'Valgt for hånd som «Annet»: notatet på arbeidsordren sier hva den venter på.',
+  'The customer must sign (the job type is marked "Customer must sign", or it is ticked on the work order) and no approval is stored yet. Send it to the kiosk, or upload a signed document.':
+    'Kunden må signere (jobbtypen er merket «Kunden må signere», eller det er krysset av på arbeidsordren), og ingen godkjenning er lagret ennå. Send den til kiosken, eller last opp et signert dokument.',
+  'The customer’s approval is stored.': 'Kundens godkjenning er lagret.', 'No approval needed.': 'Ingen godkjenning trengs.',
+  'Tasks: how many of the work order’s tasks are ticked off.': 'Oppgaver: hvor mange av arbeidsordrens oppgaver som er krysset av.',
+  'Labour: clocked time, breaks taken off; the estimate under it.': 'Arbeidstid: ført tid, med pausene trukket fra; estimatet under.',
+  '"Needs a look" in the list filter shows the work orders with "Follow up", "Quiet" or "Not invoiced".':
+    '«Trenger en titt» i listefilteret viser arbeidsordrene med «Følg opp», «Stille» eller «Ikke fakturert».',
   // Possible duplicate customers (0.86.1)
   'This customer may already be in the register': 'Denne kunden kan allerede være i registeret',
   'Another customer looks like the same one': 'En annen kunde ser ut til å være den samme',
