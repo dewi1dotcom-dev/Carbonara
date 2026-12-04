@@ -1309,12 +1309,10 @@ th.sortable:not(.sorted)::after { content: '⇅'; opacity: .35; }
 .pager .pager-size { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; }
 .pager .pager-size select { width: auto; }
 
-/* Work orders: "What the badges mean" (0.86.6): a button that folds a panel open under the toolbar. */
-.badge-guide { margin: -.25rem 0 .75rem; }
-.badge-guide > summary { list-style: none; display: inline-block; cursor: pointer; }
-.badge-guide > summary::-webkit-details-marker { display: none; }
-.badge-guide[open] > summary { border-color: var(--primary); }
-.bg-panel { margin-top: .5rem; }
+/* Work orders: "Descriptions" (0.86.6–0.86.7): the button under "+ New work order", its panel full width under the head. */
+.wo-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
+.bg-button.active { border-color: var(--primary); }
+.bg-panel { margin: 0 0 1rem; }
 .bg-panel h3 { margin: .75rem 0 .35rem; font-size: 1rem; }
 .bg-panel h3:first-child { margin-top: 0; }
 .bg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }

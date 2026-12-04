@@ -63,17 +63,21 @@ export async function workOrdersView(el) {
   const reload = () => load().catch(showError);
   showSel.addEventListener('change', () => { state.show = showSel.value; list.page = 1; reload(); });
   search.addEventListener('input', debounce(() => { state.q = search.value.trim(); list.page = 1; reload(); }, 300));
+  const guide = badgeGuide();
   const diagSlot = h('div');
   append(el,
+    // No heading or explanation line (0.86.7, the user's rule: the top menu says it). "Descriptions" under "+ New
+    // work order" opens the badge guide full width under the head.
     h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Work orders'),
-        h('div', { class: 'muted' }, 'The car, the work to perform, the mechanic’s reply, labour time and parts.')),
-      h('div', { class: 'row-actions' },
-        h('a', { class: 'btn', href: '#/invoices' }, '🧾 Invoices'),
-        h('button', { class: 'btn primary', type: 'button', onClick: () => newWorkOrderDialog() }, '+ New work order'))),
+      h('div', {}),
+      h('div', { class: 'wo-head-actions' },
+        h('div', { class: 'row-actions' },
+          h('a', { class: 'btn', href: '#/invoices' }, '🧾 Invoices'),
+          h('button', { class: 'btn primary', type: 'button', onClick: () => newWorkOrderDialog() }, '+ New work order')),
+        guide.button)),
+    guide.panel,
     diagSlot,
     h('div', { class: 'toolbar' }, search, showSel),
-    badgeGuide(),
     listSlot);
   // 0.79.0: diagnostic reports from a brand's folder that couldn't be filed by themselves.
   api.get('/diag-reports/count').then(({ waiting }) => {
@@ -92,9 +96,8 @@ export function badgeGuide() {
   const b = (cls, ...text) => h('span', { class: `badge ${cls}`.trim() }, ...text);
   const row = (sample, text) => h('li', {}, h('span', { class: 'bg-sample' }, sample), h('span', { class: 'bg-text' }, text));
   const group = (title, rows) => [h('h3', {}, title), h('ul', { class: 'bg-list' }, rows)];
-  return h('details', { class: 'badge-guide no-print' },
-    h('summary', { class: 'btn' }, 'ⓘ What the badges mean'),
-    h('div', { class: 'card bg-panel' },
+  // 0.86.7: a "Descriptions" button (under "+ New work order") and the panel apart, so the panel can be full width.
+  const panel = h('div', { class: 'card bg-panel no-print', hidden: true },
       group('Status', [
         row(woBadge('open'), 'Made, but no work has been clocked on it yet.'),
         row(woBadge('in_progress'), 'Someone has started their clock on it (set by itself when a clock starts).'),
@@ -125,7 +128,14 @@ export function badgeGuide() {
         row(h('span', {}, '2/5'), 'Tasks: how many of the work order’s tasks are ticked off.'),
         row(h('span', {}, '1 h 30 min'), 'Labour: clocked time, breaks taken off; the estimate under it.'),
       ]),
-      h('p', { class: 'muted small' }, '"Needs a look" in the list filter shows the work orders with "Follow up", "Quiet" or "Not invoiced".')));
+      h('p', { class: 'muted small' }, '"Needs a look" in the list filter shows the work orders with "Follow up", "Quiet" or "Not invoiced".'));
+  const button = h('button', { class: 'btn bg-button no-print', type: 'button', 'aria-expanded': 'false' }, 'ⓘ Descriptions');
+  button.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+    button.classList.toggle('active', !panel.hidden);
+  });
+  return { button, panel };
 }
 
 function ordersTable(data, { onSort, onPage } = {}) {
