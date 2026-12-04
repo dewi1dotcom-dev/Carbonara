@@ -114,12 +114,13 @@ def list_orders(show: Literal["active", "done", "cancelled", "all"] = "active", 
         digits = "".join(ch for ch in q if ch.isdigit())
         key = "".join(ch for ch in q.upper() if ch.isalnum())
         like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        conds = ["c.name ILIKE %s", "o.reference ILIKE %s",
+        # 0.88.2: also the work order's customer and the work order number
+        conds = ["c.name ILIKE %s", "pwcu.name ILIKE %s", "o.reference ILIKE %s",
                  "coalesce(cc.registration_number, pwc.registration_number, pwv.registration_number) LIKE %s"]
-        params += [like, like, f"%{key}%"]
+        params += [like, like, like, f"%{key}%"]
         if digits:
-            conds += ["o.order_no::text = %s", "c.customer_no::text = %s"]
-            params += [digits, digits]
+            conds += ["o.order_no::text = %s", "c.customer_no::text = %s", "pw.number::text = %s"]
+            params += [digits, digits, digits]
         where.append("(" + " OR ".join(conds) + ")")
     # 0.80.13: newest first by default, any column sorted on the server, a page at a time.
     size, offset, page = paging(page, size)
@@ -136,7 +137,8 @@ def list_orders(show: Literal["active", "done", "cancelled", "all"] = "active", 
 # output columns (a bare output name is allowed in ORDER BY).
 ORDER_SORT = {
     "order": "o.order_no",
-    "customer": "lower(coalesce(c.name, ''))",
+    "customer": "lower(coalesce(c.name, pwcu.name, ''))",
+    "work_order": "pw.number",   # 0.88.2: its own column
     "car": "coalesce(cc.registration_number, pwc.registration_number, pwv.registration_number)",
     "status": "CASE WHEN o.invoice_id IS NOT NULL THEN 9 ELSE array_position(ARRAY['open', 'ordered', 'arrived', 'done', 'cancelled'], o.status) END",
     "lines": "lines",

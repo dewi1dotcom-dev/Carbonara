@@ -86,7 +86,8 @@ export function partsOrderGuide() {
       [supply('arrived'), 'Came in from the supplier: added to the stock and kept for this order.'],
     ]],
     ['Columns', [
-      [h('span', { class: 'muted' }, 'Work order #60011'), 'Customer: the customer, or the work order when the parts belong to one (its customer is on the work order).'],
+      [h('span', {}, '#60011'), 'Work order: the work order the parts belong to; – for a counter sale.'],
+      [h('span', {}, 'Ola Nordmann'), 'Customer: the order’s customer, or the work order’s customer when the parts belong to one.'],
       [h('span', {}, '3'), 'Lines: how many parts lines the order has.'],
       [h('span', {}, '1 250,00'), 'Total inc VAT: what the order comes to with VAT, discounts taken off.'],
       [h('span', {}, '04.12.2026'), 'Created: the day the order was made, with its reference under it.'],
@@ -110,9 +111,16 @@ function ordersTable(data, { onSort, onPage } = {}) {
   const row = (o) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', {}, h('a', { href: `#/parts-orders/${o.id}` }, `#${o.order_no}`)),
-      h('td', {}, o.customer_name ? h('span', { translate: 'no' }, o.customer_name)
-        : h('span', { class: 'muted' }, o.work_order_id ? `Work order #${o.work_order_number}` : 'Deleted customer'),
-        o.customer_no ? h('span', { class: 'muted small block' }, String(o.customer_no)) : null),
+      // 0.88.2 (the user's request): the work order in its own column; the customer column shows the work order's
+      // customer when the parts order has none of its own.
+      h('td', {}, o.work_order_id ? (canOpen(`#/work-orders/${o.work_order_id}`)
+        ? h('a', { href: `#/work-orders/${o.work_order_id}` }, `#${o.work_order_number}`) : `#${o.work_order_number}`)
+        : h('span', { class: 'muted' }, '–')),
+      h('td', {}, (o.customer_name || o.work_order_customer_name)
+        ? h('span', { translate: 'no' }, o.customer_name || o.work_order_customer_name)
+        : h('span', { class: 'muted' }, o.work_order_id ? '–' : 'Deleted customer'),
+        (o.customer_no || o.work_order_customer_no)
+          ? h('span', { class: 'muted small block' }, String(o.customer_no || o.work_order_customer_no)) : null),
       h('td', {}, o.registration_number ? h('span', { class: 'mono' }, o.registration_number) : '–',
         o.make ? h('span', { class: 'muted small block', translate: 'no' }, carTitle(o)) : null),
       h('td', {}, o.invoice_id ? h('span', { class: 'badge good' }, 'Invoiced') : orderBadge(o.status), toOrderBadge(o)),
@@ -125,14 +133,15 @@ function ordersTable(data, { onSort, onPage } = {}) {
     return tr;
   };
   const table = h('table', { class: 'price-table parts-table' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'Order'), h('th', {}, 'Customer'), h('th', {}, 'Car'), h('th', {}, 'Status'),
+    h('thead', {}, h('tr', {}, h('th', {}, 'Order'), h('th', {}, 'Work order'), h('th', {}, 'Customer'), h('th', {}, 'Car'), h('th', {}, 'Status'),
       h('th', { class: 'num' }, 'Lines'), h('th', { class: 'num' }, 'Total inc VAT'), h('th', {}, 'Created'))),
     h('tbody'));
   // Newest on top; the headings sort (0.80.13).
   const STATUS_SORT = ['open', 'ordered', 'arrived', 'done', 'cancelled'];
   sortTable(table, data.orders, row, [
     { name: 'order', v: (o) => o.order_no, first: 'desc' },
-    { name: 'customer', v: (o) => o.customer_name || (o.work_order_number ? `#${o.work_order_number}` : null) },
+    { name: 'work_order', v: (o) => (o.work_order_number ? Number(o.work_order_number) : null), first: 'desc' },
+    { name: 'customer', v: (o) => o.customer_name || o.work_order_customer_name },
     { name: 'car', v: (o) => o.registration_number },
     { name: 'status', v: (o) => (o.invoice_id ? 9 : STATUS_SORT.indexOf(o.status)) },
     { name: 'lines', v: (o) => Number(o.lines), first: 'desc' },

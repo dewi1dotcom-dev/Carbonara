@@ -268,6 +268,8 @@ EVENTS_SELECT = """SELECT e.id, e.kind, e.data, e.created_at, e.customer_id, e.c
 
 ORDERS_SELECT = """SELECT o.id, o.order_no, o.status, o.created_at, o.done_at, o.reference, o.customer_id, o.car_id,
                           c.name AS customer_name, c.customer_no,
+                          -- 0.88.2: a work order's parts order (no customer of its own) shows the work order's customer
+                          pwcu.name AS work_order_customer_name, pwcu.customer_no AS work_order_customer_no,
                           -- 0.80.5: a work order's parts order shows the work order's car, also a car in stock
                           -- (Vehicles), which a parts order can't point to itself (car_id = customer register only)
                           coalesce(cc.registration_number, pwc.registration_number, pwv.registration_number)
@@ -293,7 +295,8 @@ ORDERS_SELECT = """SELECT o.id, o.order_no, o.status, o.created_at, o.done_at, o
                      LEFT JOIN customer_cars cc ON cc.id = o.car_id
                      LEFT JOIN work_orders pw ON pw.id = o.work_order_id
                      LEFT JOIN customer_cars pwc ON pwc.id = pw.customer_car_id
-                     LEFT JOIN vehicles pwv ON pwv.id = pw.vehicle_id"""
+                     LEFT JOIN vehicles pwv ON pwv.id = pw.vehicle_id
+                     LEFT JOIN customers pwcu ON pwcu.id = pw.customer_id"""
 
 
 def _names(conn, events: list[dict]) -> list[dict]:

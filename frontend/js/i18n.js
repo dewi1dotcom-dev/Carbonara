@@ -1741,6 +1741,10 @@ const NO = {
   'Rental cars': 'Leiebiler', 'Available rental cars': 'Ledige leiebiler', 'Rent out': 'Lei ut', 'Add rental car': 'Legg til leiebil',
   '+ Add rental car': '+ Legg til leiebil', 'Available': 'Ledig', 'Rented out': 'Utleid', 'Out on rental': 'Utleid',
   'Look up at Statens vegvesen': 'Slå opp hos Statens vegvesen',
+  // Parts orders: work order column (0.88.2)
+  'Work order: the work order the parts belong to; – for a counter sale.': 'Arbeidsordre: arbeidsordren delene hører til; – for et disksalg.',
+  'Customer: the order’s customer, or the work order’s customer when the parts belong to one.':
+    'Kunde: bestillingens kunde, eller arbeidsordrens kunde når delene hører til en.',
   // Parts orders: Description (0.88.1)
   'Each line on an order': 'Hver linje på en bestilling', 'Columns': 'Kolonner',
   'Something on it still has to be ordered from the supplier (or it has no lines yet).': 'Noe på den må fortsatt bestilles fra leverandøren (eller den har ingen linjer ennå).',
