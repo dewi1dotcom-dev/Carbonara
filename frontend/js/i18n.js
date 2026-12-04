@@ -1741,6 +1741,11 @@ const NO = {
   'Rental cars': 'Leiebiler', 'Available rental cars': 'Ledige leiebiler', 'Rent out': 'Lei ut', 'Add rental car': 'Legg til leiebil',
   '+ Add rental car': '+ Legg til leiebil', 'Available': 'Ledig', 'Rented out': 'Utleid', 'Out on rental': 'Utleid',
   'Look up at Statens vegvesen': 'Slå opp hos Statens vegvesen',
+  // Planner options per team (0.86.9)
+  'Tick what should always be visible on this team’s planner (for everyone on the team).':
+    'Kryss av det som alltid skal vises på dette teamets planlegger (for alle på teamet).',
+  'An admin chooses what is always visible on this team’s planner.': 'En administrator velger hva som alltid vises på dette teamets planlegger.',
+  'Only admins can change the planner options': 'Bare administratorer kan endre valgene for planleggeren',
   // Work orders: what the badges mean (0.86.6)
   'Under the status: needs a look': 'Under status: trenger en titt',
   'Under the status: why it waits': 'Under status: hvorfor den venter', 'Approval column': 'Kolonnen Godkjenning',

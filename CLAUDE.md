@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…082
+  migrations/           001…083
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -384,6 +384,7 @@ frontend/               no build step; plain ES modules
 | 080 | `planner_visibility` | `teams.planner_hidden_types` (job type ids), `planner_hide_untyped`, `planner_hide_pdi_prep`: what a team's planner shows |
 | 081 | `shared_places` | `planner_places` (team, place, sort: which shared places are lines on a team's planner); existing places stay on their planner; `workshop_places.team_id` = the team that added it (nullable, ON DELETE SET NULL) |
 | 082 | `inspection_items` | `inspection_items` (`condition` new / used = which list, label EN + NO, sort, active; generic examples seeded), `inspections.items_received` (jsonb answers with copied labels), `tread_summer_mm / tread_winter_mm` |
+| 083 | `planner_options` | `teams.planner_legend` (legend keys always visible, NULL = the job types), `planner_show_weekends` (default true): the planner's Options per team, set by admins (were per browser) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -2139,7 +2140,7 @@ team"):
   and per day in `/planner/load`: the board draws the day like a weekend with the name in the day head, the month
   calendar greys it (name in the tooltip), the 7-day chart skips it. Not used by the kiosk's booked days, notifications,
   private message expiry or the PDI "next working day".
-- **Weekends hidden (0.71.1, the user's request):** Options → "Show Saturday and Sunday" (per browser, `hideWeekends()`); unticked,
+- **Weekends hidden (0.71.1, the user's request):** Options → "Show Saturday and Sunday" (per team since 0.87.0, set by admins: `teams.planner_show_weekends`; was per browser); unticked,
   `data.days` is filtered before the board is drawn (the one / three day views fetch enough days for that many weekdays;
   a weekend start moves to Monday; ◀ ▶ step over weekends). The month calendar is unchanged.
 - **Weekend work (0.72.0, the user's request: "some might work on Saturday or Sunday"):** System → Working days and hours → "Saturday is a
@@ -2211,7 +2212,7 @@ team"):
     bar, menu, 🔔 bar or footer; "⛶ Full screen"). The installed app has a "Planner" shortcut (`manifest.json` shortcuts).
   - **Top row:** a month calendar (pick a day; each day coloured by how booked the team's people are: green < 85 %, amber
     85–100 %, red over; tooltip with % and hours), "Booked, next 7 working days" bars from the day shown (dashed line =
-    100 %; tap a bar to go there). The legend moved out in 0.59.5: an "Options ▾" popup (0.59.7; it also holds Lines and Job types, and "Open in its own window" sits at the bottom of the page) with every job type, status edge, icon, absence and the break, each with a tick box "always visible"; ticked items show in two rows in the toolbar after the days dropdown (0.59.9; Options is the first button); kept per browser in `localStorage` `carbonara.planner.legend`, default the job types. `GET /planner/load`
+    100 %; tap a bar to go there). The legend moved out in 0.59.5: an "Options ▾" popup (0.59.7; it also holds Lines and Job types, and "Open in its own window" sits at the bottom of the page) with every job type, status edge, icon, absence and the break, each with a tick box "always visible"; ticked items show in two rows in the toolbar after the days dropdown (0.59.9; Options is the first button); kept per team since 0.87.0 (`teams.planner_legend`, admins tick, others see it greyed out; was per browser in `localStorage`), default the job types. `GET /planner/load`
     (people lines only; up to 62 days) gives planned / available seconds per day.
   - **Job types** (`job_types`, migration 053; "Job types" button for admins, `PUT /job-types` saves the list; one not in
     use is kept on old work orders): name EN + NO, colour = the job's fill (text dark / light by brightness). Chosen on
@@ -2695,6 +2696,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.86.6 | Work orders page: "ⓘ What the badges mean" under the search opens a panel with every badge the list can show (status, ⏱, follow up / look again / quiet / not invoiced, waiting for …, approval, tasks, labour) and what each means (`badgeGuide` in `workorders.js`). Keep it in step when a badge is added |
 | 0.86.7 | Work orders page: no "Work orders" heading or explanation line; the badge guide's button is "ⓘ Descriptions" under "+ New work order", its panel opens full width under the head (`badgeGuide()` returns `{button, panel}`) |
 | 0.86.8 | Work orders page: the badge guide button is "ⓘ Description", on the same line as "🧾 Invoices" and "+ New work order" |
+| 0.87.0 | **Planner options per team:** the legend items "always visible" and "Show Saturday and Sunday" are kept on the team (set by admins in Options, the same for everyone who opens that team's planner; others see them greyed out), no longer per browser (migration 083, `PUT /planner/{team}/options`, sent with `GET /planner/teams`) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

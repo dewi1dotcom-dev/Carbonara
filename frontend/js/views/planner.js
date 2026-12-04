@@ -106,12 +106,16 @@ export async function plannerView(el, _params, host = el) {
   const days = Number(saved.get('days')) || 1;
   let start = saved.get('start') || osloTodayIso();
   if (days >= 5) start = addDays(start, -((weekday(start) + 6) % 7)); // the week view starts on Monday
-  // 0.71.1: Saturday and Sunday can be hidden on the board (Options; per browser). The one / three day views then show
-  // that many weekdays: a weekend start moves on to Monday, and enough calendar days are fetched. 0.72.0: a Saturday /
-  // Sunday turned on as a working day (System → Work hours) is never hidden.
-  const noWeekends = hideWeekends();
+  // 0.71.1: Saturday and Sunday can be hidden on the board (Options). The one / three day views then show that many
+  // weekdays: a weekend start moves on to Monday, and enough calendar days are fetched. 0.72.0: a Saturday / Sunday
+  // turned on as a working day (System → Work hours) is never hidden. 0.86.9: the options belong to the team, set by
+  // admins (was per browser).
+  const team = teams.find((t) => t.id === teamId) || {};
+  const options = { legend: team.legend ?? null, show_weekends: team.show_weekends ?? true };
+  const noWeekends = !options.show_weekends;
   const short = noWeekends && days < 7;
   const data = await api.get(`/planner?team_id=${teamId}&start=${start}&days=${short ? days + 4 : days}`);
+  data.options = options;
   const isWeekend = (iso) => offWeekend(iso, data.weekend_work);
   if (noWeekends) {
     let shown = data.days.filter((d) => !isWeekend(String(d)));
@@ -179,8 +183,14 @@ export async function plannerView(el, _params, host = el) {
 
   // 0.59.7 (the user's request, to fit more of the board): no help text or "+ Absence" in the head (tapping an empty spot
   // offers it); Lines and Job types live in the "Options" popup with the legend; "Open in its own window" at the bottom.
-  const weekendBox = h('input', { type: 'checkbox', checked: !noWeekends });
-  weekendBox.addEventListener('change', () => { setHideWeekends(!weekendBox.checked); rerender(); });
+  // 0.86.9: the team's options; only admins change them (for everyone on this team's planner).
+  const weekendBox = h('input', { type: 'checkbox', checked: !noWeekends, disabled: !data.is_admin });
+  weekendBox.addEventListener('change', async () => {
+    try {
+      await saveOptions(teamId, { ...options, show_weekends: weekendBox.checked });
+      rerender();
+    } catch (e) { weekendBox.checked = !weekendBox.checked; showError(e); }
+  });
   const key = legend(data, [
     ['Lines', () => linesDialog(data, rerender)],
     data.is_admin && data.wo_access ? ['Job types', () => jobTypesDialog(rerender)] : null,
@@ -285,8 +295,7 @@ function loadChart(teamId, start, go, ww) {
 }
 
 // Legend (0.59.5, the user's request): everything in a "Legend" popup; ticked items are always visible in a line above
-// the board. The choice is per browser (localStorage), so a wall screen and a phone can differ. Default: the job types.
-const LEGEND_KEY = 'carbonara.planner.legend';
+// the board. 0.86.9: the choice belongs to the team (set by admins, kept on the server); default: the job types.
 const ICONS = [['recall', '⚠️', 'Check for recalls'], ['approval', '✍', 'Approval missing'], ['arrived', '🔑', 'Car arrived'], ['clock', '⏱', 'Clock running'],
   ['parts', '📦', 'Waiting for parts'], ['ready', '✅', 'Parts arrived and ready']];
 
@@ -310,25 +319,16 @@ function legendGroups(data) {
   ].filter(Boolean);
 }
 
+/** The legend items always visible: the team's choice (0.86.9), else the job types. */
 function pinnedKeys(data) {
-  try {
-    const saved = JSON.parse(localStorage.getItem(LEGEND_KEY) || 'null');
-    if (Array.isArray(saved)) return new Set(saved);
-  } catch { /* private window etc.: use the default */ }
+  if (Array.isArray(data.options?.legend)) return new Set(data.options.legend);
   return new Set(data.job_types.filter((t) => t.active).map((t) => `type:${t.id}`));
 }
 
-const WEEKENDS_KEY = 'carbonara.planner.noWeekends';
-/** Saturday and Sunday hidden on the board (0.71.1; per browser, like the pinned legend). The month calendar keeps them. */
-function hideWeekends() {
-  try { return localStorage.getItem(WEEKENDS_KEY) === '1'; } catch { return false; }
-}
-function setHideWeekends(on) {
-  try { if (on) localStorage.setItem(WEEKENDS_KEY, '1'); else localStorage.removeItem(WEEKENDS_KEY); } catch { /* not kept */ }
-}
-
-function savePinned(set) {
-  try { localStorage.setItem(LEGEND_KEY, JSON.stringify([...set])); } catch { /* not kept, still works now */ }
+/** Save the team's planner options (admins; 0.86.9). */
+async function saveOptions(teamId, options) {
+  const saved = await api.put(`/planner/${teamId}/options`, { legend: options.legend, show_weekends: options.show_weekends });
+  return saved;
 }
 
 /** A plain mouse wheel scrolls a sideways-only box sideways (0.59.13: its scroll bar is hidden). Only while it can
@@ -365,15 +365,25 @@ function legend(data, actions = [], extra = null) {
     }, label))) : null,
     extra,
     h('h3', { class: 'pl-pop-title' }, 'Legend'),
-    h('p', { class: 'muted small' }, 'Tick what should always be visible on the planner.'),
+    h('p', { class: 'muted small' }, data.is_admin ? 'Tick what should always be visible on this team’s planner (for everyone on the team).'
+      : 'An admin chooses what is always visible on this team’s planner.'),
     groups.map((g) => [
       h('h3', {}, g.title),
       g.items.length ? h('ul', { class: 'pl-legend-list pl-legend-pick' }, g.items.map((it) => {
-        const box = h('input', { type: 'checkbox', checked: pinned.has(it.key), 'aria-label': 'Always visible' });
-        box.addEventListener('change', () => {
+        const box = h('input', { type: 'checkbox', checked: pinned.has(it.key), 'aria-label': 'Always visible', disabled: !data.is_admin });
+        box.addEventListener('change', async () => {
           if (box.checked) pinned.add(it.key); else pinned.delete(it.key);
-          savePinned(pinned);
           drawStrip();
+          try {
+            data.options.legend = [...pinned];
+            await saveOptions(data.team.id, data.options);
+          } catch (e) {   // not saved: put the tick back
+            if (box.checked) pinned.delete(it.key); else pinned.add(it.key);
+            box.checked = !box.checked;
+            data.options.legend = [...pinned];
+            drawStrip();
+            showError(e);
+          }
         });
         return h('li', {}, h('label', {}, box, it.marker(), h('span', it.raw ? { translate: 'no' } : {}, it.label)));
       })) : h('p', { class: 'muted small' }, 'No job types.'),

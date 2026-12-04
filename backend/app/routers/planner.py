@@ -70,12 +70,17 @@ def _my_teams(staff: dict) -> list[int]:
     return [t for t in [staff.get("team_id"), *(staff.get("planner_teams") or [])] if t]
 
 
+# Each team's planner options (0.86.9, migration 083): the legend items always visible (None = the job types) and
+# whether Saturday and Sunday show. Sent with the team list, since the board needs them before it is fetched.
+TEAM_COLS = "id, name, planner_legend AS legend, planner_show_weekends AS show_weekends"
+
+
 @router.get("/planner/teams")
 def teams(conn=Depends(get_conn), staff=Depends(require_planner)):
     """The teams this person can plan: every team for admins, else their own and those they have a line on."""
     if staff.get("is_admin"):
-        return conn.execute("SELECT id, name FROM teams ORDER BY lower(name)").fetchall()
-    return conn.execute("SELECT id, name FROM teams WHERE id = ANY(%s) ORDER BY lower(name)",
+        return conn.execute(f"SELECT {TEAM_COLS} FROM teams ORDER BY lower(name)").fetchall()
+    return conn.execute(f"SELECT {TEAM_COLS} FROM teams WHERE id = ANY(%s) ORDER BY lower(name)",
                         (_my_teams(staff),)).fetchall()
 
 
@@ -482,6 +487,23 @@ def save_visibility(team_id: int, body: VisibilityIn, conn=Depends(get_conn), st
     conn.execute("""UPDATE teams SET planner_hidden_types = %s, planner_hide_untyped = %s, planner_hide_pdi_prep = %s
                      WHERE id = %s""", (hidden, body.hide_untyped, body.hide_pdi_prep, team_id))
     return visibility(conn, team_id)
+
+
+class PlannerOptionsIn(BaseModel):
+    legend: Optional[list[str]] = Field(None, max_length=300)   # None = back to the default (the job types)
+    show_weekends: bool = True
+
+
+@router.put("/planner/{team_id}/options")
+def save_options(team_id: int, body: PlannerOptionsIn, conn=Depends(get_conn), staff=Depends(require_planner)):
+    """Admins: the team's planner options (0.86.9), the same for everyone who opens that team's planner."""
+    if not staff.get("is_admin"):
+        raise HTTPException(403, "Only admins can change the planner options")
+    _check_team(conn, staff, team_id)
+    legend = None if body.legend is None else sorted({k[:40] for k in body.legend if k})
+    conn.execute("UPDATE teams SET planner_legend = %s, planner_show_weekends = %s WHERE id = %s",
+                 (legend, body.show_weekends, team_id))
+    return conn.execute(f"SELECT {TEAM_COLS} FROM teams WHERE id = %s", (team_id,)).fetchone()
 
 
 @router.get("/job-types")
