@@ -460,8 +460,8 @@ function carTable(data, { onSort, onPage } = {}) {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', {}, h('a', { href: `#/customer-cars/${car.id}`, class: 'mono' }, car.registration_number || '–'),
         car.vin ? h('span', { class: 'muted small block mono' }, car.vin) : null),
-      h('td', {}, h('span', { translate: 'no' }, [carTitle(car), car.model_year].filter(Boolean).join(' ')),
-        car.eu_control_due ? h('span', { class: 'block' }, euBadge(car.eu_control_due, true)) : null),
+      // No EU-kontroll badge in this list (0.85.7, the user's rule: no notifications here; it is on the car page).
+      h('td', {}, h('span', { translate: 'no' }, [carTitle(car), car.model_year].filter(Boolean).join(' '))),
       h('td', {}, car.owner_id ? [h('a', { href: `#/customers/${car.owner_id}`, translate: 'no' }, car.owner_name), ' ',
         h('span', { class: 'muted' }, `(${car.owner_no})`)] : h('span', { class: 'muted' }, 'No owner')),
       h('td', { class: 'num' }, Number(car.open_work_orders) ? String(car.open_work_orders) : '–'));

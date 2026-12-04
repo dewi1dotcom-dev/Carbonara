@@ -1541,7 +1541,7 @@ customers deleted after `retention_years`, and modules + another company + conse
   (by VIN, else reg. no.; see 0.59.2 below) runs when a car is added / transferred or its reg. no. / VIN changes, with "↻ Look up again" on the
   car page's Statens vegvesen card, and from the worker's `housekeeping()` every `vegvesen_sync_days` (max 100 a day,
   `refresh_due_customer_cars`); failures are kept in `registry_error`. EU-kontroll badge with the shared `euStatus` limits
-  (car page; Cars tab and customer page only when amber / red).
+  (car page; customer page only when amber / red; not in the Cars tab since 0.85.7).
   **0.59.2 (the user's rules: a VIN never changes, plates can):** `refresh_registry` looks up by VIN when the car has a
   17-character VIN (falls back to the reg. no.), takes Statens vegvesen's **registration number** (a car added by VIN
   before registration gets its plate; a replaced plate follows; history `registration_number_changed` {from, to}), and
@@ -2667,6 +2667,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.85.4 | PDI orders page: each car folds; closed it looks like a card in Cars in stock (car, reg. no., VIN, status + PDI badges, colour · spot · PDI date, photo on the right), a tap opens the order, actions and history (open cards stay open after an action) |
 | 0.85.5 | Car lists (Cars in stock, storage spots, PDI orders): the badges sit under the colour · spot line, always in the same order (`carBadges` in `vehicles.js`); wheels badge shortened to "On summer / winter wheels" (full sentence on hover); "Registered" without the Statens vegvesen status in brackets; the PDI orders page leaves out "Ready for registration and delivery" ("PDI done" says it) |
 | 0.85.6 | Car list badges: a booked PDI reads "PDI 04.12.2026 12:00" / "Klargjøring …", EU-kontroll soon reads "PKK deadline 09.12.2026" / "PKK-frist …" (days left on hover), and the EU-kontroll date leaves the colour · spot line while that badge shows |
+| 0.85.7 | Customers → Cars tab: no EU-kontroll badge in the list (it stays on the car page) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
