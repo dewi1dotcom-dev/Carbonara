@@ -113,6 +113,53 @@ def verify_chassis(chassis: str, regnr: str) -> None:
         raise ValueError("The chassis number differs from the one Statens vegvesen has for this registration number")
 
 
+VIN_CORRECTION_MAX_DIFF = 3   # characters; more than that is a different car, not a typo
+
+
+def _edit_distance(a: str, b: str) -> int:
+    """Characters to change, add or remove to turn a into b (a typo dropping or adding a character counts as one)."""
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def vin_correction(regnr: str, current_vin: str | None, current_reg: str | None) -> dict:
+    """A VIN is the car's identity and never changed (0.86.0, the user's rule). The one exception: a VIN typed wrong,
+    corrected after the car is registered. The new VIN is never typed: it is the one Statens vegvesen has for the
+    registration number the person types, which must be the car's own reg. no. when it has one, and it may differ
+    from the old VIN by at most VIN_CORRECTION_MAX_DIFF characters (else it is another car).
+    Returns {vin, registration_number, make, model}; raises ValueError with the reason."""
+    if not is_configured():
+        raise ValueError("A VIN can only be corrected with Statens vegvesen, which is not set up")
+    reg = normalize_regnr(regnr or "")
+    if not 2 <= len(reg) <= 8:
+        raise ValueError("Type the car's registration number")
+    if current_reg and normalize_regnr(current_reg) != reg:
+        raise ValueError(f"Type this car's own registration number ({current_reg})")
+    try:
+        item = fetch_by_regnr(reg)
+    except NotFound:
+        raise ValueError("Statens vegvesen does not know this registration number. "
+                         "A VIN can only be corrected once the car is registered")
+    except RegistryError as exc:
+        raise ValueError(f"Statens vegvesen: {exc}")
+    found = chassis_key(dig(item, "kjoretoyId", "understellsnummer") or "")
+    if not found:
+        raise ValueError("Statens vegvesen has no VIN for this registration number")
+    if found == chassis_key(current_vin or ""):
+        raise ValueError("The VIN already matches Statens vegvesen")
+    if current_vin and _edit_distance(chassis_key(current_vin), found) > VIN_CORRECTION_MAX_DIFF:
+        raise ValueError(f"Statens vegvesen's VIN for {reg} ({found}) differs from this car's in more than "
+                         f"{VIN_CORRECTION_MAX_DIFF} characters: it is a different car, not a typing error")
+    values = vehicle_values(item)
+    return {"vin": found, "registration_number": values.get("registration_number") or reg,
+            "make": values.get("make"), "model": values.get("model")}
+
+
 def fetch_by_vin(vin: str) -> dict:
     items = _fetch({"understellsnummer": vin})
     for item in items:

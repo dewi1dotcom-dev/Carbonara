@@ -197,3 +197,10 @@ class TestDriveReturnIn(_Clean):
     odometer_in: Optional[int] = Field(None, ge=0, le=2_000_000)
     items_checked: bool = False
     return_note: Optional[str] = Field(None, max_length=500)
+
+
+class VinCorrectionIn(BaseModel):
+    """Correct a VIN typed wrong (0.86.0): only from Statens vegvesen, by the car's registration number.
+    confirm false = show what Statens vegvesen has; true = use it."""
+    registration_number: str = Field(min_length=2, max_length=20)
+    confirm: bool = False

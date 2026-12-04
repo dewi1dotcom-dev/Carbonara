@@ -25,6 +25,7 @@ from ..common import (bad_request, cap_name, clean_phone, conflict, log_event, n
 from ..config import settings
 from ..db import get_conn
 from .rentals import registry_values
+from ..schemas import VinCorrectionIn
 
 log = logging.getLogger(__name__)
 router = APIRouter(tags=["customers"])
@@ -600,12 +601,39 @@ def get_car(car_id: int, conn=Depends(get_conn), _staff=Depends(require_register
 def edit_car(car_id: int, body: CarIn, conn=Depends(get_conn), staff=Depends(require_register)):
     old = _car(conn, car_id)
     f = _car_fields(body, keep=old["vin"] if old["vin_nonstandard"] else None)
+    # The VIN is the car's identity (0.86.0, the user's rule): set once, never changed here. A VIN typed wrong
+    # is corrected with POST /customer-cars/{id}/vin-correction (Statens vegvesen's VIN for the reg. no.).
+    if old["vin"] and vegvesen.chassis_key(f["vin"] or "") != vegvesen.chassis_key(old["vin"]):
+        raise bad_request("The VIN can't be changed: it is the car's identity. If it was typed wrong, "
+                          "use \"Correct VIN\" on the car's page (needs the registration number)")
+    if old["vin"]:
+        f["vin"], f["vin_nonstandard"] = old["vin"], old["vin_nonstandard"]
     _check_vin(conn, f["vin"], exclude=car_id)
     conn.execute(f"UPDATE customer_cars SET {', '.join(f'{k} = %s' for k in f)}, updated_at = now() WHERE id = %s",
                  (*f.values(), car_id))
     event(conn, "car_updated", staff["id"], car_id=car_id)
     if (f["registration_number"], f["vin"]) != (old["registration_number"], old["vin"]) or not old["registry_checked_at"]:
         refresh_registry(conn, car_id)
+    return _car(conn, car_id)
+
+
+@router.post("/customer-cars/{car_id}/vin-correction")
+def correct_car_vin(car_id: int, body: VinCorrectionIn, conn=Depends(get_conn), staff=Depends(require_register)):
+    """A VIN typed wrong, corrected to Statens vegvesen's VIN for the car's registration number (0.86.0)."""
+    old = _car(conn, car_id)
+    try:
+        found = vegvesen.vin_correction(body.registration_number, old["vin"], old["registration_number"])
+    except ValueError as exc:
+        raise bad_request(str(exc))
+    _check_vin(conn, found["vin"], exclude=car_id)
+    if not body.confirm:
+        return {"old_vin": old["vin"], **found}
+    conn.execute("""UPDATE customer_cars SET vin = %s, vin_nonstandard = %s,
+                           registration_number = coalesce(registration_number, %s), updated_at = now()
+                     WHERE id = %s""",
+                 (found["vin"], not vinlib.is_valid_format(found["vin"]), found["registration_number"], car_id))
+    event(conn, "vin_corrected", staff["id"], car_id=car_id, data={"from": old["vin"], "to": found["vin"]})
+    refresh_registry(conn, car_id)
     return _car(conn, car_id)
 
 

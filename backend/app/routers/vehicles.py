@@ -13,7 +13,7 @@ from ..config import settings
 from ..db import get_conn
 from .recalls import OPEN_COUNT_SQL
 from .vehicle_photos import AD_PHOTO_SQL
-from ..schemas import MarkRegisteredIn, MoveIn, RepairIn, ResolveMismatchIn, VehicleDetails
+from ..schemas import MarkRegisteredIn, MoveIn, RepairIn, ResolveMismatchIn, VehicleDetails, VinCorrectionIn
 
 log = logging.getLogger("carbonara.vehicles")
 router = APIRouter(tags=["vehicles"])
@@ -444,6 +444,34 @@ def sync_now(vehicle_id: int, request: Request, conn=Depends(get_conn)):
         log_event(conn, vehicle_id, "marked_registered", staff_id=staff_id, data={"source": "statens_vegvesen"})
         marked = True
     return {"result": result, "marked_registered": marked, "vehicle": get_vehicle(vehicle_id, conn)}
+
+
+@router.post("/vehicles/{vehicle_id}/vin-correction")
+def correct_vin(vehicle_id: int, body: VinCorrectionIn, request: Request, conn=Depends(get_conn)):
+    """The VIN is the car's identity and never edited (0.86.0, the user's rule); a VIN typed wrong is corrected
+    only to the one Statens vegvesen has for the car's registration number (vegvesen.vin_correction)."""
+    vehicle = conn.execute("SELECT * FROM vehicles WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
+                           (vehicle_id,)).fetchone()
+    if not vehicle:
+        raise not_found("Vehicle")
+    try:
+        found = vegvesen.vin_correction(body.registration_number, vehicle["vin"], vehicle["registration_number"])
+    except ValueError as exc:
+        raise bad_request(str(exc))
+    other = conn.execute("SELECT id FROM vehicles WHERE vin = %s AND deleted_at IS NULL AND id <> %s",
+                         (found["vin"], vehicle_id)).fetchone()
+    if other:
+        raise conflict("Another car in stock already has this VIN")
+    if not body.confirm:
+        return {"old_vin": vehicle["vin"], **found}
+    conn.execute("""UPDATE vehicles SET vin = %s, vin_nonstandard = %s,
+                           registration_number = coalesce(registration_number, %s), updated_at = now()
+                     WHERE id = %s""",
+                 (found["vin"], not vinlib.is_valid_format(found["vin"]), found["registration_number"], vehicle_id))
+    log_event(conn, vehicle_id, "vin_corrected", staff_id=me(request),
+              data={"from": vehicle["vin"], "to": found["vin"], "registration_number": found["registration_number"]})
+    vegvesen.sync_vehicle(conn, vehicle_id)
+    return {"vehicle": get_vehicle(vehicle_id, conn)}
 
 
 # --------------------------------------------------------------------------- #

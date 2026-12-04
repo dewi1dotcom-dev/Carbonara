@@ -24,7 +24,7 @@ from ..common import (add_tyre_warnings, bad_request, clean_phone, conflict, ins
                       org_no)
 from ..config import settings
 from ..db import get_conn
-from ..schemas import TestDriveReturnIn
+from ..schemas import TestDriveReturnIn, VinCorrectionIn
 from .testdrives import _items, _read_image
 
 log = logging.getLogger("carbonara.rentals")
@@ -272,6 +272,13 @@ def edit_rental_car(car_id: int, body: RentalCarPatch, conn=Depends(get_conn)):
                        (car_id,)).fetchone()
     if not car:
         raise not_found("Rental car")
+    # The VIN is the car's identity (0.86.0, the user's rule): set once, never changed; a VIN typed wrong is
+    # corrected with POST /rental-cars/{id}/vin-correction (Statens vegvesen's VIN for the reg. no.).
+    if "vin" in sent and car["vin"]:
+        if vegvesen.chassis_key(sent["vin"] or "") != vegvesen.chassis_key(car["vin"]):
+            raise bad_request("The VIN can't be changed: it is the car's identity. If it was typed wrong, "
+                              "use \"Correct VIN\" (needs the registration number)")
+        del sent["vin"]
     if not sent:
         return _car(conn, car_id)
     cols = ", ".join(f"{k} = %({k})s" for k in sent)
@@ -284,6 +291,25 @@ def edit_rental_car(car_id: int, body: RentalCarPatch, conn=Depends(get_conn)):
     if sent.get("registration_number") and sent["registration_number"] != car["registration_number"] \
             and vegvesen.is_configured():
         refresh_registry(conn, car_id)
+    return _car(conn, car_id)
+
+
+@router.post("/rental-cars/{car_id}/vin-correction")
+def correct_rental_vin(car_id: int, body: VinCorrectionIn, conn=Depends(get_conn)):
+    """A VIN typed wrong, corrected to Statens vegvesen's VIN for the car's registration number (0.86.0)."""
+    car = conn.execute("SELECT * FROM rental_cars WHERE id = %s AND deleted_at IS NULL FOR UPDATE",
+                       (car_id,)).fetchone()
+    if not car:
+        raise not_found("Rental car")
+    try:
+        found = vegvesen.vin_correction(body.registration_number, car["vin"], car["registration_number"])
+    except ValueError as exc:
+        raise bad_request(str(exc))
+    if not body.confirm:
+        return {"old_vin": car["vin"], **found}
+    conn.execute("UPDATE rental_cars SET vin = %s, updated_at = now() WHERE id = %s", (found["vin"], car_id))
+    log.info("Rental car %s: VIN corrected from %s to %s (Statens vegvesen)", car_id, car["vin"], found["vin"])
+    refresh_registry(conn, car_id)
     return _car(conn, car_id)
 
 

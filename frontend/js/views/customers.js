@@ -3,7 +3,7 @@
 // Server: routers/customers.py. Parts orders: views/partsorders.js.
 import {
   api, append, busy, canOpen, canSee, debounce, euStatus, fmtDate, h, listParams, listState, nameInput, openDialog, pager,
-  session, showError, sortTable, toast,
+  session, showError, sortTable, toast, vinCorrectionDialog,
 } from '../ui.js';
 import { field, fmtMoney } from './parts.js';
 import { newWorkOrderDialog, workOrdersCard } from './workorders.js';
@@ -36,7 +36,7 @@ const redrawer = (view, params, host) => async () => {
 
 const EVENT = {
   customer_created: 'Customer created', customer_updated: 'Customer details changed', car_created: 'Car added to the register',
-  car_updated: 'Car details changed', owner_changed: 'Owner changed',
+  car_updated: 'Car details changed', owner_changed: 'Owner changed', vin_corrected: 'VIN corrected (from Statens vegvesen)',
   transferred_from_car_database: 'Copied from the car database (the customer agreed)',
   order_created: 'Parts order created', order_line_added: 'Line added', order_line_changed: 'Line changed',
   order_line_removed: 'Line removed', order_status: 'Status changed', order_customer_changed: 'Customer changed',
@@ -56,6 +56,7 @@ function eventDetail(e) {
     case 'owner_changed':
     case 'order_customer_changed':
       return [name('from_customer_id'), ' → ', name('to_customer_id')];
+    case 'vin_corrected': // 0.86.0: from Statens vegvesen
     case 'registration_number_changed':
       return h('span', { class: 'mono', translate: 'no' }, `${d.from || '–'} → ${d.to}`);
     case 'order_status':
@@ -257,7 +258,9 @@ function carForm(customerId, car, done) {
   const text = (value, max, attrs = {}) => h('input', { type: 'text', maxlength: max, autocomplete: 'off', value: value ?? '', ...attrs });
   const inputs = {
     registration_number: text(c.registration_number, 20, { class: 'mono' }), // room for a VIN (0.58.4)
-    vin: text(c.vin, 40, { class: 'mono' }),
+    // The VIN is the car's identity (0.86.0, the user's rule): once saved it is read-only here; a VIN typed wrong
+    // is corrected with "Correct VIN" on the car's page (Statens vegvesen's VIN for the reg. no.).
+    vin: text(c.vin, 40, { class: 'mono', readonly: !!c.vin, title: c.vin ? 'The VIN can’t be changed' : null }),
     make: text(c.make, 60), model: text(c.model, 80),
     model_year: text(c.model_year, 4, { inputmode: 'numeric' }),
     color: text(c.color, 40), fuel_type: text(c.fuel_type, 40),
@@ -274,9 +277,9 @@ function carForm(customerId, car, done) {
     const r = await api.get(`/customer-cars/lookup?reg=${encodeURIComponent(typed)}`);
     if (isVin(typed)) {
       inputs.registration_number.value = r.registration_number || '';
-      inputs.vin.value = r.vin || typed.toUpperCase().replace(/[\s\-.]/g, '');
+      if (!c.vin) inputs.vin.value = r.vin || typed.toUpperCase().replace(/[\s\-.]/g, '');
     }
-    for (const k of CAR_FIELDS) if (r[k] != null && k in inputs && k !== 'note') inputs[k].value = r[k];
+    for (const k of CAR_FIELDS) if (r[k] != null && k in inputs && k !== 'note' && !(k === 'vin' && c.vin)) inputs[k].value = r[k];
     // the dates staff can't change (0.59.0): shown here, saved from Statens vegvesen with the car
     const dates = registryDates(r);
     svvSlot.replaceChildren(...(dates ? [h('p', { class: 'muted small' }, 'From Statens vegvesen (saved with the car, not changeable):'), dates] : []));
@@ -300,6 +303,7 @@ function carForm(customerId, car, done) {
     h('div', { class: 'field' }, h('label', {}, 'Registration number or VIN'),
       h('div', { class: 'toolbar' }, inputs.registration_number, lookupBtn)),
     field('VIN (chassis number)', inputs.vin),
+    c.vin ? h('p', { class: 'muted small' }, 'The VIN can’t be changed: it is the car’s identity. Typed wrong? Use "Correct VIN" on the car’s page.') : null,
     chassisBox,
     svvSlot,
     h('div', { class: 'grid' }, field('Make', inputs.make), field('Model', inputs.model), field('Model year', inputs.model_year),
@@ -394,10 +398,9 @@ export async function customersView(el) {
   const newCar = () => pickCustomer('Owner of the car', (c) => carForm(c.id, null, reload));
   append(el,
     h('div', { class: 'page-head' },
-      h('div', {}, // no "Customers" heading (0.85.8, the user's rule: the top menu says it)
-        h('div', { class: 'muted' }, company?.company ? `Customer register of ${company.company}` : 'The customer register',
-          ' · ', h('button', { class: 'link', type: 'button', onClick: () => registerPrivacyDialog(company, meta.retention_years) },
-            'Privacy notice'))),
+      // No heading (0.85.8) and no "Customer register of …" line (0.85.9; the user's rules): the privacy
+      // notice link sits at the bottom of the page, centred above the version footer.
+      h('div', {}),
       h('div', { class: 'row-actions' },
         canSee('parts') ? h('a', { class: 'btn', href: '#/parts-orders' }, '📋 Parts orders') : null,
         tab === 'cars'
@@ -406,7 +409,9 @@ export async function customersView(el) {
             '+ New customer'))),
     h('div', { class: 'tabs' }, tabBtn('customers', 'Customers'), tabBtn('cars', 'Cars')),
     h('div', { class: 'toolbar' }, search),
-    listSlot);
+    listSlot,
+    h('p', { class: 'page-foot-link no-print' },
+      h('button', { class: 'link', type: 'button', onClick: () => registerPrivacyDialog(company, meta.retention_years) }, 'Privacy notice')));
   draw(first);
 }
 
@@ -615,7 +620,10 @@ export async function customerCarView(el, [id], host = el) {
         row('Owner', owner ? h('span', {}, h('a', { href: `#/customers/${owner.customer_id}`, translate: 'no' }, owner.name),
           ' ', h('span', { class: 'muted' }, `(${owner.customer_no})`), owner.phone ? h('span', { class: 'muted small block', translate: 'no' }, owner.phone) : null)
           : h('span', { class: 'muted' }, 'No owner in the register')),
-        row('VIN', car.vin && h('span', { class: 'mono vin' }, car.vin)),
+        // 0.86.0: never edited; a typing error is corrected from Statens vegvesen by the reg. no.
+        row('VIN', h('span', {}, car.vin ? h('span', { class: 'mono vin' }, car.vin) : '–', ' ',
+          h('button', { class: 'link small no-print', type: 'button',
+            onClick: () => vinCorrectionDialog(`/customer-cars/${car.id}/vin-correction`, car, rerender) }, 'Correct VIN'))),
         row('Model year', car.model_year),
         row('Colour', car.color),
         row('Fuel', car.fuel_type),

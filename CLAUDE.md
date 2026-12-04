@@ -443,6 +443,19 @@ plates exist and are offered as "custom".
   chassis number). Saving an unchanged older chassis number again needs no new check. Registration numbers already
   accept any 2–8 letters / digits (Æ Ø Å included), so older plates work.
 
+**The VIN never changes (0.86.0, the user's rule):** the VIN is the car's identity; a new VIN is a different car. Only
+the registration number can change (a plate lost or stolen). So no screen edits a saved VIN: Cars in stock never could
+(`VehicleDetails` has no `vin`); the customer register car form and the rental car form show it read-only, and the server
+refuses a changed VIN (`PUT /customer-cars/{id}`, `PATCH /rental-cars/{id}`; a car without a VIN may still get one).
+- **A VIN typed wrong** is corrected with **"Correct VIN"** (car page header, customer register car page, rental car Edit
+  dialog; `vinCorrectionDialog` in `ui.js`): the person types the registration number, `POST …/vin-correction
+  {registration_number, confirm}` (`/vehicles/{id}`, `/customer-cars/{id}`, `/rental-cars/{id}`) shows Statens vegvesen's
+  VIN for it, then "Use this VIN" saves it. The new VIN is **never typed**, only taken from Statens vegvesen
+  (`vegvesen.vin_correction`): only once the car is registered (SVV knows the reg. no.), the typed reg. no. must be the
+  car's own when it has one, and the two VINs may differ by at most `VIN_CORRECTION_MAX_DIFF` = 3 characters (edit
+  distance; more = another car). Not when another car (in stock / in the register) already has that VIN. Afterwards the
+  car is synced again; history `vin_corrected` {from, to} (vehicle events, register events; rental cars only log it).
+
 **OCR pipeline** (`vinlib.recognize_all`):
 - **Order:** barcodes first (zbar, then libdmtx). Then RapidOCR passes: normal → label-line
   strips (recognition only, using long lines as rulers) → zoom → rotated ±35°. Tesseract is
@@ -1596,8 +1609,8 @@ customers deleted after `retention_years`, and modules + another company + conse
   consent_at / consent_by`, `vehicles.customer_car_id`, events `transferred_from_car_database` /
   `transferred_to_customer_register`. The car stays in Vehicles unchanged.
 - **Another company:** System → **Customer register** (`customers_company / _phone / _email / _address`) (+ `customers_org_no`, 0.48.4) like the kiosk and
-  rental blocks (`customers.company()`, `operator` when it differs from Company). Shown on the Customers page ("Customer
-  register of …") and in `registerPrivacyDialog` (Norwegian, art. 6(1)(b) + (f), consent for transfers, retention).
+  rental blocks (`customers.company()`, `operator` when it differs from Company). Shown in `registerPrivacyDialog` (the "Privacy
+  notice" link centred at the bottom of the Customers page since 0.85.9; Norwegian, art. 6(1)(b) + (f), consent for transfers, retention).
 - **Retention:** `customers.last_activity_at` is touched by every change, owner change and order; the worker's
   `housekeeping()` → `purge_inactive` deletes customers older than `retention_years` (none with open orders or orders
   changed within that time; orders stay without the customer), then register cars with no owners left and no changes.
@@ -2669,6 +2682,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.85.6 | Car list badges: a booked PDI reads "PDI 04.12.2026 12:00" / "Klargjøring …", EU-kontroll soon reads "PKK deadline 09.12.2026" / "PKK-frist …" (days left on hover), and the EU-kontroll date leaves the colour · spot line while that badge shows |
 | 0.85.7 | Customers → Cars tab: no EU-kontroll badge in the list (it stays on the car page) |
 | 0.85.8 | Customers page: no "Customers" heading (the top menu says it) and no explanation line under the tabs; a pinned note on a page without a heading takes the top menu item's name |
+| 0.85.9 | Customers page: the "Customer register of …" line removed; "Privacy notice" is a link centred at the bottom of the page, above the version |
+| 0.86.0 | **The VIN never changes:** a saved VIN is read-only everywhere (customer register and rental car forms too, refused by the server); a VIN typed wrong is fixed with "Correct VIN": type the registration number, Carbonara takes the VIN Statens vegvesen has for it (only registered cars, the car's own reg. no., at most 3 characters different), logged in the history |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

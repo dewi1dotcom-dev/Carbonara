@@ -148,6 +148,46 @@ export function openDialog(title, body, { wide = false, doc = false } = {}) {
   return { dialog, close };
 }
 
+/** "Correct VIN" (0.86.0, the user's rule): a VIN is the car's identity and is never typed over. A VIN typed wrong is
+ *  replaced only by the one Statens vegvesen has for the registration number typed here (the car must be registered;
+ *  the server checks it is the car's own reg. no. and that the VINs differ by a typing error, not a different car).
+ *  `url` = the car's …/vin-correction; onDone gets the server's answer. */
+export function vinCorrectionDialog(url, car, onDone) {
+  const reg = upperInput({ placeholder: car.registration_number || 'AB12345', maxlength: 12, required: true });
+  const result = h('div');
+  const look = h('button', { class: 'btn primary', type: 'submit' }, 'Look up at Statens vegvesen');
+  const form = h('form', {},
+    h('p', { class: 'muted' }, 'The VIN is the car\'s identity and can\'t be changed. If it was typed wrong, the right VIN is '
+      + 'taken from Statens vegvesen by the car\'s registration number (only once the car is registered).'),
+    h('div', { class: 'field' }, h('span', { class: 'muted small' }, 'VIN now'), h('div', { class: 'vin mono' }, car.vin || '–')),
+    h('label', { class: 'field' }, h('span', {}, 'Registration number *'), reg),
+    result,
+    h('div', { class: 'actions' }, look));
+  const { close } = openDialog('Correct VIN', form);
+  reg.focus();
+  reg.addEventListener('input', () => { result.replaceChildren(); look.hidden = false; });
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    busy(look, async () => {
+      const found = await api.post(url, { registration_number: reg.value, confirm: false });
+      const use = h('button', { class: 'btn primary', type: 'button' }, 'Use this VIN');
+      use.addEventListener('click', () => busy(use, async () => {
+        const answer = await api.post(url, { registration_number: reg.value, confirm: true });
+        close();
+        toast('VIN corrected', 'success');
+        if (onDone) await onDone(answer);
+      }));
+      look.hidden = true;
+      result.replaceChildren(h('div', { class: 'notice info' },
+        h('div', {}, h('strong', {}, 'Statens vegvesen'), ' · ', h('span', { class: 'mono' }, found.registration_number),
+          found.make || found.model ? h('span', { translate: 'no' }, ` · ${[found.make, found.model].filter(Boolean).join(' ')}`) : null),
+        h('div', {}, h('span', { class: 'muted small' }, 'VIN now: '), h('span', { class: 'vin mono' }, found.old_vin || '–')),
+        h('div', {}, h('span', { class: 'muted small' }, 'Correct VIN: '), h('strong', { class: 'vin mono' }, found.vin))),
+      h('div', { class: 'actions' }, use));
+    });
+  });
+}
+
 /** Hidden <input type=file> that opens the camera on phones/tablets. */
 export function cameraPicker(onFile) {
   const input = h('input', {

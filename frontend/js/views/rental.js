@@ -6,7 +6,7 @@
 // and are deleted for good after TRASH_DAYS.
 import {
   FUEL_TYPES, api, append, busy, cameraPicker, dateInput, euStatus, fmtDate, fmtKm, h,
-  openDialog, osloTodayIso, session, showError, timeInput, toast, tyreBadge, WHEELS, wheelsSelect,
+  openDialog, osloTodayIso, session, showError, timeInput, toast, tyreBadge, vinCorrectionDialog, WHEELS, wheelsSelect,
 } from '../ui.js';
 import { duration, telLink } from './testdrive.js';
 
@@ -196,7 +196,13 @@ function carDialog(car, data, done) {
     FUEL_TYPES.map((f) => h('option', { value: f }, f)));
   if (v.fuel && !FUEL_TYPES.includes(v.fuel)) fuel.append(h('option', { value: v.fuel }, v.fuel));
   fuel.value = v.fuel || '';
-  const vin = h('input', { type: 'text', id: 'rc-vin', maxlength: 17, autocomplete: 'off', class: 'mono', value: v.vin || '' });
+  // The VIN is the car's identity (0.86.0, the user's rule): once saved it is read-only; a VIN typed wrong is corrected
+  // with "Correct VIN" (Statens vegvesen's VIN for the reg. no.).
+  const vin = h('input', { type: 'text', id: 'rc-vin', maxlength: 17, autocomplete: 'off', class: 'mono', value: v.vin || '',
+    readonly: !!v.vin });
+  const fixVin = car && v.vin ? h('button', { class: 'link small', type: 'button',
+    onClick: () => vinCorrectionDialog(`/rental-cars/${car.id}/vin-correction`, v, async () => { close(); await done(); }) },
+  'Correct VIN') : null;
   const eu = dateInput({ id: 'rc-eu', value: v.eu_control_due || '' });
   const note = h('input', { type: 'text', id: 'rc-note', maxlength: 500, value: v.note || '', placeholder: 'e.g. winter wheels in the boot' });
   const wheels = wheelsSelect(v.wheels, null, { id: 'rc-wheels' });
@@ -211,7 +217,7 @@ function carDialog(car, data, done) {
       lookupHint.textContent = '';
       try {
         const r = await api.get(`/rental-cars/lookup?reg=${encodeURIComponent(reg.value)}`);
-        fill(make, r.make); fill(model, r.model); fill(color, r.color); fill(vin, r.vin);
+        fill(make, r.make); fill(model, r.model); fill(color, r.color); if (!vin.readOnly) fill(vin, r.vin);
         if (r.fuel && !fuel.value) {
           if (![...fuel.options].some((o) => o.value === r.fuel)) fuel.append(h('option', { value: r.fuel }, r.fuel));
           fuel.value = r.fuel;
@@ -239,7 +245,7 @@ function carDialog(car, data, done) {
       h('div', { class: 'field' }, h('label', { for: 'rc-color' }, 'Colour'), color)),
     h('div', { class: 'grid' },
       h('div', { class: 'field' }, h('label', { for: 'rc-fuel' }, 'Fuel'), fuel),
-      h('div', { class: 'field' }, h('label', { for: 'rc-vin' }, 'VIN (optional)'), vin)),
+      h('div', { class: 'field' }, h('label', { for: 'rc-vin' }, 'VIN (optional)'), vin, fixVin)),
     h('div', { class: 'field' }, h('label', { for: 'rc-eu' }, 'EU-kontroll due'), eu,
       h('div', { class: 'small muted' }, data.registry
         ? 'Filled in from Statens vegvesen, and updated automatically when the car has passed.'

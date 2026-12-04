@@ -1740,7 +1740,28 @@ const NO = {
   // ---- rental cars
   'Rental cars': 'Leiebiler', 'Available rental cars': 'Ledige leiebiler', 'Rent out': 'Lei ut', 'Add rental car': 'Legg til leiebil',
   '+ Add rental car': '+ Legg til leiebil', 'Available': 'Ledig', 'Rented out': 'Utleid', 'Out on rental': 'Utleid',
-  'Look up at Statens vegvesen': 'Slå opp hos Statens vegvesen', 'VIN (optional)': 'Understellsnummer (valgfritt)',
+  'Look up at Statens vegvesen': 'Slå opp hos Statens vegvesen',
+  // Correct VIN (0.86.0)
+  'Correct VIN': 'Rett understellsnummer', 'VIN now': 'Understellsnummer nå', 'Use this VIN': 'Bruk dette understellsnummeret',
+  'VIN corrected': 'Understellsnummer rettet', 'VIN corrected (from Statens vegvesen)': 'Understellsnummer rettet (fra Statens vegvesen)',
+  'Registration number *': 'Registreringsnummer *',
+  "The VIN is the car's identity and can't be changed. If it was typed wrong, the right VIN is taken from Statens vegvesen by the car's registration number (only once the car is registered).":
+    'Understellsnummeret er bilens identitet og kan ikke endres. Er det skrevet feil, hentes det riktige fra Statens vegvesen med bilens registreringsnummer (først når bilen er registrert).',
+  'The VIN can’t be changed': 'Understellsnummeret kan ikke endres',
+  'The VIN can’t be changed: it is the car’s identity. Typed wrong? Use "Correct VIN" on the car’s page.':
+    'Understellsnummeret kan ikke endres: det er bilens identitet. Skrevet feil? Bruk «Rett understellsnummer» på bilens side.',
+  'A VIN can only be corrected with Statens vegvesen, which is not set up': 'Understellsnummeret kan bare rettes via Statens vegvesen, som ikke er satt opp',
+  "Type the car's registration number": 'Skriv inn bilens registreringsnummer',
+  'Statens vegvesen does not know this registration number. A VIN can only be corrected once the car is registered':
+    'Statens vegvesen kjenner ikke dette registreringsnummeret. Understellsnummeret kan bare rettes når bilen er registrert',
+  'Statens vegvesen has no VIN for this registration number': 'Statens vegvesen har ikke understellsnummer for dette registreringsnummeret',
+  'The VIN already matches Statens vegvesen': 'Understellsnummeret stemmer allerede med Statens vegvesen',
+  'Another car in stock already has this VIN': 'En annen bil på lager har allerede dette understellsnummeret',
+  "The VIN can't be changed: it is the car's identity. If it was typed wrong, use \"Correct VIN\" on the car's page (needs the registration number)":
+    'Understellsnummeret kan ikke endres: det er bilens identitet. Er det skrevet feil, bruk «Rett understellsnummer» på bilens side (krever registreringsnummeret)',
+  "The VIN can't be changed: it is the car's identity. If it was typed wrong, use \"Correct VIN\" (needs the registration number)":
+    'Understellsnummeret kan ikke endres: det er bilens identitet. Er det skrevet feil, bruk «Rett understellsnummer» (krever registreringsnummeret)',
+'VIN (optional)': 'Understellsnummer (valgfritt)',
   'Expected back (optional)': 'Ventes tilbake (valgfritt)', 'Expected back': 'Ventes tilbake',
   'Not returned – expected back': 'Ikke levert – ventet tilbake',
   'Rental car added': 'Leiebil lagt til', 'Rental car saved': 'Leiebil lagret', 'Rental car removed': 'Leiebil fjernet',
@@ -2210,6 +2231,10 @@ const NO_PATTERNS = [
   ['EU-kontroll {}', 'EU-kontroll {1}'], ['EU-kontroll due {}', 'EU-kontroll frist {1}'], ['due {}', 'frist {1}'], ['due {} (in {n} d)', 'frist {1} (om {2} d)'],
   ['last {} at {}', 'sist {1} ved {2}'], ['last {}', 'sist {1}'], ['Previous service: {} at {}.', 'Forrige service: {1} ved {2}.'], ['Previous service: {}.', 'Forrige service: {1}.'],
   ['{} min', '{1} min'], ['{n} h {n} min', '{1} t {2} min'], ['{n} d {n} h', '{1} d {2} t'],
+  // Correct VIN (0.86.0): server messages with values
+  ["Type this car's own registration number ({})", 'Skriv inn denne bilens eget registreringsnummer ({1})'],
+  ["Statens vegvesen's VIN for {} ({}) differs from this car's in more than {n} characters: it is a different car, not a typing error",
+    'Statens vegvesens understellsnummer for {1} ({2}) skiller seg fra denne bilens med mer enn {3} tegn: det er en annen bil, ikke en skrivefeil'],
   ['Spot {}', 'Plass {1}'], ['PDI {n}.{n} {n}:{n}', 'Klargjøring {1}.{2} {3}:{4}'], ['PDI {n}.{n}', 'Klargjøring {1}.{2}'], ['PKK deadline {n}.{n}', 'PKK-frist {1}.{2}'], ['spot {}', 'plass {1}'], ['{} since {}', '{1} siden {2}'], ['since {}', 'siden {1}'], ['In spot since {}', 'På plassen siden {1}'],
   ['Out since {} ({})', 'Ute siden {1} ({2})'], ['Started {}', 'Startet {1}'], ['started {}', 'startet {1}'], ['Stored {}', 'Lagret {1}'],
   ['{n}/4 photos', '{1}/4 bilder'], ['{n} damage', '{1} skade'], ['{n} damages', '{1} skader'], ['{n} damage(s)', '{1} skade(r)'], ['{}, {n} damage(s)', '{1}, {2} skade(r)'],

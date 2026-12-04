@@ -195,6 +195,8 @@ main { max-width: 980px; margin: 0 auto; padding: 1rem 16px 2rem; }
   color: var(--muted); font-size: .8rem; text-align: center;
 }
 .loading { color: var(--muted); padding: 2rem 0; text-align: center; }
+/* A link at the very bottom of a page, centred just above the version footer (Customers: Privacy notice, 0.85.9). */
+.page-foot-link { text-align: center; margin: 2rem 0 0; }
 
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap; }
 .head-side { display: flex; flex-direction: column; align-items: flex-end; gap: .4rem; }

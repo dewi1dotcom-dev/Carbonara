@@ -12,7 +12,7 @@ import { workOrdersCard } from './workorders.js';
 import {
   api, append, badge, busy, canOpen, canSee, CONDITION, session, dateInput, osloTodayIso, duplicateNotice, finnLink, finnUrl, serviceStatus, debounce, euStatus, fmtDate, fmtKm, FUEL_TYPES, h, openDialog, photoUrl, pill,
   readyBadge, regStatus, showError, spotLabel, STATUS,
-  toast, tyreBadge, vehicleTitle, viewPhoto, WHEELS, wheelsSelect,
+  toast, tyreBadge, vehicleTitle, viewPhoto, vinCorrectionDialog, WHEELS, wheelsSelect,
 } from '../ui.js';
 
 export async function vehiclesView(el) {
@@ -130,6 +130,7 @@ export const EVENT_LABELS = {
   damage_repaired: 'Damage repaired',
   damage_repair_undone: '"Repaired" undone',
   registry_mismatch_resolved: 'Checked against Statens vegvesen',
+  vin_corrected: 'VIN corrected (from Statens vegvesen)',
   deleted: 'Deleted',
   restored: 'Restored from Recently deleted',
   test_drive_out: 'Out on test drive',
@@ -184,6 +185,7 @@ export function eventDetail(e) {
   const d = e.data || {};
   switch (e.event_type) {
     case 'placed_in_storage': return `Spot ${d.location_code}`;
+    case 'vin_corrected': return h('span', { class: 'mono', translate: 'no' }, `${d.from || '–'} → ${d.to}`); // 0.86.0
     case 'pdi_order_sent':
       return [d.via === 'print' ? 'Printed / PDF' : `To ${d.to}`, d.via === 'mail_app' ? 'from e-mail app' : null,
         d.resent ? 'sent again' : null].filter(Boolean).join(' · ');
@@ -892,7 +894,11 @@ export async function vehicleView(el, [id], host = el) {
         v.registration_number
           ? h('div', { class: 'reg-big mono' }, v.registration_number)
           : h('div', { class: 'reg-big none' }, 'No reg. no'),
-        h('div', { class: 'vin mono big' }, v.vin)),
+        h('div', {}, h('span', { class: 'vin mono big' }, v.vin),
+          // 0.86.0: the VIN is never edited; a typing error is corrected from Statens vegvesen by the reg. no.
+          // (Outside the .vin span: the translator leaves .vin / .mono text alone.)
+          ' ', h('button', { class: 'link small no-print', type: 'button',
+            onClick: () => vinCorrectionDialog(`/vehicles/${v.id}/vin-correction`, v, rerender) }, 'Correct VIN'))),
       h('div', { class: 'head-side' }, pill(v.status), readyBadge(v), tyreBadge(v.tyre_warning), recallBadge(v.open_recalls),
         // Visual hint: the car is advertised (on the website, via finn.no)
         v.finn_code ? finnLink(v.finn_code, 'finn.no ↗') : null)),
