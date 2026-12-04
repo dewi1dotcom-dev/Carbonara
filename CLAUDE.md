@@ -2694,6 +2694,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.86.5 | Customer deliveries: "✓ Received" under the text on the left; the "Parked: <map name>" line above the map removed |
 | 0.86.6 | Work orders page: "ⓘ What the badges mean" under the search opens a panel with every badge the list can show (status, ⏱, follow up / look again / quiet / not invoiced, waiting for …, approval, tasks, labour) and what each means (`badgeGuide` in `workorders.js`). Keep it in step when a badge is added |
 | 0.86.7 | Work orders page: no "Work orders" heading or explanation line; the badge guide's button is "ⓘ Descriptions" under "+ New work order", its panel opens full width under the head (`badgeGuide()` returns `{button, panel}`) |
+| 0.86.8 | Work orders page: the badge guide button is "ⓘ Description", on the same line as "🧾 Invoices" and "+ New work order" |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

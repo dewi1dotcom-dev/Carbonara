@@ -66,15 +66,14 @@ export async function workOrdersView(el) {
   const guide = badgeGuide();
   const diagSlot = h('div');
   append(el,
-    // No heading or explanation line (0.86.7, the user's rule: the top menu says it). "Descriptions" under "+ New
-    // work order" opens the badge guide full width under the head.
+    // No heading or explanation line (0.86.7, the user's rule: the top menu says it). "Description" (beside "+ New
+    // work order") opens the badge guide full width under the head.
     h('div', { class: 'page-head' },
       h('div', {}),
-      h('div', { class: 'wo-head-actions' },
-        h('div', { class: 'row-actions' },
-          h('a', { class: 'btn', href: '#/invoices' }, '🧾 Invoices'),
-          h('button', { class: 'btn primary', type: 'button', onClick: () => newWorkOrderDialog() }, '+ New work order')),
-        guide.button)),
+      h('div', { class: 'row-actions' },
+        guide.button,   // on the same line as the others (0.86.8, the user's request: less space at the top)
+        h('a', { class: 'btn', href: '#/invoices' }, '🧾 Invoices'),
+        h('button', { class: 'btn primary', type: 'button', onClick: () => newWorkOrderDialog() }, '+ New work order'))),
     guide.panel,
     diagSlot,
     h('div', { class: 'toolbar' }, search, showSel),
@@ -129,7 +128,7 @@ export function badgeGuide() {
         row(h('span', {}, '1 h 30 min'), 'Labour: clocked time, breaks taken off; the estimate under it.'),
       ]),
       h('p', { class: 'muted small' }, '"Needs a look" in the list filter shows the work orders with "Follow up", "Quiet" or "Not invoiced".'));
-  const button = h('button', { class: 'btn bg-button no-print', type: 'button', 'aria-expanded': 'false' }, 'ⓘ Descriptions');
+  const button = h('button', { class: 'btn bg-button no-print', type: 'button', 'aria-expanded': 'false' }, 'ⓘ Description');
   button.addEventListener('click', () => {
     panel.hidden = !panel.hidden;
     button.setAttribute('aria-expanded', String(!panel.hidden));

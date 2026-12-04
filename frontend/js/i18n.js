@@ -1742,7 +1742,7 @@ const NO = {
   '+ Add rental car': '+ Legg til leiebil', 'Available': 'Ledig', 'Rented out': 'Utleid', 'Out on rental': 'Utleid',
   'Look up at Statens vegvesen': 'Slå opp hos Statens vegvesen',
   // Work orders: what the badges mean (0.86.6)
-  'Descriptions': 'Beskrivelser', 'Under the status: needs a look': 'Under status: trenger en titt',
+  'Under the status: needs a look': 'Under status: trenger en titt',
   'Under the status: why it waits': 'Under status: hvorfor den venter', 'Approval column': 'Kolonnen Godkjenning',
   'Other columns': 'Andre kolonner',
   'Made, but no work has been clocked on it yet.': 'Opprettet, men ingen har ført tid på den ennå.',

@@ -1309,8 +1309,7 @@ th.sortable:not(.sorted)::after { content: '⇅'; opacity: .35; }
 .pager .pager-size { display: inline-flex; align-items: center; gap: .4rem; margin-left: auto; }
 .pager .pager-size select { width: auto; }
 
-/* Work orders: "Descriptions" (0.86.6–0.86.7): the button under "+ New work order", its panel full width under the head. */
-.wo-head-actions { display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
+/* Work orders: "Description" (0.86.6–0.86.8): the button beside "+ New work order", its panel full width under the head. */
 .bg-button.active { border-color: var(--primary); }
 .bg-panel { margin: 0 0 1rem; }
 .bg-panel h3 { margin: .75rem 0 .35rem; font-size: 1rem; }
