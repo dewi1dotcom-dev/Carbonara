@@ -2688,6 +2688,8 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.85.9 | Customers page: the "Customer register of …" line removed; "Privacy notice" is a link centred at the bottom of the page, above the version |
 | 0.86.0 | **The VIN never changes:** a saved VIN is read-only everywhere (customer register and rental car forms too, refused by the server); a VIN typed wrong is fixed with "Correct VIN": type the registration number, Carbonara takes the VIN Statens vegvesen has for it (only registered cars, the car's own reg. no., at most 3 characters different), logged in the history |
 | 0.86.1 | **Duplicate customers:** "Add customer" (and Save on an edit) first looks for customers with the same phone, e-mail, org. no. or name (`POST /customers/duplicates`, `possible_duplicates`) and lists them with "Use this customer"; "Add anyway" / "Save anyway" saves (a warning, never a block) |
+| 0.86.2 | Work order lists: customer approval in its own sortable column "Approval" (✍ Missing / ✓ Signed / –; server sort `approval` = missing, signed, not needed) instead of a badge under the status |
+| 0.86.3 | Work order lists: "Created" column (date the work order was made), sortable (server sort `created`) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

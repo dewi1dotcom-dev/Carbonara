@@ -1745,7 +1745,7 @@ const NO = {
   'This customer may already be in the register': 'Denne kunden kan allerede være i registeret',
   'Another customer looks like the same one': 'En annen kunde ser ut til å være den samme',
   'same phone': 'samme telefon', 'same e-mail': 'samme e-post', 'same org. no.': 'samme org.nr.', 'same name': 'samme navn',
-  'Use this customer': 'Bruk denne kunden', 'Add anyway': 'Legg til likevel', 'Save anyway': 'Lagre likevel',
+  'Signed': 'Signert',   'Use this customer': 'Bruk denne kunden', 'Add anyway': 'Legg til likevel', 'Save anyway': 'Lagre likevel',
   'Press "Add anyway" if it is a different customer.': 'Trykk «Legg til likevel» hvis det er en annen kunde.',
   'Press "Save anyway" if it is not the same customer.': 'Trykk «Lagre likevel» hvis det ikke er samme kunde.',
   // Correct VIN (0.86.0)

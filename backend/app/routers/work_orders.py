@@ -162,6 +162,7 @@ WO_SELECT = """SELECT w.id, w.number, w.status, w.title, w.planned_at, w.estimat
                       w.waiting_for, w.waiting_note, w.follow_up_on, w.created_by, w.invoice_id,
                       """ + LAST_ACTIVITY_SQL + """ AS last_activity,
                       """ + APPROVAL_MISSING_SQL + """ AS approval_missing,
+                      EXISTS (SELECT 1 FROM work_order_approvals ap WHERE ap.work_order_id = w.id) AS approval_signed,
                       w.vehicle_id, w.customer_car_id, w.customer_id, w.assigned_to, w.pdi_order_id, w.updated_at,
                       w.arrived_at, w.job_type_id, w.place_id, jt.name AS job_type_name, jt.name_no AS job_type_name_no,
                       jt.color AS job_type_color, wp.name AS place_name,
@@ -312,6 +313,10 @@ WO_SORT = {
     "labour": "(SELECT sum(extract(epoch FROM coalesce(t.ended_at, now()) - t.started_at)) FROM work_time t"
               " WHERE t.work_order_id = w.id)",
     "planned": "w.planned_at",
+    "created": "w.created_at",   # 0.86.3
+    # 0.86.2: missing first, then signed, then not needed
+    "approval": "(CASE WHEN " + APPROVAL_MISSING_SQL + " THEN 0 WHEN EXISTS (SELECT 1 FROM work_order_approvals ap"
+                " WHERE ap.work_order_id = w.id) THEN 1 ELSE 2 END)",
 }
 
 

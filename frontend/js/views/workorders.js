@@ -111,7 +111,6 @@ export function attentionBadges(o) {
   if (o.quiet) b.push(h('span', { class: `badge ${o.quiet}` }, `Quiet ${o.quiet_days} d`));
   if (o.waiting && o.waiting !== 'planned') b.push(h('span', { class: 'badge info' }, WAITING[o.waiting] || o.waiting));
   if (o.not_invoiced) b.push(h('span', { class: 'badge warn' }, 'Not invoiced'));
-  if (o.approval_missing) b.push(h('span', { class: 'badge bad' }, '✍ Approval missing'));   // 0.67.0
   return b.length ? h('div', { class: 'wo-attention' }, b.map((x, i) => [i ? ' ' : '', x])) : null;
 }
 
@@ -284,12 +283,16 @@ export function workOrderTable(orders, store = 'work-orders', server = null) {
   const row = (o) => {
     const tr = h('tr', { class: 'click-row', tabindex: '0' },
       h('td', {}, h('a', { href: `#/work-orders/${o.id}` }, `#${o.number}`)),
+      h('td', {}, fmtDate(o.created_at, false)),   // 0.86.3, the user's request: sortable
       h('td', {}, o.registration_number ? h('span', { class: 'mono' }, o.registration_number) : '–',
         h('span', { class: 'muted small block', translate: 'no' }, carTitle(o))),
       h('td', {}, o.customer_name ? h('span', { translate: 'no' }, o.customer_name) : h('span', { class: 'muted' }, '–'),
         o.title ? h('span', { class: 'muted small block', translate: 'no' }, o.title) : null),
       h('td', {}, woBadge(o.status), Number(o.clocks_running) > 0 ? [' ', h('span', { class: 'badge good' }, '⏱')] : null,
         attentionBadges(o)),
+      // Customer approval in its own column (0.86.2, the user's request), so it can be sorted on.
+      h('td', {}, o.approval_missing ? h('span', { class: 'badge bad' }, '✍ Missing')
+        : o.approval_signed ? h('span', { class: 'badge good' }, '✓ Signed') : h('span', { class: 'muted' }, '–')),
       h('td', { class: 'num' }, o.task_count ? `${o.tasks_done}/${o.task_count}` : '–'),
       h('td', { class: 'num' }, o.labour_seconds ? fmtDuration(o.labour_seconds) : '–',
         o.estimated_minutes ? h('span', { class: 'muted small block' }, `estimated ${fmtDuration(o.estimated_minutes * 60)}`) : null),
@@ -301,15 +304,17 @@ export function workOrderTable(orders, store = 'work-orders', server = null) {
     return tr;
   };
   const table = h('table', { class: 'price-table parts-table' },
-    h('thead', {}, h('tr', {}, h('th', {}, 'No.'), h('th', {}, 'Car'), h('th', {}, 'Customer'), h('th', {}, 'Status'),
+    h('thead', {}, h('tr', {}, h('th', {}, 'No.'), h('th', {}, 'Created'), h('th', {}, 'Car'), h('th', {}, 'Customer'), h('th', {}, 'Status'), h('th', {}, 'Approval'),
       h('th', { class: 'num' }, 'Tasks'), h('th', { class: 'num' }, 'Labour'), h('th', {}, 'Planned'))),
     h('tbody'));
   // server (the paged list page): the server sorts the whole list; elsewhere (car / customer cards) the rows here.
   sortTable(table, orders, row, [
     { name: 'number', v: (o) => o.number, first: 'desc' },
+    { name: 'created', v: (o) => o.created_at, first: 'desc' },
     { name: 'car', v: (o) => o.registration_number },
     { name: 'customer', v: (o) => o.customer_name },
     { name: 'status', v: (o) => STATUS_ORDER.indexOf(o.status) },
+    { name: 'approval', v: (o) => (o.approval_missing ? 0 : o.approval_signed ? 1 : 2) },
     { name: 'tasks', v: (o) => (o.task_count ? o.tasks_done / o.task_count : null), first: 'desc' },
     { name: 'labour', v: (o) => Number(o.labour_seconds) || null, first: 'desc' },
     { name: 'planned', v: (o) => o.planned_local, first: 'desc' },
