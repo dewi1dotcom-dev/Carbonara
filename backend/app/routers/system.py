@@ -125,7 +125,7 @@ def list_teams(conn=Depends(get_conn)):
     """Teams with their members, and every active user (with their team) for the pickers."""
     teams = conn.execute("SELECT id, name, menu, created_at FROM teams ORDER BY lower(name)").fetchall()
     staff = conn.execute(
-        "SELECT id, name, team_id, is_admin, is_superadmin FROM staff "
+        "SELECT id, name, team_id, is_admin, is_superadmin, planner_grant_ids FROM staff "
         "WHERE deleted_at IS NULL AND active ORDER BY name").fetchall()
     for t in teams:
         t["members"] = [s for s in staff if s["team_id"] == t["id"]]
@@ -201,6 +201,27 @@ def save_menu_more(body: MenuMoreIn, request: Request, conn=Depends(get_conn)):
         conn.execute("DELETE FROM app_settings WHERE key = %s", (MORE_KEY,))
     log.info("top menu 'More' set to %s by staff %s", more, request.state.staff["id"])
     return {"more": more}
+
+
+class PlannerAccessIn(BaseModel):
+    team_ids: list[int] = Field(default_factory=list, max_length=200)
+
+
+@router.put("/system/staff/{staff_id}/planner-access")
+def set_planner_access(staff_id: int, body: PlannerAccessIn, request: Request, conn=Depends(get_conn)):
+    """The planners an admin may open besides their own team's (0.88.0, the user's rule). System admins open every
+    planner anyway; other staff open their own team's and those they have a line on."""
+    person = conn.execute("SELECT is_admin, is_superadmin FROM staff WHERE id = %s AND deleted_at IS NULL",
+                          (staff_id,)).fetchone()
+    if not person:
+        raise not_found("Staff member")
+    if not person["is_admin"] or person["is_superadmin"]:
+        raise bad_request("Planner access is chosen for admins (system admins open every planner)")
+    known = {r["id"] for r in conn.execute("SELECT id FROM teams WHERE id = ANY(%s)", (body.team_ids,)).fetchall()}
+    ids = sorted(known)
+    conn.execute("UPDATE staff SET planner_grant_ids = %s WHERE id = %s", (ids, staff_id))
+    log.info("planner access of staff %s set to teams %s by staff %s", staff_id, ids, request.state.staff["id"])
+    return {"team_ids": ids}
 
 
 @router.put("/system/staff/{staff_id}/team")

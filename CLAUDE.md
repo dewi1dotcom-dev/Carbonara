@@ -267,7 +267,7 @@ backend/
                         work_order_files (photos and documents on a work order),
                         doc_requirements (required documentation per brand for warranty / recall work orders),
                         diag_reports (diagnostic reports waiting for a work order)
-  migrations/           001…083
+  migrations/           001…084
 addons/sidekick/        Carbonara Sidekick, a Chrome extension (manifest, popup.html/js = start + progress, worker.js = the check): recall checks
                         in a dealer portal (0.42.0);
                         copied into the image (Dockerfile) and served zipped at /addons/sidekick.zip
@@ -385,6 +385,7 @@ frontend/               no build step; plain ES modules
 | 081 | `shared_places` | `planner_places` (team, place, sort: which shared places are lines on a team's planner); existing places stay on their planner; `workshop_places.team_id` = the team that added it (nullable, ON DELETE SET NULL) |
 | 082 | `inspection_items` | `inspection_items` (`condition` new / used = which list, label EN + NO, sort, active; generic examples seeded), `inspections.items_received` (jsonb answers with copied labels), `tread_summer_mm / tread_winter_mm` |
 | 083 | `planner_options` | `teams.planner_legend` (legend keys always visible, NULL = the job types), `planner_show_weekends` (default true): the planner's Options per team, set by admins (were per browser) |
+| 084 | `planner_grants` | `staff.planner_grant_ids` (extra team planners an admin may open, set by a system admin on System → Planner access for admins) |
 
 **New schema changes = a new numbered file. Never change what an applied migration does**
 (the runner tracks by file name; comment-only edits are harmless).
@@ -2113,7 +2114,7 @@ photo of their old booking system: "a calendar to plan the jobs, each user gets 
 removed) of work orders lined up after each other per day; one calendar for each team, everyone can make changes in their
 team"):
 - **Top menu "Planner" / "Planlegger"** (team key `planner`, Workshop module; migration 049 gave it to teams with Work
-  orders). Admins plan every team (team dropdown); others their own team only (`_check_team`), and need work order access.
+  orders). System admins plan every team (team dropdown); admins their own team, those they have a line on and those a system admin granted them (0.88.0, `staff.planner_grant_ids`); others their own team only (`_check_team`), and need work order access.
   **0.56.2 (the user's rule: everyone in the team sees its places):** "the team" = everyone with a line on its planner.
   `auth.session_staff` loads `planner_teams` (teams whose planner has a visible line for the person, other than their
   own); `menu_for` then adds `planner` + `work_orders` (also for people without a team), and `planner._my_teams` (own
@@ -2697,6 +2698,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.86.7 | Work orders page: no "Work orders" heading or explanation line; the badge guide's button is "ⓘ Descriptions" under "+ New work order", its panel opens full width under the head (`badgeGuide()` returns `{button, panel}`) |
 | 0.86.8 | Work orders page: the badge guide button is "ⓘ Description", on the same line as "🧾 Invoices" and "+ New work order" |
 | 0.87.0 | **Planner options per team:** the legend items "always visible" and "Show Saturday and Sunday" are kept on the team (set by admins in Options, the same for everyone who opens that team's planner; others see them greyed out), no longer per browser (migration 083, `PUT /planner/{team}/options`, sent with `GET /planner/teams`) |
+| 0.88.0 | **Planner access for admins:** an admin opens only their own team's planner, those they have a line on, and those a system admin ticks for them on System → "Planner access for admins" (migration 084, `PUT /system/staff/{id}/planner-access`); only system admins open every planner (`planner._all_teams`) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

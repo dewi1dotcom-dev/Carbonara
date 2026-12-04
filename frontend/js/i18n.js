@@ -1741,6 +1741,12 @@ const NO = {
   'Rental cars': 'Leiebiler', 'Available rental cars': 'Ledige leiebiler', 'Rent out': 'Lei ut', 'Add rental car': 'Legg til leiebil',
   '+ Add rental car': '+ Legg til leiebil', 'Available': 'Ledig', 'Rented out': 'Utleid', 'Out on rental': 'Utleid',
   'Look up at Statens vegvesen': 'Slå opp hos Statens vegvesen',
+  // Planner access for admins (0.88.0)
+  'Planner access for admins': 'Tilgang til planleggere for administratorer', 'Own team': 'Eget team', 'No team': 'Uten team', 'No other teams.': 'Ingen andre team.',
+  'No admins (other than system admins).': 'Ingen administratorer (utenom systemadministratorer).',
+  'An admin opens the planner of their own team (and of teams where they have a line). Tick the other teams whose planner they may open and change. System admins open every planner. A change applies the next time the admin opens the planner.':
+    'En administrator åpner planleggeren til sitt eget team (og til team der de har en linje). Kryss av de andre teamene hvis planlegger de kan åpne og endre. Systemadministratorer åpner alle planleggere. En endring gjelder neste gang administratoren åpner planleggeren.',
+  'Planner access is chosen for admins (system admins open every planner)': 'Tilgang til planleggere velges for administratorer (systemadministratorer åpner alle planleggere)',
   // Planner options per team (0.86.9)
   'Tick what should always be visible on this team’s planner (for everyone on the team).':
     'Kryss av det som alltid skal vises på dette teamets planlegger (for alle på teamet).',

@@ -414,7 +414,8 @@ function legend(data, actions = [], extra = null) {
 const ordersOn = (data, r) => data.orders.filter((o) => (r.kind === 'place' ? o.place_id === r.place_id : o.assigned_to === r.staff_id));
 const bookingsOn = (data, r) => (data.bookings || []).filter((b) => (r.kind === 'place' ? b.place_id === r.place_id : b.staff_id === r.staff_id));
 /** A booking is changed by whoever can plan its team (0.73.0); a booking from another team's planner is read-only. */
-const canEditBooking = (data, b) => data.is_admin || (data.my_teams || []).includes(b.team_id);
+// 0.88.0: every team only for system admins (all_teams); an admin plans their own teams and the ones granted to them.
+const canEditBooking = (data, b) => data.all_teams || (data.my_teams || []).includes(b.team_id);
 const PDI_PREP_COLOR = '#F8BBD0';   // a PDI preparation (no booking type): pink like PDI work orders
 const bookingType = (data, b) => (data.booking_types || []).find((t) => t.id === b.type_id) || null;
 const carText = (b) => [b.registration_number, [b.make, b.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');

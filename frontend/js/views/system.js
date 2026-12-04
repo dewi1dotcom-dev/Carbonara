@@ -40,6 +40,7 @@ export async function systemView(el, _params = [], host = el) {
     diskCard(health.disk),
     httpsCard(health.https, rows.filter((r) => r.group === 'HTTPS'), rerender),
     teamsCard(teams, rerender),
+    plannerAccessCard(teams),
     moreCard(more),
     docReqs,
     groups.map((g) => h('section', { class: 'card' },
@@ -301,6 +302,39 @@ function teamsCard(data, done) {
       h('span', {}, `Without a team (only Today): ${noTeam.map((s) => s.name).join(', ')}`)) : null,
     data.teams.length ? h('div', { class: 'list' }, data.teams.map(teamBox)) : h('p', { class: 'empty' }, 'No teams yet.'),
     form);
+}
+
+/** Planner access for admins (0.88.0, the user's rule): an admin opens their own team's planner (and those they have a
+ *  line on); a system admin ticks here which other planners each admin may open. System admins open every planner. */
+function plannerAccessCard(data) {
+  const admins = data.staff.filter((s) => s.is_admin && !s.is_superadmin);
+  const teamName = (id) => data.teams.find((t) => t.id === id)?.name;
+  const row = (s) => {
+    const others = data.teams.filter((t) => t.id !== s.team_id);
+    const boxes = others.map((t) => {
+      const box = h('input', { type: 'checkbox', checked: (s.planner_grant_ids || []).includes(t.id) });
+      box.addEventListener('change', async () => {   // ticking saves at once
+        const ids = others.filter((_, i) => boxes[i].querySelector('input').checked).map((x) => x.id);
+        try {
+          const res = await api.put(`/system/staff/${s.id}/planner-access`, { team_ids: ids });
+          s.planner_grant_ids = res.team_ids;
+          toast('Saved', 'success');
+        } catch (e) { box.checked = !box.checked; showError(e); }
+      });
+      return h('label', { class: 'chip' }, box, h('span', { translate: 'no' }, t.name));
+    });
+    return h('li', {},
+      h('span', {}, h('strong', { translate: 'no' }, s.name),
+        h('span', { class: 'muted small block' }, s.team_id
+          ? [h('span', {}, 'Own team:'), ' ', h('span', { translate: 'no' }, teamName(s.team_id))] : 'No team'),
+        others.length ? h('span', { class: 'chips block' }, boxes) : h('span', { class: 'muted small block' }, 'No other teams.')));
+  };
+  return h('section', { class: 'card' },
+    h('h2', {}, 'Planner access for admins'),
+    h('p', { class: 'muted small' }, 'An admin opens the planner of their own team (and of teams where they have a line). '
+      + 'Tick the other teams whose planner they may open and change. System admins open every planner. '
+      + 'A change applies the next time the admin opens the planner.'),
+    admins.length ? h('ul', { class: 'plain rows' }, admins.map(row)) : h('p', { class: 'empty' }, 'No admins (other than system admins).'));
 }
 
 /** Top menu → "More": items ticked here leave the menu line and go into a "More" dropdown, for

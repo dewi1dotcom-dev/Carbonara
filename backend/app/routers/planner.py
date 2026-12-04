@@ -59,15 +59,22 @@ def _check_team(conn, staff: dict, team_id: int) -> dict:
     team = conn.execute("SELECT id, name FROM teams WHERE id = %s", (team_id,)).fetchone()
     if not team:
         raise not_found("Team")
-    if not (staff.get("is_admin") or team_id in _my_teams(staff)):
+    if not (_all_teams(staff) or team_id in _my_teams(staff)):
         raise HTTPException(403, "You can only plan your own team")
     return team
 
 
+def _all_teams(staff: dict) -> bool:
+    """Every team's planner: system admins only (0.88.0, the user's rule; before, every admin)."""
+    return bool(staff.get("is_superadmin"))
+
+
 def _my_teams(staff: dict) -> list[int]:
     """Own team + teams whose planner has a line for this person (0.56.2, the user's rule: everyone on a team's
-    planner sees it, its places included, also people added from another team or without a team)."""
-    return [t for t in [staff.get("team_id"), *(staff.get("planner_teams") or [])] if t]
+    planner sees it, its places included, also people added from another team or without a team). An admin also
+    gets the planners a system admin granted them (0.88.0, `staff.planner_grant_ids`)."""
+    grants = (staff.get("planner_grant_ids") or []) if staff.get("is_admin") else []
+    return list(dict.fromkeys(t for t in [staff.get("team_id"), *(staff.get("planner_teams") or []), *grants] if t))
 
 
 # Each team's planner options (0.86.9, migration 083): the legend items always visible (None = the job types) and
@@ -77,8 +84,9 @@ TEAM_COLS = "id, name, planner_legend AS legend, planner_show_weekends AS show_w
 
 @router.get("/planner/teams")
 def teams(conn=Depends(get_conn), staff=Depends(require_planner)):
-    """The teams this person can plan: every team for admins, else their own and those they have a line on."""
-    if staff.get("is_admin"):
+    """The teams this person can plan: every team for system admins, else their own, those they have a line on and
+    (admins) those a system admin granted them (0.88.0)."""
+    if _all_teams(staff):
         return conn.execute(f"SELECT {TEAM_COLS} FROM teams ORDER BY lower(name)").fetchall()
     return conn.execute(f"SELECT {TEAM_COLS} FROM teams WHERE id = ANY(%s) ORDER BY lower(name)",
                         (_my_teams(staff),)).fetchall()
@@ -357,7 +365,7 @@ def planner(team_id: int, start: Optional[str] = None, days: int = 1, conn=Depen
             "job_types": job_types(conn), "can_edit": wo_access, "wo_access": wo_access,
             "bookings": lay["bookings"], "booking_types": booking_types(conn, team_id),
             "pdi_preps": [] if vis["hide_pdi_prep"] else pdi_preps(conn), "visibility": vis,
-            "my_teams": [] if staff.get("is_admin") else _my_teams(staff),
+            "my_teams": [] if _all_teams(staff) else _my_teams(staff), "all_teams": _all_teams(staff),
             "is_admin": bool(staff.get("is_admin"))}
 
 
@@ -579,7 +587,7 @@ def _absence_times(body: AbsenceIn) -> tuple[datetime, datetime]:
 
 def _check_person(conn, staff: dict, staff_id: int) -> None:
     """Absences are set for people with a line in a planner the user can change."""
-    if staff.get("is_admin"):
+    if _all_teams(staff):
         return
     if not any(staff_id in {r["staff_id"] for r in rows(conn, t)} for t in _my_teams(staff)):
         raise HTTPException(403, "You can only plan your own team")

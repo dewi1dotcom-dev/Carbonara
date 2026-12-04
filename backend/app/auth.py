@@ -125,7 +125,7 @@ def session_staff(conn, token: str | None) -> dict | None:
         return None
     row = conn.execute(
         """SELECT s.id, s.name, s.active, s.is_admin, s.is_superadmin, s.language, s.theme, s.created_at, s.last_login_at,
-                  (s.pin_hash IS NOT NULL) AS has_pin, s.team_id, t.name AS team_name, t.menu AS team_menu,
+                  (s.pin_hash IS NOT NULL) AS has_pin, s.team_id, t.name AS team_name, t.menu AS team_menu, s.planner_grant_ids,
                   (SELECT coalesce(array_agg(r.team_id ORDER BY r.team_id), '{}') FROM planner_rows r
                     WHERE r.staff_id = s.id AND NOT r.hidden AND r.team_id IS DISTINCT FROM s.team_id) AS planner_teams
               FROM sessions x JOIN staff s ON s.id = x.staff_id
