@@ -188,6 +188,23 @@ export function vinCorrectionDialog(url, car, onDone) {
   });
 }
 
+/** "ⓘ Description" (0.86.6–0.88.1): a button for a list page's head and a panel (full width under the head) that
+ *  explains every badge the list can show. `groups` = [[title, [[sample, text], …]], …]; `note` = a line at the end.
+ *  Used on Work orders and Parts orders. Returns {button, panel}. */
+export function descriptionGuide(groups, note = null) {
+  const panel = h('div', { class: 'card bg-panel no-print', hidden: true },
+    groups.map(([title, rows]) => [h('h3', {}, title), h('ul', { class: 'bg-list' }, rows.map(([sample, text]) =>
+      h('li', {}, h('span', { class: 'bg-sample' }, sample), h('span', { class: 'bg-text' }, text))))]),
+    note ? h('p', { class: 'muted small' }, note) : null);
+  const button = h('button', { class: 'btn bg-button no-print', type: 'button', 'aria-expanded': 'false' }, 'ⓘ Description');
+  button.addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute('aria-expanded', String(!panel.hidden));
+    button.classList.toggle('active', !panel.hidden);
+  });
+  return { button, panel };
+}
+
 /** Hidden <input type=file> that opens the camera on phones/tablets. */
 export function cameraPicker(onFile) {
   const input = h('input', {

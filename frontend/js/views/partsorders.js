@@ -3,7 +3,7 @@
 // 0.60.0: each line has a supply state (In stock / To order / Ordered / Arrived) and the order's status follows the lines;
 // the list shows counter sales (no work order) by default, and a counter sale is invoiced from its page.
 import {
-  api, append, busy, canOpen, dateInput, debounce, fmtDate, h, listParams, listState, nameInput, openDialog, pager, showError,
+  api, append, busy, canOpen, dateInput, debounce, descriptionGuide, fmtDate, h, listParams, listState, nameInput, openDialog, pager, showError,
   sortTable, toast, upperInput,
 } from '../ui.js';
 import {
@@ -48,16 +48,50 @@ export async function partsOrdersView(el) {
   showSel.addEventListener('change', () => { state.show = showSel.value; list.page = 1; reload(); });
   scopeSel.addEventListener('change', () => { state.scope = scopeSel.value; list.page = 1; reload(); });
   search.addEventListener('input', debounce(() => { state.q = search.value.trim(); list.page = 1; reload(); }, 300));
+  const guide = partsOrderGuide();
   append(el,
+    // Like Work orders (0.88.1, the user's request): no heading or explanation line, the buttons on one line,
+    // "ⓘ Description" explains the badges in a panel under the head.
     h('div', { class: 'page-head' },
-      h('div', {}, h('h1', {}, 'Parts orders'),
-        h('div', { class: 'muted' }, 'Counter sales and the parts on work orders. The parts for a job are added on its work order.')),
+      h('div', {}),
       h('div', { class: 'row-actions' },
+        guide.button,
         canOpen('#/parts') ? h('a', { class: 'btn', href: '#/parts' }, '🔧 Parts store') : null,
         canEditOrders() ? h('button', { class: 'btn primary', type: 'button', onClick: () => newOrderDialog() }, '+ New parts order') : null)),
+    guide.panel,
     h('div', { class: 'toolbar' }, search, scopeSel, showSel),
     listSlot);
   await load();
+}
+
+/** "ⓘ Description" on Parts orders (0.88.1, the user's request; like Work orders): every badge the list and an order's
+ *  lines can show, and what it means. */
+export function partsOrderGuide() {
+  const b = (cls, text) => h('span', { class: `badge ${cls}`.trim() }, text);
+  const supply = (k) => b(SUPPLY_CLASS[k] || '', SUPPLY[k]);
+  return descriptionGuide([
+    ['Status', [
+      [orderBadge('open'), 'Something on it still has to be ordered from the supplier (or it has no lines yet).'],
+      [orderBadge('ordered'), 'Everything that wasn’t on the shelf has been ordered from the supplier.'],
+      [orderBadge('arrived'), 'All the parts are here (on the shelf or arrived), ready to hand out.'],
+      [orderBadge('done'), 'The parts are handed out and taken out of the stock.'],
+      [b('good', 'Invoiced'), 'A counter sale with its invoice made. The order is locked; a credit note puts the parts back in stock and opens it again.'],
+      [orderBadge('cancelled'), 'Cancelled. Nothing more happens with it.'],
+      [b('bad', 'Order parts (2)'), 'That many lines are still "To order": nobody has ordered them from the supplier yet.'],
+    ]],
+    ['Each line on an order', [
+      [supply('stock'), 'On the shelf. Kept for this order (reserved), so it isn’t sold to someone else.'],
+      [supply('order'), 'Not enough on the shelf: it must be ordered from the supplier. Parts typed in by hand start here.'],
+      [supply('ordered'), 'Ordered from the supplier, with the expected date if one was given.'],
+      [supply('arrived'), 'Came in from the supplier: added to the stock and kept for this order.'],
+    ]],
+    ['Columns', [
+      [h('span', { class: 'muted' }, 'Work order #60011'), 'Customer: the customer, or the work order when the parts belong to one (its customer is on the work order).'],
+      [h('span', {}, '3'), 'Lines: how many parts lines the order has.'],
+      [h('span', {}, '1 250,00'), 'Total inc VAT: what the order comes to with VAT, discounts taken off.'],
+      [h('span', {}, '04.12.2026'), 'Created: the day the order was made, with its reference under it.'],
+    ]],
+  ], 'The status follows the lines by itself. Parts for a job are added, received and handed out on its work order.');
 }
 
 /** 0.64.1: a red "Order parts" when lines are still "To order" (nobody has ordered them from the supplier yet). */

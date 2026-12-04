@@ -178,7 +178,7 @@ There is no automated test suite. Verification has two parts:
 2. **Live checks after the user redeploys.**
    - Every `/api` route except `/api/health`, `/api/version` and `/api/auth/*` needs a login
      cookie.
-   - The user made a staff account **"Claude"** (staff id 7, shown as "Claude Claude"; admin, made system admin on 01.12.2026 for testing; recreated after id 5) for
+   - The user made a staff account **"Claude"** (staff id 7, shown as "Claude Claude"; admin (a system admin 01.12.2026–04.12.2026, a regular admin again since 0.88.0 to test admin planner access; the System page is closed to it); recreated after id 5) for
      this. The PIN was given in chat. Never write it into the repo; if it doesn't work, ask
      the user.
 
@@ -2699,6 +2699,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.86.8 | Work orders page: the badge guide button is "ⓘ Description", on the same line as "🧾 Invoices" and "+ New work order" |
 | 0.87.0 | **Planner options per team:** the legend items "always visible" and "Show Saturday and Sunday" are kept on the team (set by admins in Options, the same for everyone who opens that team's planner; others see them greyed out), no longer per browser (migration 083, `PUT /planner/{team}/options`, sent with `GET /planner/teams`) |
 | 0.88.0 | **Planner access for admins:** an admin opens only their own team's planner, those they have a line on, and those a system admin ticks for them on System → "Planner access for admins" (migration 084, `PUT /system/staff/{id}/planner-access`); only system admins open every planner (`planner._all_teams`) |
+| 0.88.1 | Parts orders page like Work orders: no heading or explanation line, "ⓘ Description" on the button line (status, "Order parts", each line's supply, columns); the button + panel are one shared helper, `descriptionGuide(groups, note)` in `ui.js` (Work orders uses it too) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

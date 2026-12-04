@@ -1741,6 +1741,26 @@ const NO = {
   'Rental cars': 'Leiebiler', 'Available rental cars': 'Ledige leiebiler', 'Rent out': 'Lei ut', 'Add rental car': 'Legg til leiebil',
   '+ Add rental car': '+ Legg til leiebil', 'Available': 'Ledig', 'Rented out': 'Utleid', 'Out on rental': 'Utleid',
   'Look up at Statens vegvesen': 'Slå opp hos Statens vegvesen',
+  // Parts orders: Description (0.88.1)
+  'Each line on an order': 'Hver linje på en bestilling', 'Columns': 'Kolonner',
+  'Something on it still has to be ordered from the supplier (or it has no lines yet).': 'Noe på den må fortsatt bestilles fra leverandøren (eller den har ingen linjer ennå).',
+  'Everything that wasn’t on the shelf has been ordered from the supplier.': 'Alt som ikke var på hylla, er bestilt fra leverandøren.',
+  'All the parts are here (on the shelf or arrived), ready to hand out.': 'Alle delene er her (på hylla eller kommet), klare til å leveres ut.',
+  'The parts are handed out and taken out of the stock.': 'Delene er levert ut og trukket fra lageret.',
+  'A counter sale with its invoice made. The order is locked; a credit note puts the parts back in stock and opens it again.':
+    'Et disksalg med faktura laget. Bestillingen er låst; en kreditnota legger delene tilbake på lager og åpner den igjen.',
+  'That many lines are still "To order": nobody has ordered them from the supplier yet.': 'Så mange linjer står fortsatt som «Må bestilles»: ingen har bestilt dem fra leverandøren ennå.',
+  'On the shelf. Kept for this order (reserved), so it isn’t sold to someone else.': 'På hylla. Holdt av til denne bestillingen (reservert), så den ikke selges til noen andre.',
+  'Not enough on the shelf: it must be ordered from the supplier. Parts typed in by hand start here.': 'Ikke nok på hylla: den må bestilles fra leverandøren. Deler skrevet inn for hånd starter her.',
+  'Ordered from the supplier, with the expected date if one was given.': 'Bestilt fra leverandøren, med forventet dato hvis den er oppgitt.',
+  'Came in from the supplier: added to the stock and kept for this order.': 'Kommet fra leverandøren: lagt på lager og holdt av til denne bestillingen.',
+  'Customer: the customer, or the work order when the parts belong to one (its customer is on the work order).':
+    'Kunde: kunden, eller arbeidsordren når delene hører til en (kunden står på arbeidsordren).',
+  'Lines: how many parts lines the order has.': 'Linjer: hvor mange delelinjer bestillingen har.',
+  'Total inc VAT: what the order comes to with VAT, discounts taken off.': 'Sum inkl. mva: hva bestillingen kommer på med mva, med rabatter trukket fra.',
+  'Created: the day the order was made, with its reference under it.': 'Opprettet: dagen bestillingen ble laget, med referansen under.',
+  'The status follows the lines by itself. Parts for a job are added, received and handed out on its work order.':
+    'Statusen følger linjene av seg selv. Deler til en jobb legges til, mottas og leveres ut på arbeidsordren.',
   // Planner access for admins (0.88.0)
   'Planner access for admins': 'Tilgang til planleggere for administratorer', 'Own team': 'Eget team', 'No team': 'Uten team', 'No other teams.': 'Ingen andre team.',
   'No admins (other than system admins).': 'Ingen administratorer (utenom systemadministratorer).',

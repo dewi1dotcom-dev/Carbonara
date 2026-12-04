@@ -3,7 +3,7 @@
 // admins only. Server: routers/work_orders.py.
 import {
   api, append, busy, canOpen, canSee, dateInput, debounce, fmtDate, h, listParams, listState, openDialog, osloTodayIso, pager,
-  session, showError, sortTable, timeInput, toast,
+  descriptionGuide, session, showError, sortTable, timeInput, toast,
 } from '../ui.js';
 import { carTitle, orderBadge, pickCustomer } from './customers.js';
 import { entryDialog, fmtDuration, fmtLocal } from './hours.js';
@@ -93,10 +93,10 @@ export async function workOrdersView(el) {
  *  list, with what it means and what to do. A button that folds a panel open under the toolbar. */
 export function badgeGuide() {
   const b = (cls, ...text) => h('span', { class: `badge ${cls}`.trim() }, ...text);
-  const row = (sample, text) => h('li', {}, h('span', { class: 'bg-sample' }, sample), h('span', { class: 'bg-text' }, text));
-  const group = (title, rows) => [h('h3', {}, title), h('ul', { class: 'bg-list' }, rows)];
-  // 0.86.7: a "Descriptions" button (under "+ New work order") and the panel apart, so the panel can be full width.
-  const panel = h('div', { class: 'card bg-panel no-print', hidden: true },
+  const row = (sample, text) => [sample, text];
+  const group = (title, rows) => [title, rows];
+  // 0.86.7: the button and the panel apart, so the panel can be full width; 0.88.1: drawn by ui.js descriptionGuide.
+  return descriptionGuide([
       group('Status', [
         row(woBadge('open'), 'Made, but no work has been clocked on it yet.'),
         row(woBadge('in_progress'), 'Someone has started their clock on it (set by itself when a clock starts).'),
@@ -127,14 +127,7 @@ export function badgeGuide() {
         row(h('span', {}, '2/5'), 'Tasks: how many of the work order’s tasks are ticked off.'),
         row(h('span', {}, '1 h 30 min'), 'Labour: clocked time, breaks taken off; the estimate under it.'),
       ]),
-      h('p', { class: 'muted small' }, '"Needs a look" in the list filter shows the work orders with "Follow up", "Quiet" or "Not invoiced".'));
-  const button = h('button', { class: 'btn bg-button no-print', type: 'button', 'aria-expanded': 'false' }, 'ⓘ Description');
-  button.addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    button.setAttribute('aria-expanded', String(!panel.hidden));
-    button.classList.toggle('active', !panel.hidden);
-  });
-  return { button, panel };
+    ], '"Needs a look" in the list filter shows the work orders with "Follow up", "Quiet" or "Not invoiced".');
 }
 
 function ordersTable(data, { onSort, onPage } = {}) {
