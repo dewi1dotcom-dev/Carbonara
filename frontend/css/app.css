@@ -763,6 +763,10 @@ select.kiosk-lang { width: auto; }
 .photo-view .map-large img { max-height: 75vh; width: auto; margin: 0; }
 .delivery-card { display: flex; gap: .75rem; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; }
 .delivery-main { display: flex; flex-direction: column; gap: .3rem; min-width: 0; flex: 1 1 260px; }
+/* 0.86.4: text left, map right; a narrow screen wraps the map under the text. */
+.delivery-body { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: flex-start; }
+.delivery-text { display: flex; flex-direction: column; gap: .3rem; min-width: 0; flex: 1 1 260px; }
+.delivery-body > .delivery-map { flex: 0 1 340px; min-width: 0; }
 .delivery-actions { align-self: center; }
 .delivery-reg { font-size: 1.2rem; }
 .delivery-checks { gap: .3rem; }

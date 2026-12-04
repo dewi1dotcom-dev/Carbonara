@@ -626,8 +626,19 @@ function workOrdersLine(d, rerender) {
   return parts;
 }
 
+// The text on the left and the map on the right (0.86.4, the user's request); on a narrow screen the map wraps
+// under the text (.delivery-body is a wrapping flex row).
 function deliveryDetails(d, rerender = null) {
+  const [map, ...text] = deliveryParts(d, rerender);
+  return h('div', { class: 'delivery-body' }, h('div', { class: 'delivery-text' }, text), map);
+}
+
+function deliveryParts(d, rerender) {
   return [
+    d.map_id ? h('div', { class: 'delivery-map' },
+      h('div', { class: 'small muted' }, 'Parked: ', h('span', { translate: 'no' }, optText({ name: d.map_name, name_no: d.map_name_no }))),
+      h('button', { class: 'map-btn', type: 'button', 'aria-label': 'Enlarge the map', onClick: () => openMap(d) },
+        mapWithPin(d.map_id, d.pin_x, d.pin_y))) : null,
     cardTop(d),
     h('div', { class: 'muted small' }, `Delivered ${fmtDate(d.created_at)}`,
       d.kiosk_name ? h('span', { translate: 'no' }, ` · ${d.kiosk_name}`) : null),
@@ -636,10 +647,6 @@ function deliveryDetails(d, rerender = null) {
     d.checks?.length ? h('div', { class: 'chips delivery-checks' },
       d.checks.map((c) => h('span', { class: 'badge', translate: 'no' }, optText(c)))) : null,
     d.message ? h('blockquote', { class: 'delivery-msg', translate: 'no' }, d.message) : null,
-    d.map_id ? h('div', { class: 'delivery-map' },
-      h('div', { class: 'small muted' }, 'Parked: ', h('span', { translate: 'no' }, optText({ name: d.map_name, name_no: d.map_name_no }))),
-      h('button', { class: 'map-btn', type: 'button', 'aria-label': 'Enlarge the map', onClick: () => openMap(d) },
-        mapWithPin(d.map_id, d.pin_x, d.pin_y))) : null,
   ];
 }
 
