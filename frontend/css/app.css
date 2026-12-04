@@ -767,7 +767,7 @@ select.kiosk-lang { width: auto; }
 .delivery-body { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: flex-start; }
 .delivery-text { display: flex; flex-direction: column; gap: .3rem; min-width: 0; flex: 1 1 260px; }
 .delivery-body > .delivery-map { flex: 0 1 340px; min-width: 0; }
-.delivery-actions { align-self: center; }
+.delivery-actions { align-self: flex-start; margin-top: .4rem; }   /* under the text, left (0.86.5) */
 .delivery-reg { font-size: 1.2rem; }
 .delivery-checks { gap: .3rem; }
 .delivery-msg { margin: .2rem 0; padding: .4rem .7rem; border-left: 3px solid var(--border); white-space: pre-wrap; }

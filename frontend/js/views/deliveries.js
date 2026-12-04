@@ -628,15 +628,16 @@ function workOrdersLine(d, rerender) {
 
 // The text on the left and the map on the right (0.86.4, the user's request); on a narrow screen the map wraps
 // under the text (.delivery-body is a wrapping flex row).
-function deliveryDetails(d, rerender = null) {
+// `action` (the "Received" button) goes at the bottom of the text (0.86.5, the user's request).
+function deliveryDetails(d, rerender = null, action = null) {
   const [map, ...text] = deliveryParts(d, rerender);
-  return h('div', { class: 'delivery-body' }, h('div', { class: 'delivery-text' }, text), map);
+  return h('div', { class: 'delivery-body' },
+    h('div', { class: 'delivery-text' }, text, action ? h('div', { class: 'delivery-actions' }, action) : null), map);
 }
 
 function deliveryParts(d, rerender) {
   return [
     d.map_id ? h('div', { class: 'delivery-map' },
-      h('div', { class: 'small muted' }, 'Parked: ', h('span', { translate: 'no' }, optText({ name: d.map_name, name_no: d.map_name_no }))),
       h('button', { class: 'map-btn', type: 'button', 'aria-label': 'Enlarge the map', onClick: () => openMap(d) },
         mapWithPin(d.map_id, d.pin_x, d.pin_y))) : null,
     cardTop(d),
@@ -682,8 +683,7 @@ export async function deliveriesView(el, _params = [], host = el) {
       },
     }, '✓ Received');
     return h('div', { class: 'card inner delivery-card' },
-      h('div', { class: 'delivery-main' }, deliveryDetails(d, rerender)),
-      h('div', { class: 'delivery-actions' }, receive));
+      h('div', { class: 'delivery-main' }, deliveryDetails(d, rerender, receive)));
   };
 
   const receivedRow = (d) => h('li', {},

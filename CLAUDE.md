@@ -2691,6 +2691,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.86.2 | Work order lists: customer approval in its own sortable column "Approval" (✍ Missing / ✓ Signed / –; server sort `approval` = missing, signed, not needed) instead of a badge under the status |
 | 0.86.3 | Work order lists: "Created" column (date the work order was made), sortable (server sort `created`) |
 | 0.86.4 | Customer deliveries: the map sits to the right of the delivery's text, under it on narrow screens (`.delivery-body`: text + map in a wrapping row) |
+| 0.86.5 | Customer deliveries: "✓ Received" under the text on the left; the "Parked: <map name>" line above the map removed |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
