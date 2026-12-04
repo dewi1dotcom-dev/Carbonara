@@ -2665,6 +2665,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.85.2 | Arrival inspection: fuel / charge level is "–", Below 25 %, 25 %, 50 %, 75 %, Full and nothing else (older values show as the nearest step) |
 | 0.85.3 | Rental cars: the "Rent out a car" heading is now "Available rental cars" / "Ledige leiebiler" |
 | 0.85.4 | PDI orders page: each car folds; closed it looks like a card in Cars in stock (car, reg. no., VIN, status + PDI badges, colour · spot · PDI date, photo on the right), a tap opens the order, actions and history (open cards stay open after an action) |
+| 0.85.5 | Car lists (Cars in stock, storage spots, PDI orders): the badges sit under the colour · spot line, always in the same order (`carBadges` in `vehicles.js`); wheels badge shortened to "On summer / winter wheels" (full sentence on hover); "Registered" without the Statens vegvesen status in brackets; the PDI orders page leaves out "Ready for registration and delivery" ("PDI done" says it) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

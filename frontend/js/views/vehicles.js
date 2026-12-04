@@ -67,35 +67,47 @@ export async function vehiclesView(el) {
  *  model, reg. no, VIN, notifications), the right-side photo from the arrival
  *  inspection on the right. `extra` adds text to the meta line, e.g. "In spot since …". */
 export function vehicleCard(v, extra = null) {
-  const eu = euStatus(v.eu_control_due);
-  const svc = serviceStatus(v.service);
+  // Each part its own span, so the translator sees "Spot …" / "EU-kontroll …" on their own.
   const meta = [v.color, v.location_code && `Spot ${v.location_code}`,
-    v.eu_control_due && `EU-kontroll ${fmtDate(v.eu_control_due, false)}`, extra].filter(Boolean).join(' · ');
+    v.eu_control_due && `EU-kontroll ${fmtDate(v.eu_control_due, false)}`, extra].filter(Boolean)
+    .flatMap((t, i) => (i ? [' · ', h('span', {}, t)] : [h('span', {}, t)]));
   return h('a', { class: 'card list-card car-card', href: `#/vehicles/${v.id}` },
     h('div', { class: 'car-text' },
       h('div', { class: 'list-title' }, vehicleTitle(v)),
       // Always takes its line, so the cards line up when a car has no reg. no.
       h('div', { class: 'car-reg mono' }, v.registration_number || ' '),
       h('div', { class: 'vin mono' }, v.vin),
-      h('div', { class: 'badges' },
-        pill(v.status),
-        readyBadge(v),
-        badge(regStatus(v.registered_marked_at, v.registration_status_code, v.registration_status)),
-        eu && eu.cls !== 'good' ? badge(eu, 'EU-kontroll: ') : null,
-        svc && svc.cls !== 'good' ? badge(svc) : null,
-        v.finn_code ? h('span', { class: 'badge finn' }, 'finn.no') : null,
-        v.test_drive_id ? h('span', { class: 'badge warn' }, 'On test drive') : null,
-        v.no_arrival && v.status !== 'intake' ? h('span', { class: 'badge warn' }, 'No arrival inspection') : null,
-        recallBadge(v.open_recalls),
-        tyreBadge(v.tyre_warning),
-        v.pdi_status ? h('span', { class: `badge ${v.pdi_status === 'booked' ? 'good' : 'warn'}` },
-          v.pdi_status === 'booked' ? `PDI booked ${fmtDate(v.pdi_at)}` : v.pdi_status === 'sent' ? 'PDI ordered' : 'PDI not sent') : null),
-      meta ? h('div', { class: 'list-meta' }, meta) : null),
+      meta.length ? h('div', { class: 'list-meta' }, meta) : null,
+      carBadges(v)),
     h('div', { class: 'car-photo' },
       v.right_photo_id
         ? h('img', { src: photoUrl(v.right_photo_id), alt: '', loading: 'lazy' })
         : v.ad_photo_id ? h('img', { src: `/api/vehicle-photos/${v.ad_photo_id}/thumb`, alt: '', loading: 'lazy' }) // the car's own photo (0.45.0)
         : h('span', { class: 'car-photo-none muted small' }, 'No photo')));
+}
+
+/** The badges under a car in a list, always in this order (0.85.5, the user's rule; Cars in stock, storage spots
+ *  and the PDI orders page): where it is, ready, registration, PDI, EU-kontroll, service, test drive, no arrival
+ *  inspection, recall, wheels, finn.no. `pdi` replaces the PDI badge (the PDI orders page shows its order's status). */
+export function carBadges(v, { pdi } = {}) {
+  const eu = euStatus(v.eu_control_due);
+  const svc = serviceStatus(v.service);
+  const pdiBadge = pdi !== undefined ? pdi
+    : v.pdi_status ? h('span', { class: `badge ${v.pdi_status === 'booked' ? 'good' : 'warn'}` },
+      v.pdi_status === 'booked' ? `PDI booked ${fmtDate(v.pdi_at)}` : v.pdi_status === 'sent' ? 'PDI ordered' : 'PDI not sent')
+      : null;
+  return h('div', { class: 'badges car-badges' },
+    pill(v.status),
+    readyBadge(v),
+    badge(regStatus(v.registered_marked_at, v.registration_status_code, v.registration_status)),
+    pdiBadge,
+    eu && eu.cls !== 'good' ? badge(eu, 'EU-kontroll: ') : null,
+    svc && svc.cls !== 'good' ? badge(svc) : null,
+    v.test_drive_id ? h('span', { class: 'badge warn' }, 'On test drive') : null,
+    v.no_arrival && v.status !== 'intake' ? h('span', { class: 'badge warn' }, 'No arrival inspection') : null,
+    recallBadge(v.open_recalls),
+    tyreBadge(v.tyre_warning),
+    v.finn_code ? h('span', { class: 'badge finn' }, 'finn.no') : null);
 }
 
 export const EVENT_LABELS = {

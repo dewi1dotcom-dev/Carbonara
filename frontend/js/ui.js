@@ -348,9 +348,11 @@ export function tyreText(w) {
   return `Winter wheels – studded tyre season ended ${d}`;
 }
 
-/** Red / amber badge for summer wheels, a plain (neutral) one for winter wheels after the season. */
+/** Red / amber badge for summer wheels, a plain (neutral) one for winter wheels after the season.
+ *  Short (0.85.5, the user's rule): "On summer wheels" / "On winter wheels"; the full sentence on hover. */
 export const tyreBadge = (w) => (w
-  ? h('span', { class: `badge ${w.level === 'info' ? '' : w.level}`.trim() }, tyreText(w)) : null);
+  ? h('span', { class: `badge ${w.level === 'info' ? '' : w.level}`.trim(), title: tyreText(w) },
+    String(w.kind).startsWith('summer') ? 'On summer wheels' : 'On winter wheels') : null);
 
 /** "Not recorded / Summer wheels / Winter wheels"; onChange gets 'summer', 'winter' or null. */
 export function wheelsSelect(value, onChange, attrs = {}) {
@@ -367,7 +369,7 @@ export function regStatus(markedAt, code, name) {
   if (!markedAt) return { cls: 'warn', text: 'Not registered' };
   if (!code) return { cls: '', text: 'Registered · awaiting data' };
   if (code === 'REGISTRERT') {
-    return { cls: 'good', text: name && name !== 'Registrert' ? `Registered (${name})` : 'Registered' };
+    return { cls: 'good', text: 'Registered' }; // 0.85.5: no "(Påregistrert)" etc. (the user's rule)
   }
   return { cls: 'bad', text: name || code };
 }

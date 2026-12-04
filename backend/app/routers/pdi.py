@@ -512,7 +512,12 @@ def pdi_orders_page(conn=Depends(get_conn)):
     site. Car details, the right-side photo, the order and the car's history.
     No documents."""
     rows = conn.execute(
-        ORDER_SELECT.replace("SELECT o.*,", f"SELECT o.*, {RIGHT_PHOTO_SQL},", 1) + """
+        # 0.85.5: the registry status, EU-kontroll and finn.no code too, so the badges match Cars in stock.
+        ORDER_SELECT.replace("SELECT o.*,", f"""SELECT o.*, {RIGHT_PHOTO_SQL}, v.finn_code,
+           r.registration_status, r.eu_control_due,
+           r.data -> 'registrering' -> 'registreringsstatus' ->> 'kodeVerdi' AS registration_status_code,""", 1)
+        .replace("JOIN vehicles v ON v.id = o.vehicle_id",
+                 "JOIN vehicles v ON v.id = o.vehicle_id\n      LEFT JOIN vehicle_registry r ON r.vehicle_id = v.id", 1) + """
          WHERE v.deleted_at IS NULL
            AND o.id = (SELECT o2.id FROM pdi_orders o2 WHERE o2.vehicle_id = v.id AND o2.status <> 'cancelled'
                         ORDER BY (o2.status <> 'done') DESC, o2.created_at DESC LIMIT 1)

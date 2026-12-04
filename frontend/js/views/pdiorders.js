@@ -3,11 +3,11 @@
 // the order, the PDI date (confirm / change, expected completion) and the car's history.
 // No documents (contracts hold personal data; the server leaves their events out too).
 import {
-  api, append, busy, canSee, CONDITION, fmtDate, fmtKm, h, openDialog, photoUrl, pill, session, showError, toast, tyreBadge, vehicleTitle, viewPhoto, WHEELS,
+  api, append, busy, canSee, CONDITION, fmtDate, fmtKm, h, openDialog, photoUrl, session, showError, toast, vehicleTitle, viewPhoto, WHEELS,
 } from '../ui.js';
 import { bookingDialog, confirmDate, confirmedText, itemsList, prepPlannerLine, STATUS_CLS, STATUS_TEXT, workOrderLine } from './pdi.js';
 import { doneDialog, sheetActions } from './pdisheet.js';
-import { EVENT_LABELS, eventDetail } from './vehicles.js';
+import { carBadges, EVENT_LABELS, eventDetail } from './vehicles.js';
 
 // host: the page's real container (a redraw renders into a fresh div, then moves it into host).
 export async function pdiOrdersView(el, _params = [], host = el) {
@@ -111,13 +111,12 @@ function orderCard(o, opts, rerender) {
         h('div', { class: 'list-title' }, vehicleTitle(o)),
         h('div', { class: 'car-reg mono' }, o.registration_number || 'No reg. no yet'),
         h('div', { class: 'vin mono' }, o.vin),
-        h('div', { class: 'badges' },
-          pill(o.vehicle_status),
-          h('span', { class: `badge ${STATUS_CLS[o.status]}` }, STATUS_TEXT[o.status]),
-          o.registered_marked_at ? h('span', { class: 'badge good' }, 'Registered') : h('span', { class: 'badge' }, 'Not registered yet'),
-          (o.open_recalls || []).length ? h('span', { class: 'badge warn' }, 'Open recall') : null,
-          tyreBadge(o.tyre_warning)),
-        meta.length ? h('div', { class: 'list-meta' }, meta) : null),
+        meta.length ? h('div', { class: 'list-meta' }, meta) : null,
+        // The same badges in the same order as Cars in stock; the PDI badge is this order's status.
+        carBadges({
+          ...o, id: o.vehicle_id, status: o.vehicle_status, open_recalls: (o.open_recalls || []).length,
+          ready_for_delivery: false, // "PDI done" says it already (the user's rule: plain and simple)
+        }, { pdi: h('span', { class: `badge ${STATUS_CLS[o.status]}` }, STATUS_TEXT[o.status]) })),
       h('div', { class: 'car-photo' },
         o.right_photo_id
           ? h('img', { src: photoUrl(o.right_photo_id), alt: '', loading: 'lazy' })

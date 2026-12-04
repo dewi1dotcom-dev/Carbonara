@@ -1209,7 +1209,7 @@ const NO = {
   'Nobody has opened the licence photo.': 'Ingen har åpnet førerkortbildet.', 'Opened licence photo': 'Åpnet førerkortbilde', 'Deleted customer details': 'Slettet kundeopplysninger',
   'On test drive': 'På prøvekjøring', 'Go to Test drive': 'Gå til Prøvekjøring', '🔒 Privacy notice for customers': '🔒 Personvernerklæring for kunder', '🖨 Print': '🖨 Skriv ut',
   'The customer privacy notice has no contact details yet. A system admin can add them on the System page → Company.': 'Personvernerklæringen mangler kontaktinformasjon. En systemadministrator kan legge den inn under System → Firma.',
-  'Winter wheels': 'Vinterhjul', 'Summer wheels': 'Sommerhjul', 'Charging cable': 'Ladekabel', 'Floor mats': 'Gulvmatter', 'Cargo cover / parcel shelf': 'Bagasjeromstrekk / hattehylle',
+  'Winter wheels': 'Vinterhjul', 'Summer wheels': 'Sommerhjul', 'On summer wheels': 'På sommerhjul', 'On winter wheels': 'På vinterhjul', 'Charging cable': 'Ladekabel', 'Floor mats': 'Gulvmatter', 'Cargo cover / parcel shelf': 'Bagasjeromstrekk / hattehylle',
   // trade plates
   'Trade plates': 'Prøvekjennemerker', 'No trade plates': 'Ingen prøvekjennemerker', 'No trade plates yet.': 'Ingen prøvekjennemerker ennå.',
   'No trade plates yet. An administrator can add them under Settings → Trade plates.': 'Ingen prøvekjennemerker ennå. En administrator kan legge dem til under Innstillinger → Prøvekjennemerker.',
