@@ -218,6 +218,36 @@ CAR_SORT = {
 }
 
 
+def possible_duplicates(conn, f: dict, exclude: Optional[int] = None) -> list[dict]:
+    """Customers that may be the same as f (0.86.1, the user's request): the same phone (last 8 digits, so +47 counts),
+    e-mail, org. no. or name (case and spaces ignored). A warning only: two people can share a name, a family a phone."""
+    phone = re.sub(r"\D", "", f.get("phone") or "")[-8:] or None
+    name = " ".join((f.get("name") or "").split()).lower() or None
+    rows = conn.execute(
+        """SELECT id, customer_no, name, kind, phone, email, org_no, city FROM customers
+            WHERE id <> %(ex)s AND (
+                  (%(phone)s::text IS NOT NULL AND right(regexp_replace(coalesce(phone, ''), '\\D', '', 'g'), 8) = %(phone)s)
+               OR (%(email)s::text IS NOT NULL AND lower(email) = lower(%(email)s))
+               OR (%(org)s::text IS NOT NULL AND org_no = %(org)s)
+               OR (%(name)s::text IS NOT NULL AND lower(regexp_replace(name, '\\s+', ' ', 'g')) = %(name)s))
+            ORDER BY customer_no LIMIT 10""",
+        {"ex": exclude or 0, "phone": phone, "email": f.get("email"), "org": f.get("org_no"), "name": name}).fetchall()
+    for r in rows:
+        r["reasons"] = [k for k, same in (
+            ("phone", phone and re.sub(r"\D", "", r["phone"] or "")[-8:] == phone),
+            ("email", f.get("email") and (r["email"] or "").lower() == f["email"].lower()),
+            ("org_no", f.get("org_no") and r["org_no"] == f["org_no"]),
+            ("name", name and " ".join((r["name"] or "").split()).lower() == name)) if same]
+    return rows
+
+
+@router.post("/customers/duplicates")
+def check_duplicates(body: CustomerIn, exclude: Optional[int] = None, conn=Depends(get_conn),
+                     _staff=Depends(require_register)):
+    """Before a customer is added (or saved): customers that look like the same one. The form warns, never blocks."""
+    return possible_duplicates(conn, _customer_fields(body), exclude)
+
+
 @router.post("/customers", status_code=201)
 def add_customer(body: CustomerIn, conn=Depends(get_conn), staff=Depends(require_register)):
     return create_customer(conn, _customer_fields(body), staff["id"])

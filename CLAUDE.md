@@ -1546,6 +1546,9 @@ customers deleted after `retention_years`, and modules + another company + conse
   (automatic: max + 1, at least System → Customer register → "First customer number" `customer_number_start`, advisory
   lock), private (first + last name) or company (company name, 9-digit org. no.), phone (`clean_phone`), e-mail, address,
   postal code, city, note. `customers.name` = display name. Delete (admins) = for good, not with open orders.
+  **Possible duplicates (0.86.1):** before a customer is added or saved, `POST /customers/duplicates` (`possible_duplicates`:
+  same phone by its last 8 digits, e-mail, org. no. or name ignoring case / spaces) lists matches in the form with "Use this
+  customer" (new only); "Add anyway" / "Save anyway" saves. A warning, never a block. No merge of existing duplicates yet.
 - **Customer cars** (`customer_cars`, `#/customer-cars/:id`): **kept apart from `vehicles`**. Reg. no., VIN (unique),
   make / model / year / colour / fuel / first registered (Statens vegvesen lookup via `rentals.registry_values`: the first field takes a reg. no. **or a 17-character VIN** (0.58.4), an empty one looks up the VIN field; a VIN typed there moves to the VIN field).
   **Statens vegvesen dates (0.59.0, the user's request; not changeable):** first registered (also out of the car form since 0.59.1; overwritten by each lookup), first registered in Norway ("Imported" when it
@@ -2684,6 +2687,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.85.8 | Customers page: no "Customers" heading (the top menu says it) and no explanation line under the tabs; a pinned note on a page without a heading takes the top menu item's name |
 | 0.85.9 | Customers page: the "Customer register of …" line removed; "Privacy notice" is a link centred at the bottom of the page, above the version |
 | 0.86.0 | **The VIN never changes:** a saved VIN is read-only everywhere (customer register and rental car forms too, refused by the server); a VIN typed wrong is fixed with "Correct VIN": type the registration number, Carbonara takes the VIN Statens vegvesen has for it (only registered cars, the car's own reg. no., at most 3 characters different), logged in the history |
+| 0.86.1 | **Duplicate customers:** "Add customer" (and Save on an edit) first looks for customers with the same phone, e-mail, org. no. or name (`POST /customers/duplicates`, `possible_duplicates`) and lists them with "Use this customer"; "Add anyway" / "Save anyway" saves (a warning, never a block) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

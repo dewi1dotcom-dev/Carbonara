@@ -207,11 +207,46 @@ function discountSummary(c) {
 export function customerForm(c, done) {
   const f = customerFields(c || {}, { discounts: true });
   const ok = h('button', { class: 'btn primary', type: 'submit' }, c ? 'Save' : 'Add customer');
-  const form = h('form', {}, f.el, h('div', { class: 'actions' }, ok));
+  // Possible duplicates (0.86.1, the user's request): same phone, e-mail, org. no. or name. A warning, never a block
+  // (two people can share a name, a family a phone): the second press saves anyway.
+  const dupSlot = h('div');
+  let checkedFor = null;   // the form's values the warning was shown for
+  const showDuplicates = (dups) => {
+    const why = { phone: 'same phone', email: 'same e-mail', org_no: 'same org. no.', name: 'same name' };
+    dupSlot.replaceChildren(h('div', { class: 'notice warn' },
+      h('strong', {}, c ? 'Another customer looks like the same one:' : 'This customer may already be in the register:'),
+      h('ul', { class: 'rows' }, dups.map((d) => h('li', {},
+        h('span', {},
+          h('a', { href: `#/customers/${d.id}`, translate: 'no', onClick: () => close() }, d.name), ' ',
+          h('span', { class: 'muted' }, `(${d.customer_no})`),
+          h('span', { class: 'muted small block', translate: 'no' }, [d.phone, d.email, d.city].filter(Boolean).join(' · ')),
+          // each reason its own span, so each is translated
+          h('span', { class: 'small block' }, d.reasons.flatMap((r, i) => (i ? [', ', h('span', {}, why[r])] : [h('span', {}, why[r])])))),
+        // A new customer from a picker (work order, transfer …): take the one that is there instead.
+        c ? null : h('button', { class: 'btn small', type: 'button', onClick: async () => { close(); await done(d); } },
+          'Use this customer')))),
+      h('p', { class: 'small' }, c ? 'Press "Save anyway" if it is not the same customer.'
+        : 'Press "Add anyway" if it is a different customer.')));
+    // After busy() has put the old label back.
+    setTimeout(() => { ok.textContent = c ? 'Save anyway' : 'Add anyway'; }, 0);
+  };
+  const form = h('form', {}, f.el, dupSlot, h('div', { class: 'actions' }, ok));
+  form.addEventListener('input', () => {   // changed after the warning: check again on the next press
+    if (!checkedFor) return;
+    checkedFor = null;
+    dupSlot.replaceChildren();
+    ok.textContent = c ? 'Save' : 'Add customer';
+  });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     busy(ok, async () => {
-      const saved = c ? await api.put(`/customers/${c.id}`, f.read()) : await api.post('/customers', f.read());
+      const body = f.read();
+      const key = JSON.stringify(body);
+      if (key !== checkedFor) {   // not shown yet for these values: look first
+        const dups = await api.post(`/customers/duplicates${c ? `?exclude=${c.id}` : ''}`, body);
+        if (dups.length) { checkedFor = key; showDuplicates(dups); return; }
+      }
+      const saved = c ? await api.put(`/customers/${c.id}`, body) : await api.post('/customers', body);
       close();
       toast(c ? 'Customer saved' : `Customer ${saved.customer_no} added`, 'success');
       await done(saved);
