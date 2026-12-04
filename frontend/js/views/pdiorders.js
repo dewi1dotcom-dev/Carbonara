@@ -102,8 +102,8 @@ function orderCard(o, opts, rerender) {
 
   // Folded like a card in Cars in stock (0.85.4, the user's request): the summary is the car with the
   // PDI status; a tap opens the order, actions and history. Open cards stay open across redraws.
-  // Each part its own span, so the translator sees "Spot …" / "PDI date …" on their own.
-  const meta = [o.color, o.location_code && `Spot ${o.location_code}`, o.pdi_at && `PDI date ${fmtDate(o.pdi_at)}`]
+  // Each part its own span, so the translator sees "Spot …" / "PDI …" on their own.
+  const meta = [o.color, o.location_code && `Spot ${o.location_code}`, o.pdi_at && `PDI ${fmtDate(o.pdi_at)}`]
     .filter(Boolean).flatMap((t, i) => (i ? [' · ', h('span', {}, t)] : [h('span', {}, t)]));
   const card = h('details', { class: 'card po-card', id: `po-car-${o.vehicle_id}`, open: openCards.has(o.vehicle_id) },
     h('summary', { class: 'po-summary' },

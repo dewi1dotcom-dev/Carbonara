@@ -2666,6 +2666,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.85.3 | Rental cars: the "Rent out a car" heading is now "Available rental cars" / "Ledige leiebiler" |
 | 0.85.4 | PDI orders page: each car folds; closed it looks like a card in Cars in stock (car, reg. no., VIN, status + PDI badges, colour · spot · PDI date, photo on the right), a tap opens the order, actions and history (open cards stay open after an action) |
 | 0.85.5 | Car lists (Cars in stock, storage spots, PDI orders): the badges sit under the colour · spot line, always in the same order (`carBadges` in `vehicles.js`); wheels badge shortened to "On summer / winter wheels" (full sentence on hover); "Registered" without the Statens vegvesen status in brackets; the PDI orders page leaves out "Ready for registration and delivery" ("PDI done" says it) |
+| 0.85.6 | Car list badges: a booked PDI reads "PDI 04.12.2026 12:00" / "Klargjøring …", EU-kontroll soon reads "PKK deadline 09.12.2026" / "PKK-frist …" (days left on hover), and the EU-kontroll date leaves the colour · spot line while that badge shows |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

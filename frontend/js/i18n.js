@@ -2210,7 +2210,7 @@ const NO_PATTERNS = [
   ['EU-kontroll {}', 'EU-kontroll {1}'], ['EU-kontroll due {}', 'EU-kontroll frist {1}'], ['due {}', 'frist {1}'], ['due {} (in {n} d)', 'frist {1} (om {2} d)'],
   ['last {} at {}', 'sist {1} ved {2}'], ['last {}', 'sist {1}'], ['Previous service: {} at {}.', 'Forrige service: {1} ved {2}.'], ['Previous service: {}.', 'Forrige service: {1}.'],
   ['{} min', '{1} min'], ['{n} h {n} min', '{1} t {2} min'], ['{n} d {n} h', '{1} d {2} t'],
-  ['Spot {}', 'Plass {1}'], ['PDI date {}', 'Bilklargjøring {1}'], ['spot {}', 'plass {1}'], ['{} since {}', '{1} siden {2}'], ['since {}', 'siden {1}'], ['In spot since {}', 'På plassen siden {1}'],
+  ['Spot {}', 'Plass {1}'], ['PDI {n}.{n} {n}:{n}', 'Klargjøring {1}.{2} {3}:{4}'], ['PDI {n}.{n}', 'Klargjøring {1}.{2}'], ['PKK deadline {n}.{n}', 'PKK-frist {1}.{2}'], ['spot {}', 'plass {1}'], ['{} since {}', '{1} siden {2}'], ['since {}', 'siden {1}'], ['In spot since {}', 'På plassen siden {1}'],
   ['Out since {} ({})', 'Ute siden {1} ({2})'], ['Started {}', 'Startet {1}'], ['started {}', 'startet {1}'], ['Stored {}', 'Lagret {1}'],
   ['{n}/4 photos', '{1}/4 bilder'], ['{n} damage', '{1} skade'], ['{n} damages', '{1} skader'], ['{n} damage(s)', '{1} skade(r)'], ['{}, {n} damage(s)', '{1}, {2} skade(r)'],
   ['Arrival inspection · {} · started {}', 'Mottakskontroll · {1} · startet {2}'], ['Arrival inspection · no inspector · started {}', 'Mottakskontroll · ingen kontrollør · startet {1}'],

@@ -66,10 +66,13 @@ export async function vehiclesView(el) {
 /** One car in a list (vehicle list, storage spot). Text on the left (make and
  *  model, reg. no, VIN, notifications), the right-side photo from the arrival
  *  inspection on the right. `extra` adds text to the meta line, e.g. "In spot since …". */
+/** EU-kontroll is amber / red: then the date is in the badge, not on the colour · spot line. */
+const euSoon = (v) => { const eu = euStatus(v.eu_control_due); return !!eu && eu.cls !== 'good'; };
+
 export function vehicleCard(v, extra = null) {
   // Each part its own span, so the translator sees "Spot …" / "EU-kontroll …" on their own.
   const meta = [v.color, v.location_code && `Spot ${v.location_code}`,
-    v.eu_control_due && `EU-kontroll ${fmtDate(v.eu_control_due, false)}`, extra].filter(Boolean)
+    v.eu_control_due && !euSoon(v) && `EU-kontroll ${fmtDate(v.eu_control_due, false)}`, extra].filter(Boolean)
     .flatMap((t, i) => (i ? [' · ', h('span', {}, t)] : [h('span', {}, t)]));
   return h('a', { class: 'card list-card car-card', href: `#/vehicles/${v.id}` },
     h('div', { class: 'car-text' },
@@ -94,14 +97,15 @@ export function carBadges(v, { pdi } = {}) {
   const svc = serviceStatus(v.service);
   const pdiBadge = pdi !== undefined ? pdi
     : v.pdi_status ? h('span', { class: `badge ${v.pdi_status === 'booked' ? 'good' : 'warn'}` },
-      v.pdi_status === 'booked' ? `PDI booked ${fmtDate(v.pdi_at)}` : v.pdi_status === 'sent' ? 'PDI ordered' : 'PDI not sent')
+      v.pdi_status === 'booked' ? `PDI ${fmtDate(v.pdi_at)}` : v.pdi_status === 'sent' ? 'PDI ordered' : 'PDI not sent')
       : null;
   return h('div', { class: 'badges car-badges' },
     pill(v.status),
     readyBadge(v),
     badge(regStatus(v.registered_marked_at, v.registration_status_code, v.registration_status)),
     pdiBadge,
-    eu && eu.cls !== 'good' ? badge(eu, 'EU-kontroll: ') : null,
+    // 0.85.6 (the user's wording): "PKK deadline <date>" / "PKK-frist <date>"; how many days on hover.
+    euSoon(v) ? h('span', { class: `badge ${eu.cls}`, title: `EU-kontroll: ${eu.text}` }, `PKK deadline ${fmtDate(v.eu_control_due, false)}`) : null,
     svc && svc.cls !== 'good' ? badge(svc) : null,
     v.test_drive_id ? h('span', { class: 'badge warn' }, 'On test drive') : null,
     v.no_arrival && v.status !== 'intake' ? h('span', { class: 'badge warn' }, 'No arrival inspection') : null,
