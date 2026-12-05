@@ -1228,6 +1228,10 @@ body.planner-full .pl-page-head h1 { font-size: 1.3rem; margin: 0; }
 .follow-up-card .card-head p { margin: 0; }
 .follow-up-card.due { border-left: 4px solid var(--bad); }
 .follow-up-card .field .small { display: block; margin-top: .3rem; }
+/* 0.88.6: the date field and Save on one line, Save at the right */
+.follow-date-row { display: flex; gap: .5rem; align-items: stretch; }
+.follow-date-row .dt-field { flex: 1; min-width: 0; }
+.follow-date-row .btn { flex: 0 0 auto; }
 
 /* HSE (0.68.0) */
 .hms-tabs { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }

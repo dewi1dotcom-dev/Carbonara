@@ -203,23 +203,16 @@ export function followUpCard(o, editable, rerender) {
     await rerender();
   });
   save.addEventListener('click', () => send());
-  const inWeeks = (n) => {
-    const d = new Date(`${osloTodayIso()}T12:00:00Z`);
-    d.setUTCDate(d.getUTCDate() + 7 * n);
-    return d.toISOString().slice(0, 10);
-  };
-  const quick = [1, 2, 4].map((n) => h('button', { class: 'link small', type: 'button', onClick: () => { when.value = inWeeks(n); send(when.value); } },
-    n === 1 ? 'In 1 week' : `In ${n} weeks`));
+  // 0.88.6 (the user's request): no "In 1 / 2 / 4 weeks" links and no explanation line; Save on the date's line.
   const clear = o.follow_up_on ? h('button', { class: 'link small danger', type: 'button', onClick: () => { when.value = ''; send(''); } }, 'No date') : null;
   return foldCard('follow', `follow-up-card no-print${o.follow_up_due ? ' due' : ''}`, summary,
     facts,
     h('div', { class: 'grid' },
       h('div', { class: 'field' }, h('label', {}, 'Waiting for'), why, auto),
       h('div', { class: 'field' }, h('label', {}, 'Note'), note),
-      h('div', { class: 'field' }, h('label', {}, 'Look again on'), when,
-        h('span', { class: 'small' }, quick.map((q, i) => [i ? ' · ' : '', q]), clear ? [' · ', clear] : null))),
-    h('div', { class: 'actions left' }, save,
-      h('span', { class: 'muted small' }, 'On that day it is on Today, and whoever made the work order gets a notification.')));
+      h('div', { class: 'field' }, h('label', {}, 'Look again on'),
+        h('div', { class: 'follow-date-row' }, when, save),
+        clear ? h('span', { class: 'small' }, clear) : null)));
 }
 
 /** The customer's approval (0.67.0): needed for warranty / recall job types or when ticked; signed on the kiosk (sent

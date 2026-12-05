@@ -1818,7 +1818,8 @@ that are forgotten usually pile up"; the user's choices: quiet limits adjustable
 order's creator and to selected team members):
 - **Per open work order** ("Waiting and follow-up" card on the work order page, `followUpCard`; `PUT /work-orders/{id}/follow-up`,
   event `follow_up` with the reason and date, never the note): **Waiting for** customer / car / approval / parts / other
-  (+ a short note), and **Look again on** (date; quick In 1 / 2 / 4 weeks, No date). Without a chosen reason it shows
+  (+ a short note), and **Look again on** (date with Save beside it, "No date" when one is set; the In 1 / 2 / 4 weeks links and the
+  explanation line were removed in 0.88.6, the user's request). Without a chosen reason it shows
   what Carbonara knows ("Now: Waiting for parts" while parts haven't arrived, "Planned" with a time). The card also
   shows "Open n d · last activity …".
 - **Last activity** (`LAST_ACTIVITY_SQL` in `WO_SELECT`): the latest of created / updated, a history entry, the clock,
@@ -2704,6 +2705,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.88.3 | Parts orders search finds part numbers (spaces / dashes ignored) and part names on the orders' lines; the matching lines are shown under the order number (`LINE_MATCH_SQL`, `matching_lines`) |
 | 0.88.4 | Cars in stock: "ⓘ Description" next to "+ New arrival" explains where the car is (status) and every badge on the car cards, in `carBadges` order (`carsGuide` in `vehicles.js`; keep it in step when a badge is added) |
 | 0.88.5 | Fix: toasts (warnings / "Saved") were drawn under an open dialog's dark backdrop. The toast box is a popover now (`toastBox` in `ui.js`), shown again for each toast so it is the topmost layer; without popover support it moves into the open dialog. Error / success toasts have white text (was dark on red in the dark theme) |
+| 0.88.6 | Work order "Waiting and follow-up": Save sits to the right of the "Look again on" date (`.follow-date-row`); the "In 1 / 2 / 4 weeks" links and the line "On that day it is on Today …" removed |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate
