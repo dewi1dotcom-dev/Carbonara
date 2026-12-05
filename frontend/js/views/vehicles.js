@@ -10,7 +10,7 @@ import { recallBadge, recallsCard, recallsOn } from './recalls.js';
 import { batteryCard, storageCard } from './storagecare.js';
 import { workOrdersCard } from './workorders.js';
 import {
-  api, append, badge, busy, canOpen, canSee, CONDITION, session, dateInput, osloTodayIso, duplicateNotice, finnLink, finnUrl, serviceStatus, debounce, euStatus, fmtDate, fmtKm, FUEL_TYPES, h, openDialog, photoUrl, pill,
+  api, append, badge, busy, canOpen, canSee, CONDITION, session, dateInput, descriptionGuide, osloTodayIso, duplicateNotice, finnLink, finnUrl, serviceStatus, debounce, euStatus, fmtDate, fmtKm, FUEL_TYPES, h, openDialog, photoUrl, pill,
   readyBadge, regStatus, showError, spotLabel, STATUS,
   toast, tyreBadge, vehicleTitle, viewPhoto, vinCorrectionDialog, WHEELS, wheelsSelect,
 } from '../ui.js';
@@ -49,18 +49,52 @@ export async function vehiclesView(el) {
   statusSel.addEventListener('change', load);
   conditionSel.addEventListener('change', load);
 
-  el.append(
+  const guide = carsGuide();
+  append(el,
     h('div', { class: 'page-head' },
       h('div', {}, h('h1', {}, 'Cars in stock'),
         h('a', { href: '#/vehicles/deleted', class: 'small' }, '🗑 Recently deleted'), ' · ',
         h('a', { href: '#/prices', class: 'small' }, '💰 Price overview'),
         marketOn() ? [' · ', h('a', { href: '#/market', class: 'small' }, '📈 Market prices')] : null),
-      // Same as on Today / Arrivals (a smoother workflow); only for teams that can open the arrival inspection.
-      canOpen('#/intake') ? h('a', { class: 'btn primary big', href: '#/intake' }, '+ New arrival') : null),
+      h('div', { class: 'row-actions' },
+        guide.button,
+        // Same as on Today / Arrivals (a smoother workflow); only for teams that can open the arrival inspection.
+        canOpen('#/intake') ? h('a', { class: 'btn primary big', href: '#/intake' }, '+ New arrival') : null)),
+    guide.panel,
     h('div', { class: 'toolbar' }, search, statusSel, conditionSel),
     count,
     results);
   await load();
+}
+
+/** "ⓘ Description" on Cars in stock (0.88.4, the user's request; like Work orders): what each car card shows and every
+ *  badge `carBadges` can give, in the same order. Keep it in step when a badge is added. */
+function carsGuide() {
+  const b = (cls, text) => h('span', { class: `badge ${cls}`.trim() }, text);
+  const rows = (list) => list.filter((r) => r[0]);
+  return descriptionGuide([
+    ['Where the car is', [
+      [pill('intake'), 'The arrival inspection has been started but isn’t completed yet.'],
+      [pill('in_storage'), 'On a storage spot here (the spot is on the line above the badges).'],
+      [pill('off_site'), 'Not on the lot: delivered, or added from its finn.no ad before it arrived. Storage checks, 12V charging, recall checks and warnings stop.'],
+    ]],
+    ['Badges', rows([
+      [b('good', '✓ Ready for registration and delivery'), 'The PDI is done and the car is still here.'],
+      [b('good', 'Registered'), 'Marked as registered in Norway; the details come from Statens vegvesen.'],
+      [b('', 'Registered · awaiting data'), 'Marked as registered, but Statens vegvesen hasn’t answered yet.'],
+      [b('warn', 'Not registered'), 'Not marked as registered yet (normal for factory-new cars before delivery).'],
+      [b('good', 'PDI 10.12.2026 10:00'), 'A PDI is booked at that time.'],
+      [b('warn', 'PDI ordered'), 'A PDI is ordered, but has no date yet.'],
+      [b('warn', 'PDI not sent'), 'A PDI order is made but not sent to the workshop yet.'],
+      [b('warn', 'PKK deadline 20.01.2027'), 'EU-kontroll is due within 60 days (red from the day before). Days left on hover.'],
+      [b('warn', 'Service due in 20 days'), 'The yearly service is due within a month, or less than a month overdue (red after that).'],
+      [b('warn', 'On test drive'), 'Out on a test drive now.'],
+      [b('warn', 'No arrival inspection'), 'The car has never had an arrival inspection (e.g. added from its finn.no ad).'],
+      [recallBadge(1), 'The car has a recall or campaign that isn’t done.'],
+      [b('warn', 'On summer wheels'), 'On summer wheels with the studded tyre season close (amber) or started (red). Without colour: on winter wheels after the season. Dates on hover.'],
+      [b('finn', 'finn.no'), 'The car is linked to its ad on finn.no.'],
+    ])],
+  ], 'Badges only show when there is something to say. Tap a car to open its page.');
 }
 
 /** One car in a list (vehicle list, storage spot). Text on the left (make and

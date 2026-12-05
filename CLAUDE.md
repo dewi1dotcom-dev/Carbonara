@@ -2702,6 +2702,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.88.1 | Parts orders page like Work orders: no heading or explanation line, "ⓘ Description" on the button line (status, "Order parts", each line's supply, columns); the button + panel are one shared helper, `descriptionGuide(groups, note)` in `ui.js` (Work orders uses it too) |
 | 0.88.2 | Parts orders list: the work order in its own sortable "Work order" column (linked; server sort `work_order`); the Customer column shows the work order's customer when the parts order has none (`work_order_customer_name` in `ORDERS_SELECT`); the search also finds the work order number and its customer |
 | 0.88.3 | Parts orders search finds part numbers (spaces / dashes ignored) and part names on the orders' lines; the matching lines are shown under the order number (`LINE_MATCH_SQL`, `matching_lines`) |
+| 0.88.4 | Cars in stock: "ⓘ Description" next to "+ New arrival" explains where the car is (status) and every badge on the car cards, in `carBadges` order (`carsGuide` in `vehicles.js`; keep it in step when a badge is added) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

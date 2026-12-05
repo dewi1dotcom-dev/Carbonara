@@ -1765,6 +1765,30 @@ const NO = {
   'Created: the day the order was made, with its reference under it.': 'Opprettet: dagen bestillingen ble laget, med referansen under.',
   'The status follows the lines by itself. Parts for a job are added, received and handed out on its work order.':
     'Statusen følger linjene av seg selv. Deler til en jobb legges til, mottas og leveres ut på arbeidsordren.',
+  // Cars in stock: Description (0.88.4)
+  'Where the car is': 'Hvor bilen er', 'Badges': 'Merker',
+  'The arrival inspection has been started but isn’t completed yet.': 'Mottakskontrollen er startet, men ikke fullført ennå.',
+  'On a storage spot here (the spot is on the line above the badges).': 'På en lagerplass her (plassen står på linjen over merkene).',
+  'Not on the lot: delivered, or added from its finn.no ad before it arrived. Storage checks, 12V charging, recall checks and warnings stop.':
+    'Ikke på tomta: levert, eller lagt inn fra finn.no-annonsen før den kom. Lagerkontroller, 12V-lading, kontroll av tilbakekallinger og varsler stopper.',
+  'The PDI is done and the car is still here.': 'Bilklargjøringen er utført, og bilen er fortsatt her.',
+  'Marked as registered in Norway; the details come from Statens vegvesen.': 'Merket som registrert i Norge; opplysningene kommer fra Statens vegvesen.',
+  'Marked as registered, but Statens vegvesen hasn’t answered yet.': 'Merket som registrert, men Statens vegvesen har ikke svart ennå.',
+  'Not marked as registered yet (normal for factory-new cars before delivery).': 'Ikke merket som registrert ennå (vanlig for fabrikknye biler før levering).',
+  'A PDI is booked at that time.': 'En bilklargjøring er booket til det tidspunktet.',
+  'A PDI is ordered, but has no date yet.': 'En bilklargjøring er bestilt, men har ingen dato ennå.',
+  'A PDI order is made but not sent to the workshop yet.': 'En bestilling av bilklargjøring er laget, men ikke sendt til verkstedet ennå.',
+  'EU-kontroll is due within 60 days (red from the day before). Days left on hover.':
+    'EU-kontrollen har frist innen 60 dager (rød fra dagen før). Dager igjen vises når du holder over.',
+  'The yearly service is due within a month, or less than a month overdue (red after that).':
+    'Den årlige servicen har frist innen en måned, eller er forfalt med mindre enn en måned (rød etter det).',
+  'Out on a test drive now.': 'Ute på prøvekjøring nå.',
+  'The car has never had an arrival inspection (e.g. added from its finn.no ad).': 'Bilen har aldri hatt mottakskontroll (f.eks. lagt inn fra finn.no-annonsen).',
+  'The car has a recall or campaign that isn’t done.': 'Bilen har en tilbakekalling eller kampanje som ikke er utført.',
+  'On summer wheels with the studded tyre season close (amber) or started (red). Without colour: on winter wheels after the season. Dates on hover.':
+    'På sommerhjul når piggdekksesongen nærmer seg (gul) eller har startet (rød). Uten farge: på vinterhjul etter sesongen. Datoer vises når du holder over.',
+  'The car is linked to its ad on finn.no.': 'Bilen er koblet til annonsen sin på finn.no.',
+  'Badges only show when there is something to say. Tap a car to open its page.': 'Merkene vises bare når det er noe å si. Trykk på en bil for å åpne siden.',
   // Planner access for admins (0.88.0)
   'Planner access for admins': 'Tilgang til planleggere for administratorer', 'Own team': 'Eget team', 'No team': 'Uten team', 'No other teams.': 'Ingen andre team.',
   'No admins (other than system admins).': 'Ingen administratorer (utenom systemadministratorer).',

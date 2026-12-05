@@ -190,7 +190,7 @@ export function vinCorrectionDialog(url, car, onDone) {
 
 /** "ⓘ Description" (0.86.6–0.88.1): a button for a list page's head and a panel (full width under the head) that
  *  explains every badge the list can show. `groups` = [[title, [[sample, text], …]], …]; `note` = a line at the end.
- *  Used on Work orders and Parts orders. Returns {button, panel}. */
+ *  Used on Work orders, Parts orders and Cars in stock. Returns {button, panel}. */
 export function descriptionGuide(groups, note = null) {
   const panel = h('div', { class: 'card bg-panel no-print', hidden: true },
     groups.map(([title, rows]) => [h('h3', {}, title), h('ul', { class: 'bg-list' }, rows.map(([sample, text]) =>
