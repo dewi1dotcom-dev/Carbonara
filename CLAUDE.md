@@ -2703,6 +2703,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.88.2 | Parts orders list: the work order in its own sortable "Work order" column (linked; server sort `work_order`); the Customer column shows the work order's customer when the parts order has none (`work_order_customer_name` in `ORDERS_SELECT`); the search also finds the work order number and its customer |
 | 0.88.3 | Parts orders search finds part numbers (spaces / dashes ignored) and part names on the orders' lines; the matching lines are shown under the order number (`LINE_MATCH_SQL`, `matching_lines`) |
 | 0.88.4 | Cars in stock: "ⓘ Description" next to "+ New arrival" explains where the car is (status) and every badge on the car cards, in `carBadges` order (`carsGuide` in `vehicles.js`; keep it in step when a badge is added) |
+| 0.88.5 | Fix: toasts (warnings / "Saved") were drawn under an open dialog's dark backdrop. The toast box is a popover now (`toastBox` in `ui.js`), shown again for each toast so it is the topmost layer; without popover support it moves into the open dialog. Error / success toasts have white text (was dark on red in the dark theme) |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

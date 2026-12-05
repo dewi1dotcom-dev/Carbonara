@@ -561,9 +561,12 @@ dialog::backdrop { background: rgb(28 27 25 / .6); }
 .dialog-head h2 { margin: 0; }
 
 #toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: grid; gap: .5rem; z-index: 1000; width: min(480px, calc(100vw - 32px)); }
+/* A popover (0.88.5, above open dialogs): undo the browser's popover look (centred box, border, background). */
+#toasts[popover] { top: auto; right: auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; height: auto; }
+#toasts[popover]:not(:popover-open) { display: none; }
 .toast { padding: .7rem 1rem; border-radius: 10px; background: var(--text); color: var(--bg); box-shadow: var(--shadow); transition: opacity .4s; }
-.toast.error { background: #b91c1c; }
-.toast.success { background: #15803d; }
+.toast.error { background: #b91c1c; color: #fff; }   /* white in both themes (0.88.5: dark text on red in the dark theme) */
+.toast.success { background: #15803d; color: #fff; }
 .toast.out { opacity: 0; }
 
 @media (max-width: 520px) {

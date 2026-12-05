@@ -103,13 +103,38 @@ export function s(tag, props, ...children) {
 
 // ---------------------------------------------------------------- feedback
 
-export function toast(message, type = 'info') {
+/** 0.88.5 (the user's report): an open dialog (showModal) sits in the browser's top layer, above any z-index, so toasts
+ *  were drawn under its dark backdrop. The toast box is a popover now (also top layer), shown again for every toast so
+ *  it is the newest, topmost layer; browsers without popovers get the box moved into the open dialog instead. */
+const POPOVER = typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype;
+function toastBox() {
   let box = document.getElementById('toasts');
-  if (!box) document.body.append((box = h('div', { id: 'toasts', 'aria-live': 'polite' })));
+  if (!box) {
+    box = h('div', { id: 'toasts', 'aria-live': 'polite' });
+    if (POPOVER) box.popover = 'manual';
+    document.body.append(box);
+  }
+  if (POPOVER) {
+    try {
+      if (box.matches(':popover-open')) box.hidePopover();
+      box.showPopover();
+    } catch { /* not connected / not supported: shown in place */ }
+  } else {
+    const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+    if (box.parentNode !== host) host.append(box);
+  }
+  return box;
+}
+
+export function toast(message, type = 'info') {
+  const box = toastBox();
   const t = h('div', { class: `toast ${type}` }, message);
   box.append(t);
   setTimeout(() => t.classList.add('out'), type === 'error' ? 6000 : 2500);
-  setTimeout(() => t.remove(), type === 'error' ? 6500 : 3000);
+  setTimeout(() => {
+    t.remove();
+    if (POPOVER && !box.childElementCount) { try { box.hidePopover(); } catch { /* already hidden */ } }
+  }, type === 'error' ? 6500 : 3000);
 }
 
 export function showError(err) {
