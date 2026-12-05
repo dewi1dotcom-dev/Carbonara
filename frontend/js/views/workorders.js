@@ -279,6 +279,7 @@ function approvalCard(o, editable, rerender) {
     await rerender();
   }));
 
+  const kioskSigned = a.approvals.some((x) => x.has_signature);
   const list = a.approvals.map((x) => h('li', {},
     h('span', {},
       h('strong', {}, x.method === 'kiosk' ? 'Signed on the kiosk' : 'Signed document uploaded'), ' ',
@@ -306,8 +307,16 @@ function approvalCard(o, editable, rerender) {
       h('p', { class: 'pre-line small approval-text', translate: 'no' }, a.text)),
     a.needed || a.approvals.length || a.manual ? h('div', { class: 'actions left' },
       sendBtn, cancelBtn,
-      h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf`, target: '_blank', rel: 'noopener' }, '📄 Document to sign'),
-      h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf?download=1`, download: `${o.number} godkjenning.pdf`, title: 'Download PDF' }, '⬇'),
+      // 0.88.7 (the user's request): signed on the kiosk → the document carries the signature; the blank one stays.
+      kioskSigned ? [
+        h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf`, target: '_blank', rel: 'noopener' }, '📄 Signed document'),
+        h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf?download=1`, download: `${o.number} godkjenning signert.pdf`, title: 'Download PDF' }, '⬇'),
+        h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf?blank=1`, target: '_blank', rel: 'noopener' }, '📄 Without signature'),
+        h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf?blank=1&download=1`, download: `${o.number} godkjenning.pdf`, title: 'Download PDF without signature' }, '⬇'),
+      ] : [
+        h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf`, target: '_blank', rel: 'noopener' }, '📄 Document to sign'),
+        h('a', { class: 'btn', href: `/api/work-orders/${o.id}/approval/pdf?download=1`, download: `${o.number} godkjenning.pdf`, title: 'Download PDF' }, '⬇'),
+      ],
       uploadBtn ? [signer, uploadBtn, file] : null) : null,
     list.length ? h('ul', { class: 'rows' }, list) : null,
     a.needed && !latest ? h('p', { class: 'muted small' },

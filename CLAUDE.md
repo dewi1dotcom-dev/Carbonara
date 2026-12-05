@@ -1879,7 +1879,9 @@ orders need it; if it isn't there before the job, the kiosk gathers it"):
 - **Work order page** ("Customer approval" folding card): tick "must approve", estimated price kr inc VAT
   (`price_estimate`; "Use the invoice basis" = `billing.total_inc`), the text, "📲 Send to the kiosk"
   (`approval_requested_at`, dropped after 2 h), "📄 Document to sign" / ⬇ (`GET /work-orders/{id}/approval/pdf`,
-  "<no> godkjenning.pdf"), "⬆ Upload signed document" (PDF / photo, `POST …/approval/upload`), the approvals with the
+  "<no> godkjenning.pdf"; **signed on the kiosk (0.88.7, the user's request):** "📄 Signed document" = the same PDF with
+  the date + time, the name and the signature picture on the lines and the text / estimate as signed ("<no> godkjenning
+  signert.pdf"), and "📄 Without signature" = `?blank=1`), "⬆ Upload signed document" (PDF / photo, `POST …/approval/upload`), the approvals with the
   signature picture / file; admins can remove one.
 - **Kiosk:** the idle tablet (only `standalone`) polls `GET /api/kiosk/approval-request` every 5 s and shows the
   signing screen (car, work order, estimate, text, name prefilled, signature pad from `pdisheet.signaturePad`, "Not now"
@@ -2706,6 +2708,7 @@ ORM. Match the surrounding code. Comments explain *why*.
 | 0.88.4 | Cars in stock: "ⓘ Description" next to "+ New arrival" explains where the car is (status) and every badge on the car cards, in `carBadges` order (`carsGuide` in `vehicles.js`; keep it in step when a badge is added) |
 | 0.88.5 | Fix: toasts (warnings / "Saved") were drawn under an open dialog's dark backdrop. The toast box is a popover now (`toastBox` in `ui.js`), shown again for each toast so it is the topmost layer; without popover support it moves into the open dialog. Error / success toasts have white text (was dark on red in the dark theme) |
 | 0.88.6 | Work order "Waiting and follow-up": Save sits to the right of the "Look again on" date (`.follow-date-row`); the "In 1 / 2 / 4 weeks" links and the line "On that day it is on Today …" removed |
+| 0.88.7 | Customer approval signed on the kiosk: the printable approval document carries the signature, the name and the time (text and estimate as signed; "📄 Signed document"); "📄 Without signature" (`?blank=1`) still gives the blank one |
 
 **Next / ideas (not started):**
 - **HTTPS, step 2:** a real certificate for a host name (the user has a No-IP plan with a "Vital Encrypt" certificate

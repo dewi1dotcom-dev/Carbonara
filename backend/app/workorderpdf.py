@@ -221,10 +221,12 @@ def build(d: dict, logo: Optional[Path] = None) -> bytes:
     return out.getvalue()
 
 
-def build_approval(d: dict, seller: dict, logo: Optional[Path] = None) -> bytes:
+def build_approval(d: dict, seller: dict, logo: Optional[Path] = None, signed: Optional[dict] = None) -> bytes:
     """The customer's approval as a document to sign and return (0.67.0): letterhead, the customer at the envelope
     window, GODKJENNING AV ARBEID with the work order, the car, the work, the estimated price, the text(s) and lines
-    for place / date, name and signature. `d` = approvals._wo_info + text + planned."""
+    for place / date, name and signature. `d` = approvals._wo_info + text + planned.
+    `signed` (0.88.7, the user's request) = a kiosk signature {name, at (Oslo time), signature (PNG path)}: the date, the
+    name and the signature picture are put on the lines, and the note says it was signed on the tablet."""
     s = seller or {}
     logo_img = load_logo(logo)
 
@@ -303,16 +305,43 @@ def build_approval(d: dict, seller: dict, logo: Optional[Path] = None) -> bytes:
     story += _section("Godkjenning")
     for part in (d.get("text") or "").split("\n\n"):
         story += [_p(part), Spacer(0, 2.5 * mm)]
-    sign = Table([["Sted og dato", "", "Navn (blokkbokstaver)", ""], ["", "", "", ""], ["Signatur", "", "", ""]],
-                 colWidths=[26 * mm, 54 * mm, 38 * mm, width - 118 * mm], rowHeights=[12 * mm, 4 * mm, 14 * mm])
+    date_txt, name_txt, sig_cell, sig_h = "", "", "", 14 * mm
+    note = "Signert dokument leveres eller sendes tilbake til verkstedet."
+    if signed:
+        at = signed.get("at")
+        date_txt = f"{at:%d.%m.%Y %H:%M}" if at else ""
+        name_txt = (signed.get("name") or "")[:40]
+        sig_h = 22 * mm
+        sig_cell = _signature_image(signed.get("signature"), width - 26 * mm, sig_h - 2 * mm) or ""
+        note = f"Signert elektronisk av kunden på verkstedets nettbrett {date_txt}.".replace(" .", ".")
+    sign = Table([["Sted og dato", date_txt, "Navn (blokkbokstaver)", name_txt], ["", "", "", ""],
+                  ["Signatur", sig_cell, "", ""]],
+                 colWidths=[26 * mm, 54 * mm, 38 * mm, width - 118 * mm], rowHeights=[12 * mm, 4 * mm, sig_h])
     sign.setStyle(TableStyle([("FONT", (0, 0), (-1, -1), "Helvetica", 9), ("TEXTCOLOR", (0, 0), (-1, -1), GREY),
-                              ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                              ("FONT", (1, 0), (1, 0), "Helvetica-Bold", 10), ("FONT", (3, 0), (3, 0), "Helvetica-Bold", 10),
+                              ("TEXTCOLOR", (1, 0), (1, 0), INK), ("TEXTCOLOR", (3, 0), (3, 0), INK),
+                              ("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("ALIGN", (1, 2), (1, 2), "LEFT"),
                               ("LINEBELOW", (1, 0), (1, 0), 0.6, INK), ("LINEBELOW", (3, 0), (3, 0), 0.6, INK),
                               ("SPAN", (1, 2), (3, 2)), ("LINEBELOW", (1, 2), (3, 2), 0.6, INK)]))
-    story.append(KeepTogether([Spacer(0, 8 * mm), sign, Spacer(0, 6 * mm),
-                               _p("Signert dokument leveres eller sendes tilbake til verkstedet.", SMALL)]))
+    story.append(KeepTogether([Spacer(0, 8 * mm), sign, Spacer(0, 6 * mm), _p(note, SMALL)]))
     doc.build(story, canvasmaker=_NumberedCanvas)
     return out.getvalue()
+
+
+def _signature_image(path: Optional[Path], max_w: float, max_h: float):
+    """The kiosk signature (a transparent PNG) scaled to fit the signature line, or None when it can't be read."""
+    from reportlab.lib.utils import ImageReader
+    from reportlab.platypus import Image
+    if not path or not Path(path).is_file():
+        return None
+    try:
+        iw, ih = ImageReader(str(path)).getSize()
+        scale = min(max_w / iw, max_h / ih)
+        img = Image(str(path), width=iw * scale, height=ih * scale)
+        img.hAlign = "LEFT"
+        return img
+    except Exception:
+        return None
 
 
 def _kr(x) -> str:

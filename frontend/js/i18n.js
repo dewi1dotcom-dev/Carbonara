@@ -928,6 +928,8 @@ const NO = {
   'Signed on the kiosk': 'Signert på kiosken', 'Signed document uploaded': 'Signert dokument lastet opp',
   'Remove this approval?': 'Fjerne denne godkjenningen?', 'The text the customer approves': 'Teksten kunden godkjenner',
   'Document to sign': 'Dokument til signering',
+  'Signed document': 'Signert dokument', 'Without signature': 'Uten signatur',   // 0.88.7
+  'Download PDF without signature': 'Last ned PDF uten signatur',
   'If it isn\'t signed before the car is delivered, the kiosk asks the customer when they deliver the car.':
     'Er den ikke signert før bilen leveres, ber kiosken kunden om å signere når de leverer bilen.',
   'Customer must sign': 'Kunden må signere',

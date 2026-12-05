@@ -274,16 +274,31 @@ def delete_approval(approval_id: int, conn=Depends(get_conn), staff=Depends(requ
 
 
 @router.get("/work-orders/{wo_id}/approval/pdf")
-def approval_pdf(wo_id: int, download: bool = False, conn=Depends(get_conn), _staff=Depends(require_work_orders)):
-    """The approval as a document to sign (A4, the invoice's letterhead), named "<no> godkjenning.pdf"."""
-    from .. import workorderpdf
+def approval_pdf(wo_id: int, download: bool = False, blank: bool = False, conn=Depends(get_conn),
+                 _staff=Depends(require_work_orders)):
+    """The approval as a document to sign (A4, the invoice's letterhead), named "<no> godkjenning.pdf".
+    0.88.7 (the user's request): once the customer has signed on the kiosk, the document carries the signature, the
+    name and the time, with the text and estimate as they were signed ("<no> godkjenning signert.pdf"); `blank=1`
+    still gives the document without a signature."""
+    from .. import pdisheet, workorderpdf
     from . import invoices
     _order(conn, wo_id)
     info = _wo_info(conn, wo_id)
-    data = workorderpdf.build_approval({**info, "text": render(conn, info),
-                                        "planned": info["planned_at"].astimezone(OSLO) if info.get("planned_at") else None},
-                                       invoices.seller(), invoices._logo_path(invoices.current_logo(conn)))
-    name = f"{info['number']} godkjenning.pdf"
+    d = {**info, "text": render(conn, info),
+         "planned": info["planned_at"].astimezone(OSLO) if info.get("planned_at") else None}
+    signed = None
+    if not blank:
+        a = conn.execute("""SELECT signer_name, signature_key, created_at, text, price_estimate
+                              FROM work_order_approvals
+                             WHERE work_order_id = %s AND signature_key IS NOT NULL
+                             ORDER BY created_at DESC LIMIT 1""", (wo_id,)).fetchone()
+        if a:
+            signed = {"name": a["signer_name"], "at": a["created_at"].astimezone(OSLO),
+                      "signature": pdisheet.path(a["signature_key"], "png")}
+            d.update(text=a["text"] or d["text"], price_estimate=a["price_estimate"])   # as the customer signed it
+    data = workorderpdf.build_approval(d, invoices.seller(), invoices._logo_path(invoices.current_logo(conn)),
+                                       signed=signed)
+    name = f"{info['number']} godkjenning{' signert' if signed else ''}.pdf"
     return Response(data, media_type="application/pdf", headers={
         "Content-Disposition": f'{"attachment" if download else "inline"}; filename="{name}"',
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
